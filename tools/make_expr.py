@@ -163,6 +163,15 @@ def add(psd_path, out_path, names):
             # 笑い目は線だけ。描き直された肌は元と色が少し違って浮くので、肌より暗い所だけ残す
             lum = full.mean(-1)
             lay[..., 3] *= np.clip((0.88 - lum) / 0.1, 0, 1)
+            # 描かれた線がふつうの目より 10px 上だった → 12px 下げて目の真ん中に合わせる(じゅん 2026-11-20 C 案)
+            lay = np.roll(lay, 12, axis=0)
+            # 線から離れた小さなかけら(目尻の上のまぶたの線の切れ端)を消す
+            lab, k = ndi.label(lay[..., 3] > 0.15)
+            if k:
+                sizes = ndi.sum(np.ones_like(lab), lab, range(1, k + 1))
+                small = np.isin(lab, 1 + np.nonzero(sizes < 0.08 * sizes.max())[0])
+                lay[ndi.binary_dilation(small, iterations=2) & ~ndi.binary_dilation(~small & (lab > 0), iterations=1), 3] = 0
+                print(f"  eye_smile: かけら {int((sizes < 0.08 * sizes.max()).sum())} 個を消した")
         new[name] = lay
         ys, xs = np.nonzero(ink)
         print(f"  {name}: {int(ink.sum())} 画素 ({xs.min()},{ys.min()})-({xs.max()},{ys.max()})")
