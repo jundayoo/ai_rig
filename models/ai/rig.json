@@ -78,7 +78,7 @@
   },
 
   "_reviewDoc": "<名前>__review は自動で <名前> と同じ動き。下は名前で決まらない物だけ",
-  "reviewParents": { "front_hair__review_unbound": "front_hair_side_screen_left" },
+  "reviewParents": { "topwear__front": "topwear" },
 
   "_ghostDoc": "face__review と back_hair_crown_base__review には目・口の縁の拾い残しがある。目・口を閉じる時だけ、その範囲を薄くして元の形の線が残らないようにする",
   "ghostFade": [

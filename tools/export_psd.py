@@ -24,6 +24,9 @@ DEFAULT_PSD = "/Users/jun/dev/tools/comment_controller/character/parts-auto-v1/s
 ROOT = Path(__file__).resolve().parent.parent
 PAD = 2
 UNDERLAP = 8
+SAME_COLOR = 24 / 255
+KEEP_OVERLAY = 20000
+GROW = 60
 SPLIT_GROUPS = ["front_hair_", "back_hair_"]
 
 
@@ -67,19 +70,60 @@ def main():
     hidden = [it for it in items if not it["visible"]]
     by_name = {it["name"]: i for i, it in enumerate(base)}
 
-    # 拾い残しを、その画素で一番上に見えているレイヤーへ焼き込む
+    # 拾い残しを焼き込む。
+    # - 下の絵とほぼ同じ色(縁のにじみ)なら、その画素で一番上に見えているレイヤーへ
+    # - 色が違う(= 上のレイヤーの下塗りが間違って被っている所の直し)なら、名前の親へ入れて、
+    #   親より上のレイヤーのその画素を消す。首の下塗りの上に髪の画素を置く、のような所で、
+    #   一番上へ入れると髪の画素が首と一緒に動いて欠片が残る
+    big = []
     for rv in reviews:
         m = rv["px"][..., 3] > 0
         if not m.any():
             continue
         top = np.full((H, W), -1, np.int32)
+        comp = np.zeros((H, W, 4), np.float32)
         for i, b in enumerate(base):
             top[b["px"][..., 3] > 0] = i
+            comp = over(b["px"], comp)
         parent = by_name.get(rv["name"].split("__review")[0], by_name.get("front_hair_side_screen_left"))
         top[top < 0] = parent
-        for i in np.unique(top[m]):
-            sel = m & (top == i)
+        same = (np.abs(rv["px"][..., :3] - comp[..., :3]).max(axis=-1) < SAME_COLOR) & (comp[..., 3] >= 0.98)
+        fix = m & ~same & (rv["px"][..., 3] >= 0.5)
+        if int(fix.sum()) > KEEP_OVERLAY:
+            # 大きな面の直し = 親(服)が、PSD では上にある後ろ髪より手前に来る所(フード)。
+            # 後で、親の絵のその周りを後ろ髪のすぐ上に板として置く
+            big.append((parent, fix.copy()))
+        is_big = bool(big) and big[-1][0] == parent and big[-1][1] is not None and int(fix.sum()) > KEEP_OVERLAY
+        soft = m & ~fix
+        for i in np.unique(top[soft]):
+            sel = soft & (top == i)
             base[i]["px"][sel] = over(rv["px"][sel], base[i]["px"][sel])
+        base[parent]["px"][fix] = over(rv["px"][fix], base[parent]["px"][fix])
+        cleared = 0
+        # 大きな面は、上を消すのを板を置く時にやる(後ろ髪の、面に隠れる部分は残す)
+        for b in ([] if is_big else base[parent + 1:]):
+            hit = fix & (b["px"][..., 3] > 0)
+            cleared += int(hit.sum())
+            b["px"][hit] = 0
+        print(f"  {rv['name']}: にじみ {int(soft.sum())} / 直し {int(fix.sum())}(上を消した {cleared})")
+
+    # 手前に来る面: 親の絵(下塗りごと)を後ろ髪のすぐ上に板として置く。
+    # 範囲は「元絵でその面が見えている所」+ その周り GROW px のうち上のレイヤーに隠れている所。
+    # 見えている所だけで切ると、頭が動いた時に切り口が四角く見える
+    at = max(i for i, b in enumerate(base) if b["name"].startswith("back_hair_")) + 1
+    for parent, fix in big:
+        covered = np.zeros((H, W), bool)
+        for b in base[at:]:
+            covered |= b["px"][..., 3] >= 0.98
+        grown = np.asarray(Image.fromarray((fix * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(GROW * 2 + 1))) > 0
+        full = base[parent]["px"]
+        sel = (fix | (grown & covered)) & (full[..., 3] > 0)
+        px = np.zeros_like(full)
+        px[sel] = full[sel]
+        for b in base[at:]:
+            b["px"][fix & (b["px"][..., 3] > 0)] = 0
+        base.insert(at, {"name": base[parent]["name"] + "__front", "visible": True, "px": px})
+        at += 1
 
     # 分割した髪の切り口を隣の下へ延ばす
     for prefix in SPLIT_GROUPS:
@@ -111,6 +155,9 @@ def main():
     for it in base + hidden:
         a = it["px"][..., 3]
         ys, xs = np.nonzero(a > 0)
+        if len(xs) == 0:
+            print(f"  空になったので書き出さない: {it['name']}")
+            continue
         x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
         img = Image.fromarray(np.round(it["px"][y0:y1, x0:x1] * 255).astype(np.uint8), "RGBA")
         padded = Image.new("RGBA", (img.width + PAD * 2, img.height + PAD * 2), (0, 0, 0, 0))
