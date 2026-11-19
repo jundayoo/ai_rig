@@ -1,0 +1,23 @@
+{
+  "cropBox": [
+    273,
+    0,
+    1040,
+    651
+  ],
+  "padding": [
+    0,
+    58,
+    0,
+    58
+  ],
+  "size": [
+    767,
+    767
+  ],
+  "inputSha256": "ff02eb402affb7b5751dd54793da1196b79b75f95772e708c5c79b01eed2fdc2",
+  "maskSha256": "c115a4ef21d079f7ea0ab6ec37169994f11f7c7316cad35948edb7a0d4e53527",
+  "result": "without-front-hair.png",
+  "purpose": "front hair difference and hidden face",
+  "service": "Codex image generation; send only after owner approval"
+}

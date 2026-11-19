@@ -136,6 +136,8 @@ export class Puppet {
     this.W = model.canvas.w;
     this.H = model.canvas.h;
     this.clearColor = opts.clearColor || [0, 0, 0, 0];
+    // モデルごとの既定値(例: 口を閉じた絵が元なら mouthOpen は 0)
+    for (const [k, v] of Object.entries(rig.defaults || {})) if (k in PARAMS) PARAMS[k].def = v;
     const ctxOpts = { alpha: true, premultipliedAlpha: true, stencil: true, antialias: false, preserveDrawingBuffer: true };
     const gl = canvas.getContext('webgl2', ctxOpts) || canvas.getContext('webgl', ctxOpts);
     if (!gl) throw new Error('WebGL が使えません');
@@ -233,9 +235,11 @@ export class Puppet {
     return o;
   }
 
+  // px = 高さ。幅は絵の縦横比から決まる
   resize(px) {
-    if (this.canvas.width !== px || this.canvas.height !== px) {
-      this.canvas.width = px;
+    const w = Math.round(px * this.W / this.H);
+    if (this.canvas.width !== w || this.canvas.height !== px) {
+      this.canvas.width = w;
       this.canvas.height = px;
     }
   }
@@ -297,7 +301,7 @@ export class Puppet {
     const rig = this.rig;
     let own = rig.layers[name];
     if (!own) {
-      const parent = rig.reviewParents[name] || (name.endsWith('__review') ? name.slice(0, -8) : null);
+      const parent = (rig.reviewParents || {})[name] || (name.endsWith('__review') ? name.slice(0, -8) : null);
       if (parent && rig.layers[parent]) own = rig.layers[parent];
       else if (parent) own = { role: 'body' };
     }
@@ -497,16 +501,15 @@ export class Puppet {
     out[1] = lerp(by, hyy, w);
   }
 
-  // 髪の根元の横の動き(ばねの入力)
+  // 髪の根元の横の動き(ばねの入力)。ばねごとに、それを使うレイヤー(spring か springMix)の動き方で根元を動かす
   _rootDisp() {
     const S = this._frameState();
     const o = {}, tmp = [0, 0];
-    for (const L of this.layers) {
-      const sp = L.cfg.spring;
-      if (!sp || L.name.includes('__review') || o[sp] !== undefined) continue;
-      const s = this.rig.springs[sp];
+    for (const [name, s] of Object.entries(this.rig.springs)) {
+      const L = this.layers.find((l) => l.cfg.spring === name || (l.cfg.springMix && (l.cfg.springMix.left === name || l.cfg.springMix.right === name)));
+      if (!L) { o[name] = 0; continue; }
       this._deformPoint(s.rootX, s.rootY, L.cfg, S, tmp);
-      o[sp] = tmp[0] - s.rootX;
+      o[name] = tmp[0] - s.rootX;
     }
     return o;
   }

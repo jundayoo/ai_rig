@@ -1,0 +1,151 @@
+{
+ "schema": "ai-rig-model.v1",
+ "source": "still2rig-psd ai-waist-w + p2",
+ "canvas": {
+  "w": 2145,
+  "h": 1960
+ },
+ "pad": 2,
+ "layers": [
+  {
+   "name": "back_hair",
+   "file": "layers/back_hair.png",
+   "x": 176,
+   "y": 23,
+   "w": 1785,
+   "h": 1939,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "topwear",
+   "file": "layers/topwear.png",
+   "x": 153,
+   "y": 228,
+   "w": 1879,
+   "h": 1734,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "neck",
+   "file": "layers/neck.png",
+   "x": 839,
+   "y": 424,
+   "w": 470,
+   "h": 698,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "face",
+   "file": "layers/face.png",
+   "x": 788,
+   "y": 140,
+   "w": 571,
+   "h": 710,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyewhite-r",
+   "file": "layers/eyewhite-r.png",
+   "x": 855,
+   "y": 502,
+   "w": 154,
+   "h": 131,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "irides-r",
+   "file": "layers/irides-r.png",
+   "x": 896,
+   "y": 511,
+   "w": 107,
+   "h": 117,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyelash-r",
+   "file": "layers/eyelash-r.png",
+   "x": 819,
+   "y": 430,
+   "w": 196,
+   "h": 203,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eye_closed-r",
+   "file": "layers/eye_closed-r.png",
+   "x": 798,
+   "y": 430,
+   "w": 217,
+   "h": 247,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyewhite-l",
+   "file": "layers/eyewhite-l.png",
+   "x": 1141,
+   "y": 500,
+   "w": 156,
+   "h": 133,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "irides-l",
+   "file": "layers/irides-l.png",
+   "x": 1150,
+   "y": 509,
+   "w": 107,
+   "h": 119,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyelash-l",
+   "file": "layers/eyelash-l.png",
+   "x": 1131,
+   "y": 430,
+   "w": 188,
+   "h": 203,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eye_closed-l",
+   "file": "layers/eye_closed-l.png",
+   "x": 1131,
+   "y": 430,
+   "w": 211,
+   "h": 251,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_open",
+   "file": "layers/mouth_open.png",
+   "x": 1018,
+   "y": 700,
+   "w": 113,
+   "h": 89,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "front_hair",
+   "file": "layers/front_hair.png",
+   "x": 101,
+   "y": 20,
+   "w": 1942,
+   "h": 1942,
+   "visible": true,
+   "opacity": 1.0
+  }
+ ]
+}

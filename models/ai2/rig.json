@@ -1,0 +1,337 @@
+{
+ "_doc": "あい(腰から上・2145x1960)の動きの設定。座標はキャンバスの画素。パーツは tools/build_ai2.py が作る。説明は README.md",
+ "defaults": {
+  "mouthOpen": 0
+ },
+ "grid": {
+  "cell": 40,
+  "maxSeg": 50
+ },
+ "head": {
+  "pivot": [
+   1077,
+   900
+  ],
+  "center": [
+   1073,
+   500
+  ],
+  "halfSize": [
+   290,
+   355
+  ],
+  "angleX": {
+   "headPx": 16,
+   "parallaxPx": 20
+  },
+  "angleY": {
+   "headPx": 9,
+   "parallaxPx": 13
+  },
+  "angleZ": {
+   "deg": 7
+  }
+ },
+ "breath": {
+  "px": 5,
+  "topY": 800,
+  "bottomY": 1960
+ },
+ "eyes": {
+  "lineY": 593,
+  "sideSplitX": 1077,
+  "minScale": 0.0,
+  "eyeFade": [
+   0.02,
+   0.15
+  ],
+  "patchFade": [
+   0.1,
+   0.38
+  ],
+  "iris": {
+   "px": [
+    11,
+    6
+   ]
+  }
+ },
+ "mouth": {
+  "anchorY": 734,
+  "minScale": 0.15,
+  "edgeCut": null,
+  "mouthFade": [
+   0.02,
+   0.2
+  ],
+  "patchFade": [
+   0.1,
+   0.35
+  ]
+ },
+ "roles": {
+  "body": {
+   "head": 0
+  },
+  "neck": {
+   "head": [
+    [
+     820,
+     1
+    ],
+    [
+     960,
+     0
+    ]
+   ]
+  },
+  "backHair": {
+   "head": [
+    [
+     800,
+     1
+    ],
+    [
+     1020,
+     0
+    ]
+   ],
+   "hangY": 640,
+   "depth": [
+    0.8,
+    0.75
+   ],
+   "edgeMin": 0
+  },
+  "face": {
+   "head": 1,
+   "depth": [
+    0.8,
+    0.75
+   ],
+   "edgeMin": 0
+  },
+  "feature": {
+   "head": 1,
+   "depth": [
+    1.0,
+    0.95
+   ],
+   "edgeMin": 0
+  },
+  "mouth": {
+   "head": 1,
+   "depth": [
+    1.0,
+    0.95
+   ],
+   "edgeMin": 0
+  },
+  "frontHair": {
+   "head": [
+    [
+     800,
+     1
+    ],
+    [
+     1020,
+     0
+    ]
+   ],
+   "hangY": 640,
+   "depth": [
+    0.92,
+    0.88
+   ],
+   "edgeMin": 0
+  }
+ },
+ "layers": {
+  "back_hair": {
+   "role": "backHair",
+   "springMix": {
+    "left": "tailL",
+    "right": "tailR",
+    "x": [
+     700,
+     1450
+    ]
+   }
+  },
+  "topwear": {
+   "role": "body"
+  },
+  "neck": {
+   "role": "neck"
+  },
+  "face": {
+   "role": "face"
+  },
+  "eyewhite-r": {
+   "role": "feature",
+   "cell": 12,
+   "eye": true,
+   "eyeMask": true
+  },
+  "irides-r": {
+   "role": "feature",
+   "cell": 12,
+   "eye": true,
+   "iris": true,
+   "maskBy": "eyewhite-r"
+  },
+  "eyelash-r": {
+   "role": "feature",
+   "cell": 12,
+   "eye": true
+  },
+  "eye_closed-r": {
+   "role": "feature",
+   "patch": "eyeR"
+  },
+  "eyewhite-l": {
+   "role": "feature",
+   "cell": 12,
+   "eye": true,
+   "eyeMask": true
+  },
+  "irides-l": {
+   "role": "feature",
+   "cell": 12,
+   "eye": true,
+   "iris": true,
+   "maskBy": "eyewhite-l"
+  },
+  "eyelash-l": {
+   "role": "feature",
+   "cell": 12,
+   "eye": true
+  },
+  "eye_closed-l": {
+   "role": "feature",
+   "patch": "eyeL"
+  },
+  "mouth_open": {
+   "role": "mouth",
+   "mouth": true,
+   "cell": 8
+  },
+  "front_hair": {
+   "role": "frontHair",
+   "springMix": {
+    "left": "sideL",
+    "right": "sideR",
+    "x": [
+     850,
+     1300
+    ]
+   }
+  }
+ },
+ "reviewParents": {},
+ "ghostFade": [],
+ "underlays": [],
+ "springs": {
+  "sideL": {
+   "rootY": 230,
+   "tipY": 1500,
+   "pin": [
+    1500,
+    1960,
+    0.6
+   ],
+   "rootX": 800,
+   "hz": 1.1,
+   "damping": 0.18,
+   "gain": 2.6,
+   "maxPx": 24,
+   "exp": 1.6,
+   "idlePx": 2.4
+  },
+  "sideR": {
+   "rootY": 230,
+   "tipY": 1500,
+   "pin": [
+    1500,
+    1960,
+    0.6
+   ],
+   "rootX": 1350,
+   "hz": 1.15,
+   "damping": 0.18,
+   "gain": 2.6,
+   "maxPx": 24,
+   "exp": 1.6,
+   "idlePx": 2.4
+  },
+  "tailL": {
+   "rootY": 420,
+   "tipY": 1600,
+   "pin": [
+    1600,
+    1960,
+    0.6
+   ],
+   "rootX": 760,
+   "hz": 0.95,
+   "damping": 0.16,
+   "gain": 2.4,
+   "maxPx": 16,
+   "exp": 1.7,
+   "idlePx": 2.6
+  },
+  "tailR": {
+   "rootY": 420,
+   "tipY": 1600,
+   "pin": [
+    1600,
+    1960,
+    0.6
+   ],
+   "rootX": 1390,
+   "hz": 1.0,
+   "damping": 0.16,
+   "gain": 2.4,
+   "maxPx": 16,
+   "exp": 1.7,
+   "idlePx": 2.6
+  }
+ },
+ "auto": {
+  "breathPeriod": 3.8,
+  "blinkInterval": [
+   1.8,
+   5.5
+  ],
+  "doubleBlinkChance": 0.2,
+  "blink": {
+   "close": 0.07,
+   "hold": 0.03,
+   "open": 0.13
+  },
+  "sway": {
+   "angleX": 0.22,
+   "angleY": 0.14,
+   "angleZ": 0.22,
+   "speed": 0.13
+  },
+  "gaze": {
+   "hold": [
+    0.8,
+    3.2
+   ],
+   "range": [
+    0.55,
+    0.35
+   ],
+   "centerChance": 0.35,
+   "tau": 0.045
+  },
+  "follow": {
+   "tau": 0.18,
+   "eyeTau": 0.06,
+   "swayMix": 0.35,
+   "idleSeconds": 3.0
+  }
+ }
+}

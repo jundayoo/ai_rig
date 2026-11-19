@@ -64,7 +64,7 @@ const setBg = (c) => { document.body.style.background = c; };
 if (!transparent) setBg(bgParam ? (BGS[bgParam] || bgParam) : BGS.gray);
 
 const canvas = document.getElementById('c');
-const puppet = await loadPuppet(canvas, { seed });
+const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + (q.get('model') || 'ai2') + '/' });
 puppet.auto = q.get('auto') !== '0';
 
 // ?set=angleX:0.8,mouthOpen:0 は最初から手動で固定(物理も最初からその値で進む)
@@ -77,11 +77,14 @@ function fit() {
   const stage = document.getElementById('stage');
   if (fixedSize) {
     puppet.resize(fixedSize);
-    canvas.style.width = canvas.style.height = (fixedSize / devicePixelRatio) + 'px';
+    canvas.style.height = (fixedSize / devicePixelRatio) + 'px';
+    canvas.style.width = (fixedSize / devicePixelRatio * puppet.W / puppet.H) + 'px';
   } else {
-    const css = Math.max(64, Math.floor(Math.min(stage.clientWidth, stage.clientHeight)));
+    // 絵の縦横比を保って、画面に収まる一番大きい大きさにする(css = 高さ)
+    const css = Math.max(64, Math.floor(Math.min(stage.clientHeight, stage.clientWidth * puppet.H / puppet.W)));
     puppet.resize(Math.round(css * devicePixelRatio));
-    canvas.style.width = canvas.style.height = css + 'px';
+    canvas.style.height = css + 'px';
+    canvas.style.width = (css * puppet.W / puppet.H) + 'px';
   }
 }
 fit();
