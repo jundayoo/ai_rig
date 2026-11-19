@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from psd_tools import PSDImage
 
 DEFAULT_PSD = "/Users/jun/dev/tools/comment_controller/character/parts-auto-v1/speaking-expression-hair-ready-v1.psd"
@@ -36,6 +36,76 @@ def over(top, bottom):
     oa = ta + ba * (1 - ta)
     rgb = (top[..., :3] * ta + bottom[..., :3] * ba * (1 - ta)) / np.maximum(oa, 1e-6)
     return np.concatenate([rgb, oa], axis=-1)
+
+
+def box_blur(a, r):
+    """a: (H, W) か (H, W, C)。半径 r の箱ぼかしを 3 回(ガウスに近い)"""
+    for _ in range(3):
+        for ax in (0, 1):
+            c = np.cumsum(np.insert(a, 0, 0, axis=ax), axis=ax)
+            n = a.shape[ax]
+            hi = np.clip(np.arange(n) + r + 1, 0, n)
+            lo = np.clip(np.arange(n) - r, 0, n)
+            a = (np.take(c, hi, axis=ax) - np.take(c, lo, axis=ax)) / (hi - lo).reshape([-1 if i == ax else 1 for i in range(a.ndim)])
+    return a
+
+
+def fill_from(px, valid, target, radii=(6, 14, 30, 60)):
+    """target の画素を、valid な画素の色をぼかして埋める(不透明にする)。
+    近くに valid が無い所は、半径を広げて遠くの色で埋める(埋め残しがあると継ぎ目の線になる)"""
+    remaining = target.copy()
+    src = px[..., :3].copy()
+    for r in radii:
+        w = box_blur(valid.astype(np.float32), r)
+        col = box_blur(src * valid[..., None], r) / np.maximum(w[..., None], 1e-4)
+        ok = remaining & (w > 0.08)
+        px[ok, :3] = col[ok]
+        px[ok, 3] = 1
+        remaining &= ~ok
+
+
+def solid_shape(alpha):
+    """穴を埋めた形(外側から塗りつぶして届かない所は中)"""
+    m = Image.fromarray(((alpha > 0.5) * 255).astype(np.uint8))
+    m = ImageOps_expand(m)
+    ImageDraw.floodfill(m, (0, 0), 128)
+    return (np.asarray(m) != 128)[1:-1, 1:-1]
+
+
+def ImageOps_expand(m):
+    out = Image.new("L", (m.width + 2, m.height + 2), 0)
+    out.paste(m, (1, 1))
+    return out
+
+
+def clean_eyes(base, ref):
+    """瞳が動いた時に見える所をきれいにする。
+    - 瞳: 中の欠け(下の白目の側に入っていたハイライトなど)を、元絵で見えている色で埋める = 瞳と一緒に動く
+    - 白目: 瞳に隠れていた所は下塗りの継ぎ目(瞳の輪郭の点線)があるので、見えている白目の色を延ばして塗り直す"""
+    by = {b["name"]: b for b in base}
+    for side in ("l", "r"):
+        iris, white = by.get(f"irides-{side}"), by.get(f"eyewhite-{side}")
+        if not iris or not white:
+            continue
+        ia = iris["px"][..., 3]
+        hole = solid_shape(ia) & (ia < 0.98)
+        iris["px"][hole] = ref[hole]
+        wa = white["px"][..., 3]
+        shape = solid_shape(wa)
+        under = np.asarray(Image.fromarray(((ia > 0) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(11))) > 0
+        # 瞳の縁の輪郭線は白目の側に入っていることがある。元絵で見えている色を瞳の側へ移す
+        # (白に近い画素は白目のまま。瞳に入れると、動いた時に白い縁になる)
+        ring = shape & under & (ia < 0.98) & ((1 - ref[..., :3]).max(axis=-1) > 0.2)
+        iris["px"][ring] = ref[ring]
+        # 白目の細い穴(瞳が動くとそこだけ抜けて縦の線に見える)を無くす:
+        # 瞳の外で見えている穴は、元絵で見えている色のまま白目に入れる
+        open_hole = shape & (wa < 0.98) & (ia < 0.98) & ~ring
+        white["px"][open_hole] = ref[open_hole]
+        white["px"][open_hole, 3] = 1
+        # 瞳に隠れている所は下塗りの継ぎ目があるので、見えている白目の色を延ばして塗り直す
+        target = shape & ((ia >= 0.98) | ring | (under & ~open_hole))
+        fill_from(white["px"], shape & ~under & (wa >= 0.98), target)
+        print(f"  目 {side}: 瞳の欠け {int(hole.sum())} 画素を埋めた / 白目 {int(target.sum())} 画素を塗り直した")
 
 
 def main():
@@ -125,6 +195,8 @@ def main():
         base.insert(at, {"name": base[parent]["name"] + "__front", "visible": True, "px": px})
         at += 1
 
+    clean_eyes(base, ref)
+
     # 分割した髪の切り口を隣の下へ延ばす
     for prefix in SPLIT_GROUPS:
         group = [b for b in base if b["name"].startswith(prefix)]
@@ -150,6 +222,13 @@ def main():
     white = lambda a: a[..., :3] * a[..., 3:4] + (1 - a[..., 3:4])
     d = np.abs(white(comp) - white(ref)).max(axis=-1) * 255
     print(f"neutral diff: >=8 が {int((d >= 8).sum())} 画素 ({(d >= 8).mean() * 100:.4f}%), 最大 {d.max():.1f}")
+    import os
+    if os.environ.get("DIFF_OUT"):
+        ys, xs = np.nonzero(d >= 8)
+        print("  差の範囲:", xs.min(), ys.min(), xs.max(), ys.max())
+        x0, y0, x1, y1 = max(xs.min() - 20, 0), max(ys.min() - 20, 0), xs.max() + 20, ys.max() + 20
+        row = np.concatenate([white(ref)[y0:y1, x0:x1], white(comp)[y0:y1, x0:x1], np.repeat((d[y0:y1, x0:x1, None] >= 8) * 1.0, 3, axis=2)], axis=1)
+        Image.fromarray(np.round(row * 255).astype(np.uint8)).save(os.environ["DIFF_OUT"])
 
     layers = []
     for it in base + hidden:

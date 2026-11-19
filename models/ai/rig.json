@@ -19,7 +19,7 @@
     "minScale": 0.0,
     "eyeFade": [0.02, 0.15],
     "patchFade": [0.1, 0.38],
-    "iris": { "px": [14, 8] }
+    "iris": { "px": [12, 6] }
   },
 
   "mouth": {
@@ -57,8 +57,8 @@
     "face": { "role": "face" },
     "eyewhite-l": { "role": "feature", "cell": 12, "eye": true, "eyeMask": true },
     "eyewhite-r": { "role": "feature", "cell": 12, "eye": true, "eyeMask": true },
-    "irides-l": { "role": "feature", "cell": 12, "eye": true, "iris": true },
-    "irides-r": { "role": "feature", "cell": 12, "eye": true, "iris": true },
+    "irides-l": { "role": "feature", "cell": 12, "eye": true, "iris": true, "maskBy": "eyewhite-l" },
+    "irides-r": { "role": "feature", "cell": 12, "eye": true, "iris": true, "maskBy": "eyewhite-r" },
     "irides-residual": { "role": "feature", "eye": true, "iris": true },
     "eyelash-l": { "role": "feature", "cell": 12, "eye": true },
     "eyelash-r": { "role": "feature", "cell": 12, "eye": true },

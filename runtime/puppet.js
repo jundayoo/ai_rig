@@ -70,6 +70,10 @@ uniform sampler2D uTex;
 uniform float uAlpha;
 uniform float uMaskOnly;
 uniform float uEdgeCut;
+uniform sampler2D uMask;
+uniform float uUseMask;
+uniform vec4 uMaskRect;
+uniform vec2 uMaskOff;
 uniform vec4 uFadeRect[3];
 uniform float uFadeMul[3];
 varying vec2 vUV;
@@ -83,6 +87,7 @@ void main() {
   }
   c *= mix(1.0, step(0.6, c.a), uEdgeCut);
   c *= a;
+  if (uUseMask > 0.5) c *= texture2D(uMask, (vRest + uMaskOff - uMaskRect.xy) / uMaskRect.zw).a;
   if (uMaskOnly > 0.5 && c.a < 0.004) discard;
   gl_FragColor = c;
 }`;
@@ -232,9 +237,7 @@ export class Puppet {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     const cc = this.clearColor;
     gl.clearColor(cc[0] * cc[3], cc[1] * cc[3], cc[2] * cc[3], cc[3]);
-    gl.clearStencil(0);
-    gl.stencilMask(0xff);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.prog);
     gl.uniform2f(this.u.canvas, this.W, this.H);
     gl.enable(gl.BLEND);
@@ -248,28 +251,12 @@ export class Puppet {
     for (const d of this.order) if (d.under) d.L.underAlpha = Math.max(d.L.underAlpha, this._underAlpha(d.under, S));
     for (const L of this.layers) if (L.alpha > 0 || L.underAlpha > 0) this._deformLayer(L, S);
 
-    // 白目の形をステンシルに(瞳をくり抜くため)
-    gl.enable(gl.STENCIL_TEST);
-    gl.colorMask(false, false, false, false);
-    gl.stencilFunc(gl.ALWAYS, 1, 0xff);
-    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-    gl.uniform1f(this.u.maskOnly, 1);
-    for (const L of this.layers) if (L.cfg.eyeMask && L.alpha > 0) this._draw(L, S);
-    gl.colorMask(true, true, true, true);
-    gl.uniform1f(this.u.maskOnly, 0);
-    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-    gl.stencilMask(0);
-
     for (const d of this.order) {
       const L = d.L;
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
       if (a <= 0) continue;
-      if (L.cfg.iris) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 1, 0xff); }
-      else gl.disable(gl.STENCIL_TEST);
       this._draw(L, S, a);
     }
-    gl.disable(gl.STENCIL_TEST);
-    gl.stencilMask(0xff);
   }
 
   // ---------- 中身 ----------
@@ -290,6 +277,10 @@ export class Puppet {
       edgeCut: gl.getUniformLocation(p, 'uEdgeCut'),
       fadeRect: gl.getUniformLocation(p, 'uFadeRect'),
       fadeMul: gl.getUniformLocation(p, 'uFadeMul'),
+      mask: gl.getUniformLocation(p, 'uMask'),
+      useMask: gl.getUniformLocation(p, 'uUseMask'),
+      maskRect: gl.getUniformLocation(p, 'uMaskRect'),
+      maskOff: gl.getUniformLocation(p, 'uMaskOff'),
     };
   }
 
@@ -358,7 +349,7 @@ export class Puppet {
       };
     });
     // 描く順。underlays は指定のレイヤーの直後に差分をもう一度(下敷きとして)描く
-    const byName = Object.fromEntries(this.layers.map((L) => [L.name, L]));
+    const byName = this.byName = Object.fromEntries(this.layers.map((L) => [L.name, L]));
     this.order = [];
     for (const L of this.layers) {
       this.order.push({ L });
@@ -567,6 +558,17 @@ export class Puppet {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
     gl.uniform1i(this.u.tex, 0);
+    // 瞳は白目の絵の濃さでくり抜く(縁がなめらか)。白目と瞳は同じ変形なので、元の位置の座標で引ける
+    const M = L.cfg.maskBy ? this.byName[L.cfg.maskBy] : null;
+    gl.uniform1f(this.u.useMask, M ? 1 : 0);
+    if (M) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, M.tex);
+      gl.uniform1i(this.u.mask, 1);
+      gl.uniform4f(this.u.maskRect, M.meta.x, M.meta.y, M.meta.w, M.meta.h);
+      gl.uniform2f(this.u.maskOff, S.irisX, S.irisY);
+      gl.activeTexture(gl.TEXTURE0);
+    }
     gl.uniform1f(this.u.alpha, alpha);
     const ec = this.rig.mouth.edgeCut;
     gl.uniform1f(this.u.edgeCut, L.cfg.mouth && ec ? 1 - smooth(ec[0], ec[1], v.mouthOpen) : 0);

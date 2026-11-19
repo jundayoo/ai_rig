@@ -120,20 +120,20 @@
   {
    "name": "irides-l",
    "file": "layers/irides-l.png",
-   "x": 713,
-   "y": 477,
-   "w": 103,
-   "h": 124,
+   "x": 710,
+   "y": 472,
+   "w": 108,
+   "h": 129,
    "visible": true,
    "opacity": 1.0
   },
   {
    "name": "irides-r",
    "file": "layers/irides-r.png",
-   "x": 438,
-   "y": 477,
-   "w": 102,
-   "h": 123,
+   "x": 435,
+   "y": 472,
+   "w": 110,
+   "h": 128,
    "visible": true,
    "opacity": 1.0
   },
