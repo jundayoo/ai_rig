@@ -403,6 +403,8 @@ export class Puppet {
         }
       }
       out.eyeOpenL = out.eyeOpenR = 1 - close;
+      // 自動の時は口を閉じて待つ(開くのはマイクか set)
+      out.mouthOpen = 0;
       // 首の揺らぎ
       const sw = A.sway, ts = t * sw.speed;
       const sx = sw.angleX * this.noiseX(ts), sy = sw.angleY * this.noiseY(ts + 11), sz = sw.angleZ * this.noiseZ(ts + 23);
