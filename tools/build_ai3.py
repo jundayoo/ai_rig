@@ -24,6 +24,7 @@ PAD = 2
 EDGE_KEEP = 2.5      # 境目からこの画素数までは See-through の絵のまま
 EDGE_FEATHER = 4.0   # そこからこの幅で元の絵の色へつなぐ
 HARMONIZE_SIGMA = 24  # 色合わせのぼかしの幅
+MISMATCH = (0.16, 0.30)  # 元の絵と See-through の色の差がこの範囲で、元の絵 → See-through に切り替える
 FOREHEAD_CLEAR = 14   # 前髪の縁からこの画素数までは、影の無い肌にする(前髪が揺れても影の形が見えない)
 FOREHEAD_FADE = 60    # そこからこの幅で、奥の影の色へつなぐ
 DEBUG = Path(sys.argv[sys.argv.index("--debug") + 1]) if "--debug" in sys.argv else None
@@ -88,6 +89,13 @@ def main():
             field = np.stack([ndi.gaussian_filter((src[..., c] - st[..., c]) * core, HARMONIZE_SIGMA) for c in range(3)], axis=-1) / np.maximum(den[..., None], 1e-4)
             conf = np.clip(den * 6, 0, 1)[..., None]
             st = (st + field * conf).clip(0, 1)
+        # 元の絵の色が、See-through が描いたこのパーツの色と大きく違う画素は、形の縁がずれて別のパーツの色が
+        # 入っている所(髪に肌・顔に髪の輪郭・毛先にまつ毛の黒など)。そこは See-through の色を使う
+        soft = np.stack([ndi.gaussian_filter(src[..., c], 0.8) for c in range(3)], axis=-1)
+        dif = np.abs(soft - st).max(axis=-1)
+        agree = 1 - np.clip((dif - MISMATCH[0]) / (MISMATCH[1] - MISMATCH[0]), 0, 1)
+        agree = ndi.minimum_filter(agree, 3)
+        w = w * agree
         a[..., :3] = src[..., :3] * w[..., None] + st * (1 - w[..., None])
         stats[n] = {"visible": int(own.sum()), "hidden": int(((a[..., 3] > 0.5) & ~own).sum())}
     print(json.dumps(stats, ensure_ascii=False))
@@ -122,20 +130,6 @@ def main():
     face[stray, :3] = ext[stray]
     print(f"  おでこ: 髪の縁の近くの細い線 {int(stray.sum())} 画素を肌の色で消した")
     print(f"  おでこ: 前髪の下 {int(under.sum())} 画素をなだらかにした")
-
-    # 3) 髪: 髪の色ではない画素(まつ毛の黒い先・フードの青のにじみ)を、近くの髪の色で塗る
-    for n in ("front hair", "back hair"):
-        a = L[n]
-        on = a[..., 3] > 0.05
-        r_, g_, b_ = a[..., 0], a[..., 1], a[..., 2]
-        # 消すのは、はっきり髪ではない色だけ: ほぼ黒(まつ毛の先)と、青みのある画素(フードのにじみ)。白いハイライトは残す
-        foreign = (a[..., :3].mean(axis=-1) < 0.22) | (b_ > r_ + 0.03)
-        hairlike = ~foreign
-        bad = on & foreign
-        bad = ndi.binary_dilation(bad, iterations=1) & on
-        idx = ndi.distance_transform_edt(~(on & hairlike & ~bad), return_distances=False, return_indices=True)
-        a[bad, :3] = a[idx[0][bad], idx[1][bad], :3]
-        print(f"  {n}: 髪の色ではない {int(bad.sum())} 画素を髪の色で塗った")
 
     # 4) 閉じ目と開いた口: 補修済みのパーツで組んだ「髪なしの顔」(source/expr/base_nohair.png)を元に、
     #    Codex に描かせた絵(eyes_closed.png / mouth_open.png)から、変わった所だけをパーツにする
@@ -196,7 +190,7 @@ def main():
     if k:
         sizes = ndi.sum(mm, lab, range(1, k + 1))
         mm = lab == 1 + int(np.argmax(sizes))
-    mm = ndi.binary_fill_holes(ndi.binary_dilation(mm, iterations=3)) & mz
+    mm = ndi.binary_fill_holes(ndi.binary_dilation(mm, iterations=1)) & mz
     lay = np.zeros((H, W, 4), np.float32)
     lay[mm, :3] = g_open[mm]
     lay[..., 3] = np.clip(ndi.distance_transform_edt(mm) / 2.5, 0, 1)

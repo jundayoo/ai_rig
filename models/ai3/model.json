@@ -190,10 +190,10 @@
   {
    "name": "mouth_open",
    "file": "layers/mouth_open.png",
-   "x": 626,
-   "y": 427,
-   "w": 67,
-   "h": 53,
+   "x": 628,
+   "y": 429,
+   "w": 63,
+   "h": 49,
    "visible": false,
    "opacity": 1.0
   },
