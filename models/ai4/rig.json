@@ -46,7 +46,8 @@
   "body": { "head": 0 },
   "string": { "head": 0, "cell": 10 },
   "neck": { "head": [[407, 1], [469, 0]], "soft": true, "keys": { "x": [[-0.25, -0.27], [0.25, 0.25]] }, "pinchUp": [0.3, 440, 392], "bendTop": [432, 385, 16] },
-  "backHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "ell": [482, 280, 260, 260], "soft": true, "top": 0.1, "keys": { "x": [[-1, -1], [0, 0.08], [1, 1]] } },
+  "backHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "ell": [482, 280, 260, 260], "soft": true, "top": 0.7,
+    "keys": { "x": [[-1, -0.885], [1, 1.115]], "up": [[-1, -1.104], [1, 0.896]], "down": [[-1, -0.885], [1, 1.115]] } },
   "ear": { "head": 1, "soft": true, "keys": { "x": [[-1.1, -0.9], [1.1, 1.1]], "up": [[-1, -1.13], [1, 0.87]], "down": [[-1, -0.85], [1, 1.15]] } },
   "face": { "head": 1 },
   "feature": { "head": 1 },
@@ -98,12 +99,12 @@
  "underlays": [],
  "_stringDoc": "パーカーの紐(tools/split_strings.py で切り出し)。根元は服に固定、drive の役(頭)の動きに遅れて揺れる。左右で周期をずらす",
  "springs": {
-  "strR": { "rootY": 531, "tipY": 750, "rootX": 424, "drive": "face", "drivePoint": [482, 300], "hz": 1.05, "damping": 0.13, "gain": 0.8, "maxPx": 11, "exp": 1.5, "idlePx": 0.8 },
-  "strL": { "rootY": 531, "tipY": 750, "rootX": 544, "drive": "face", "drivePoint": [482, 300], "hz": 0.92, "damping": 0.12, "gain": 0.8, "maxPx": 11, "exp": 1.5, "idlePx": 0.8 },
-  "sideL": { "rootY": 158, "tipY": 553, "pin": [509, 568, 0.3], "rootX": 359, "hz": 1.3, "damping": 0.2, "gain": 2.4, "maxPx": 7, "exp": 1.6, "idlePx": 0.9 },
-  "sideR": { "rootY": 158, "tipY": 553, "pin": [509, 568, 0.3], "rootX": 604, "hz": 1.35, "damping": 0.2, "gain": 2.4, "maxPx": 7, "exp": 1.6, "idlePx": 0.9 },
-  "tailL": { "rootY": 231, "tipY": 758, "pin": [758, 918, 0.6], "rootX": 340, "hz": 0.95, "damping": 0.16, "gain": 2.4, "maxPx": 7, "exp": 1.7, "idlePx": 1.2 },
-  "tailR": { "rootY": 231, "tipY": 758, "pin": [758, 918, 0.6], "rootX": 622, "hz": 1.0, "damping": 0.16, "gain": 2.4, "maxPx": 7, "exp": 1.7, "idlePx": 1.2 }
+  "strR": { "rootY": 531, "tipY": 750, "rootX": 424, "drive": "face", "drivePoint": [482, 300], "hz": 1.05, "damping": 0.26, "gain": 0.9, "maxPx": 11, "exp": 1.5, "idlePx": 0.8 },
+  "strL": { "rootY": 531, "tipY": 750, "rootX": 544, "drive": "face", "drivePoint": [482, 300], "hz": 0.92, "damping": 0.25, "gain": 0.9, "maxPx": 11, "exp": 1.5, "idlePx": 0.8 },
+  "sideL": { "rootY": 158, "tipY": 553, "pin": [509, 568, 0.3], "rootX": 359, "hz": 1.3, "damping": 0.28, "gain": 1.6, "maxPx": 14, "exp": 1.6, "idlePx": 1.4 },
+  "sideR": { "rootY": 158, "tipY": 553, "pin": [509, 568, 0.3], "rootX": 604, "hz": 1.42, "damping": 0.28, "gain": 1.6, "maxPx": 14, "exp": 1.6, "idlePx": 1.4 },
+  "tailL": { "rootY": 231, "tipY": 758, "pin": [758, 918, 0.6], "rootX": 340, "hz": 0.95, "damping": 0.3, "gain": 1.2, "maxPx": 24, "exp": 1.7, "idlePx": 2.2 },
+  "tailR": { "rootY": 231, "tipY": 758, "pin": [758, 918, 0.6], "rootX": 622, "hz": 1.06, "damping": 0.3, "gain": 1.2, "maxPx": 24, "exp": 1.7, "idlePx": 2.2 }
  },
  "auto": {
   "breathPeriod": 3.8,
