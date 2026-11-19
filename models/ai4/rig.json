@@ -8,20 +8,21 @@
   "halfSize": [135, 165],
   "angleX": { "headPx": 0, "parallaxPx": 9 },
   "angleY": { "headPx": 0, "parallaxPx": 6 },
-  "_neckDoc": "首は胴体の上に立った柱。左右・上下に振っても動かさない(keys なし)。あごの先は首の上に残す(chin / chinPow)。あごの縦の位置はどの向きでもほぼ変えない(up / down の最後の節)。傾くのは かしげ(angleZ)の時だけ",
+  "_neckDoc": "数字はじゅんの見本 4 枚(source/angle_refs)の実測に合わせた: docs/qa/headturn/refs_measure.md。首は左右に向くと手前側の線の上端だけ少し外へ開く(奥側の線は真っすぐ)。上を向くとあごが上がって首が長く見え、あごの下で細くなる(pinchUp)",
   "_turnDoc": "擬似 3D の首振り(puppet.js の buildTurn / _stickerPoint)。keys = [元の位置, angleX/Y が 1 の時の位置](頭の楕円 ell の半径を 1 とした座標)。目標の動画(source/goal_video)を測った比率に合わせた: docs/qa/headturn/measure.md。目・眉・鼻・口・頬の赤みは sticker(形を保って位置だけ動く)。見た目の角度は左右 26°・上下 18° 相当",
   "turn": {
    "ell": [482, 261, 135, 165],
    "edgeSlope": 1,
    "keys": {
-    "x": [[-1, -0.78], [-0.53, -0.05], [0, 0.48], [0.535, 0.765], [0.86, 0.93], [1, 1.0]],
-    "up": [[-0.95, -0.97], [-0.13, -0.21], [0.2, 0.127], [0.66, 0.611], [1, 0.988]],
-    "down": [[-0.95, -0.72], [-0.13, 0.05], [0.2, 0.35], [0.66, 0.763], [1, 1.0]]
+    "x": [[-1, -0.81], [-0.535, -0.115], [0, 0.37], [0.535, 0.80], [0.86, 1.13], [1, 1.18]],
+    "up": [[-0.95, -1.05], [-0.13, -0.37], [0.176, -0.08], [0.41, 0.075], [0.66, 0.33], [1, 0.79]],
+    "down": [[-0.95, -0.75], [-0.13, 0.17], [0.176, 0.47], [0.41, 0.76], [0.66, 0.92], [1, 1.16]]
    },
-   "nearEye": 1.0,
-   "farEye": [0.5, 0.92],
-   "jaw": 0.08, "jawV": [0.1, 0.9],
-   "top": 0.35, "chin": 0.45, "chinPow": 4, "side": 0.85
+   "nearEye": 1.1,
+   "farEye": [0.8, 1.0],
+   "pitchEye": [1.0, 0.82],
+   "jaw": 0.22, "jawV": [0.1, 0.9],
+   "top": 0.35, "chin": 0.9, "chinPow": 4, "side": 0.85
   },
   "angleZ": { "deg": 7 }
  },
@@ -44,14 +45,14 @@
  "roles": {
   "body": { "head": 0 },
   "string": { "head": 0, "cell": 10 },
-  "neck": { "head": [[407, 1], [469, 0]], "soft": true, "keys": {} },
+  "neck": { "head": [[407, 1], [469, 0]], "soft": true, "keys": { "x": [[-0.25, -0.27], [0.25, 0.25]] }, "pinchUp": [0.3, 440, 392], "bendTop": [432, 385, 16] },
   "backHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "ell": [482, 280, 260, 260], "soft": true, "top": 0.1, "keys": { "x": [[-1, -1], [0, 0.08], [1, 1]] } },
-  "ear": { "head": 1, "soft": true, "keys": { "x": [[-1.1, -0.82], [1.1, 0.88]], "up": [[-1, -1.07], [1, 0.93]], "down": [[-1, -0.85], [1, 1.15]] } },
+  "ear": { "head": 1, "soft": true, "keys": { "x": [[-1.1, -0.9], [1.1, 1.1]], "up": [[-1, -1.13], [1, 0.87]], "down": [[-1, -0.85], [1, 1.15]] } },
   "face": { "head": 1 },
   "feature": { "head": 1 },
   "mouth": { "head": 1 },
-  "frontHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "ell": [482, 250, 152, 190], "soft": true, "top": 0.1,
-    "keys": { "x": [[-1, -0.78], [0, 0.42], [1, 1.0]], "up": [[-1, -1], [0, -0.065], [0.4, 0.36], [1, 1]], "down": [[-1, -0.94], [0, 0.14], [0.4, 0.5], [1, 1]] } }
+  "frontHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "ell": [482, 250, 152, 190], "soft": true, "top": 0.1, "side": 0.5,
+    "keys": { "x": [[-1, -0.71], [0, 0.33], [1, 1.14]], "up": [[-1, -1], [0.2, -0.04], [0.4, 0.18], [1, 0.78]], "down": [[-1, -0.9], [0.2, 0.54], [0.4, 0.62], [1, 1.1]] } }
  },
  "layers": {
   "back hair": { "role": "backHair", "springMix": { "left": "tailL", "right": "tailR", "x": [315, 651] } },
@@ -73,7 +74,7 @@
   "eyes_half": { "role": "feature", "sticker": { "ref": "eyelash", "pair": true } },
   "eyes_sad": { "role": "feature", "sticker": { "ref": "eyelash", "pair": true } },
   "eye_smile": { "role": "feature", "sticker": { "ref": "eyelash", "pair": true } },
-  "nose": { "role": "feature", "sticker": {}, "more": 1.3, "squash": 0.85 },
+  "nose": { "role": "feature", "sticker": {}, "more": 1.58, "squash": 0.85 },
   "mouth_close": { "role": "mouth", "patch": "mouth", "sticker": { "ref": "mouth_open" }, "squash": 0.85 },
   "mouth_open": { "role": "mouth", "mouth": true, "cell": 6, "sticker": { "ref": "mouth_open" }, "squash": 0.85 },
   "mouth_frown": { "role": "mouth", "sticker": { "ref": "mouth_open" }, "squash": 0.85 },

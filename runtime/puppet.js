@@ -592,6 +592,10 @@ export class Puppet {
       // あご: 上を向くと下半分が少し広がって丸く、うつむくと細くなる(顔の楕円に乗る部品だけ)
       if (T.jaw && !c.ell) out[0] += (out[0] - e[0]) * T.jaw * S.ay * smooth(T.jawV[0], T.jawV[1], v);
     }
+    // 首: 左右に向くと、あごの裏に隠れる上の端だけあごの方へ曲げる(bendTop: [曲がり始める y, いちばん曲がる y, px]。あごの横に首の角が出ないように)
+    if (c.bendTop) out[0] += c.bendTop[2] * S.ax * smooth(c.bendTop[0], c.bendTop[1], y);
+    // 首: 上を向くとあごの下で細く見える(pinchUp: [割合, 細くなり始める y, いちばん細い y])
+    if (c.pinchUp && S.ay > 0) out[0] = e[0] + (out[0] - e[0]) * (1 - c.pinchUp[0] * S.ay * smooth(c.pinchUp[1], c.pinchUp[2], y));
     return out;
   }
 
@@ -621,6 +625,8 @@ export class Puppet {
           p.sx = lerp(1, T.nearEye, a); p.sy = 1;
           p.ax = pcx; p.tx = cxT;
         }
+        // うつむくと目は縦に少しつぶれる(pitchEye: [上, 下] の縦の倍率。左右 2 個の部品だけ)
+        if (st.parts.length === 2 && T.pitchEye) p.sy *= lerp(1, T.pitchEye[S.ay > 0 ? 0 : 1], Math.abs(S.ay));
         p.ay = pcy; p.ty = cyT;
       }
     }
