@@ -23,6 +23,9 @@ OUT = ROOT / "models/ai3"
 PAD = 2
 EDGE_KEEP = 2.5      # 境目からこの画素数までは See-through の絵のまま
 EDGE_FEATHER = 4.0   # そこからこの幅で元の絵の色へつなぐ
+HARMONIZE_SIGMA = 24  # 色合わせのぼかしの幅
+FOREHEAD_CLEAR = 14   # 前髪の縁からこの画素数までは、影の無い肌にする(前髪が揺れても影の形が見えない)
+FOREHEAD_FADE = 60    # そこからこの幅で、奥の影の色へつなぐ
 DEBUG = Path(sys.argv[sys.argv.index("--debug") + 1]) if "--debug" in sys.argv else None
 
 
@@ -76,14 +79,143 @@ def main():
         other = top > i
         dist = ndi.distance_transform_edt(~other) if other.any() else np.full((H, W), 99.0)
         w = np.clip((dist - EDGE_KEEP) / EDGE_FEATHER, 0, 1) * own
-        a[..., :3] = src[..., :3] * w[..., None] + a[..., :3] * (1 - w[..., None])
+        # 色合わせ: See-through の絵は元の絵と色味が少し違う。見えている所での差(元の絵 − See-through)を
+        # 大きくぼかして、隠れていた所の色にも足す。見えていた所と隠れていた所の間に色の段差が出ないようにする
+        st = a[..., :3].copy()
+        core = (w > 0.99).astype(np.float32)
+        if core.sum() > 50:
+            den = ndi.gaussian_filter(core, HARMONIZE_SIGMA)
+            field = np.stack([ndi.gaussian_filter((src[..., c] - st[..., c]) * core, HARMONIZE_SIGMA) for c in range(3)], axis=-1) / np.maximum(den[..., None], 1e-4)
+            conf = np.clip(den * 6, 0, 1)[..., None]
+            st = (st + field * conf).clip(0, 1)
+        a[..., :3] = src[..., :3] * w[..., None] + st * (1 - w[..., None])
         stats[n] = {"visible": int(own.sum()), "hidden": int(((a[..., 3] > 0.5) & ~own).sum())}
     print(json.dumps(stats, ensure_ascii=False))
+
+    # 2) おでこ: 前髪の下に隠れた肌に、前髪の形のギザギザした影が描かれている。前髪が揺れると影だけ残るので、
+    #    隠れている所の色を大きくぼかして、なだらかな影にする
+    face, fh = L["face"], L["front hair"]
+    fmask = face[..., 3] > 0.5
+    under = (fh[..., 3] > 0.3) & fmask
+    under = ndi.binary_dilation(under, iterations=3) & fmask       # 髪の縁の影の線も含める
+    vis = fmask & ~under
+    # 見えている肌の色を顔全体へ延ばした物(一番近い見えている肌の色 → ぼかす)。髪の縁の線は拾わないよう、縁から少し離れた肌だけを元にする
+    lum_f = face[..., :3].mean(axis=-1)
+    seed = vis & (ndi.distance_transform_edt(~under) > 6) & (lum_f > 0.8) & ndi.binary_erosion(fmask, iterations=8)   # 輪郭の濃い線は元にしない
+    idx = ndi.distance_transform_edt(~seed, return_distances=False, return_indices=True)
+    near = face[idx[0], idx[1], :3]
+    fm = fmask.astype(np.float32)
+    den = ndi.gaussian_filter(fm, 9)
+    ext = np.stack([ndi.gaussian_filter(near[..., c] * fm, 9) for c in range(3)], axis=-1) / np.maximum(den[..., None], 1e-4)
+    # 髪の下の影の色は 1 色にする(前髪の形のむらを残さない)
+    shade = np.median(face[under & ndi.binary_erosion(fmask, iterations=8), :3], axis=0)
+    # 髪の縁から FOREHEAD_CLEAR px までは影の無い肌、そこから奥へ向かって影の色へなだらかに
+    depth = ndi.distance_transform_edt(under)
+    t = np.clip((depth - FOREHEAD_CLEAR) / FOREHEAD_FADE, 0, 1)
+    t = (t * t * (3 - 2 * t))[..., None]
+    new = ext * (1 - t) + shade * t
+    face[under, :3] = new[under]
+    # 見えている肌のうち、前髪の縁の近くに残った細い線(髪の毛の縁のにじみ)を、まわりの肌の色で消す
+    close = vis & (ndi.distance_transform_edt(~under) <= 14)
+    stray = close & (np.abs(face[..., :3] - ext).max(axis=-1) > 0.045)
+    stray = ndi.binary_dilation(stray, iterations=1) & close
+    face[stray, :3] = ext[stray]
+    print(f"  おでこ: 髪の縁の近くの細い線 {int(stray.sum())} 画素を肌の色で消した")
+    print(f"  おでこ: 前髪の下 {int(under.sum())} 画素をなだらかにした")
+
+    # 3) 髪: 髪の色ではない画素(まつ毛の黒い先・フードの青のにじみ)を、近くの髪の色で塗る
+    for n in ("front hair", "back hair"):
+        a = L[n]
+        on = a[..., 3] > 0.05
+        r_, g_, b_ = a[..., 0], a[..., 1], a[..., 2]
+        # 消すのは、はっきり髪ではない色だけ: ほぼ黒(まつ毛の先)と、青みのある画素(フードのにじみ)。白いハイライトは残す
+        foreign = (a[..., :3].mean(axis=-1) < 0.22) | (b_ > r_ + 0.03)
+        hairlike = ~foreign
+        bad = on & foreign
+        bad = ndi.binary_dilation(bad, iterations=1) & on
+        idx = ndi.distance_transform_edt(~(on & hairlike & ~bad), return_distances=False, return_indices=True)
+        a[bad, :3] = a[idx[0][bad], idx[1][bad], :3]
+        print(f"  {n}: 髪の色ではない {int(bad.sum())} 画素を髪の色で塗った")
+
+    # 4) 閉じ目と開いた口: 補修済みのパーツで組んだ「髪なしの顔」(source/expr/base_nohair.png)を元に、
+    #    Codex に描かせた絵(eyes_closed.png / mouth_open.png)から、変わった所だけをパーツにする
+    info = json.loads((ROOT / "source/expr/base_nohair.json").read_text())
+    bx0, by0, bx1, by1 = info["box"]
+    bw, bh = bx1 - bx0, by1 - by0
+    base = np.asarray(Image.open(ROOT / "source/expr/base_nohair.png").convert("RGB").resize((bw, bh), Image.LANCZOS), np.float32) / 255
+
+    def gen(name):
+        g = np.asarray(Image.open(ROOT / f"source/expr/{name}.png").convert("RGB").resize((bw, bh), Image.LANCZOS), np.float32) / 255
+        # 位置合わせ(上下左右のずれだけ)。目と口を除いた顔の下半分で比べる
+        lum_b, lum_g = base.mean(axis=-1), g.mean(axis=-1)
+        m = np.zeros((bh, bw), bool)
+        m[int(bh * 0.15):int(bh * 0.95), int(bw * 0.1):int(bw * 0.9)] = True
+        for n_ in ("eyelash-l", "eyelash-r", "mouth"):
+            ys_, xs_ = np.nonzero(L[n_][..., 3] > 0.3)
+            m[max(ys_.min() - by0 - 25, 0):ys_.max() - by0 + 45, max(xs_.min() - bx0 - 25, 0):xs_.max() - bx0 + 25] = False
+        best = (9.0, 0, 0)
+        for dy in range(-5, 6):
+            for dx in range(-5, 6):
+                e = float(np.abs(lum_b - np.roll(lum_g, (dy, dx), axis=(0, 1)))[m].mean())
+                if e < best[0]:
+                    best = (e, dx, dy)
+        g = np.roll(g, (best[2], best[1]), axis=(0, 1))
+        # 色味のずれ(全体)を元の顔に合わせる
+        g = (g + np.median((base - g)[m], axis=0)).clip(0, 1)
+        print(f"  {name}: ずれ dx={best[1]} dy={best[2]} 誤差 {best[0] * 255:.1f}")
+        full = np.zeros((H, W, 3), np.float32)
+        full[by0:by1, bx0:bx1] = g
+        return full
+
+    g_closed, g_open = gen("eyes_closed"), gen("mouth_open")
+    base_full = np.zeros((H, W, 3), np.float32)
+    base_full[by0:by1, bx0:bx1] = base
+    skin = L["face"][..., :3]
+    extra = {}
+    for side in ("l", "r"):
+        zone = np.zeros((H, W), bool)
+        for n_ in (f"eyelash-{side}", f"eyewhite-{side}", f"irides-{side}"):
+            zone |= L[n_][..., 3] > 0.2
+        zone = ndi.binary_dilation(zone, iterations=14) & (L["face"][..., 3] > 0.5)
+        d = np.abs(g_closed - skin).max(axis=-1)
+        ink = zone & (d > 0.07)
+        ink = ndi.binary_opening(ink, iterations=1) | (zone & (d > 0.2))
+        lay = np.zeros((H, W, 4), np.float32)
+        lay[ink, :3] = g_closed[ink]
+        lay[..., 3][ink] = np.clip((d[ink] - 0.07) / 0.12, 0, 1)
+        extra[f"eye_closed-{side}"] = lay
+        ys_ = np.nonzero(lay[..., 3] > 0.6)[0]
+        print(f"  閉じ目 {side}: {int(ink.sum())} 画素 / 線の高さ y={int(np.median(ys_)) if len(ys_) else -1}")
+    ys_, xs_ = np.nonzero(L["mouth"][..., 3] > 0.2)
+    mz = np.zeros((H, W), bool)
+    mz[ys_.min() - 30:ys_.max() + 70, xs_.min() - 30:xs_.max() + 30] = True
+    mz &= L["face"][..., 3] > 0.5
+    d = np.abs(g_open - base_full).max(axis=-1)
+    mm = mz & (d > 0.06)
+    lab, k = ndi.label(mm)
+    if k:
+        sizes = ndi.sum(mm, lab, range(1, k + 1))
+        mm = lab == 1 + int(np.argmax(sizes))
+    mm = ndi.binary_fill_holes(ndi.binary_dilation(mm, iterations=3)) & mz
+    lay = np.zeros((H, W, 4), np.float32)
+    lay[mm, :3] = g_open[mm]
+    lay[..., 3] = np.clip(ndi.distance_transform_edt(mm) / 2.5, 0, 1)
+    extra["mouth_open"] = lay
+    ys_ = np.nonzero(mm)[0]
+    print(f"  開いた口: {int(mm.sum())} 画素 / y={int(ys_.min())}〜{int(ys_.max())}")
+    for k_, v in extra.items():
+        L[k_] = v
+    # 描く順: 閉じ目はまつ毛の後、開いた口は閉じ口の後(どちらも前髪より下)
+    i = names.index("front hair")
+    names[i:i] = ["eye_closed-r", "eye_closed-l", "mouth_open"]
+    hidden = {"eye_closed-r", "eye_closed-l", "mouth_open"}
 
     if DEBUG:
         DEBUG.mkdir(parents=True, exist_ok=True)
         comp2 = np.full((H, W, 3), 0.9, np.float32)
         for n in names:
+            if n in hidden:
+                continue
             a = L[n]
             comp2 = a[..., :3] * a[..., 3:4] + comp2 * (1 - a[..., 3:4])
         Image.fromarray(np.round(comp2 * 255).astype(np.uint8)).save(DEBUG / "composite.png")
@@ -106,7 +238,7 @@ def main():
         fname = f"layers/{n.replace(' ', '_')}.png"
         padded.save(OUT / fname, optimize=True)
         meta.append({"name": n.replace(" ", "_"), "file": fname, "x": int(x0) - PAD, "y": int(y0) - PAD,
-                     "w": padded.width, "h": padded.height, "visible": True, "opacity": 1.0})
+                     "w": padded.width, "h": padded.height, "visible": n not in hidden, "opacity": 1.0})
     (OUT / "model.json").write_text(json.dumps({"schema": "ai-rig-model.v1", "source": "see-through 960 + 元の絵", "canvas": {"w": W, "h": H},
                                                 "pad": PAD, "layers": meta}, ensure_ascii=False, indent=1))
     print(f"wrote {len(meta)} layers -> {OUT}")

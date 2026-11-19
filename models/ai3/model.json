@@ -168,6 +168,36 @@
    "opacity": 1.0
   },
   {
+   "name": "eye_closed-r",
+   "file": "layers/eye_closed-r.png",
+   "x": 501,
+   "y": 316,
+   "w": 120,
+   "h": 60,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "eye_closed-l",
+   "file": "layers/eye_closed-l.png",
+   "x": 697,
+   "y": 316,
+   "w": 104,
+   "h": 60,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_open",
+   "file": "layers/mouth_open.png",
+   "x": 626,
+   "y": 427,
+   "w": 67,
+   "h": 53,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
    "name": "front_hair",
    "file": "layers/front_hair.png",
    "x": 439,
