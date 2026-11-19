@@ -10,52 +10,57 @@
   {
    "name": "back_hair",
    "file": "layers/back_hair.png",
-   "x": 60,
-   "y": 11,
-   "w": 1190,
-   "h": 1190,
+   "x": 62.867,
+   "y": 13.7,
+   "w": 1184.9,
+   "h": 1189.0,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "topwear",
    "file": "layers/topwear.png",
-   "x": 235,
-   "y": 484,
-   "w": 853,
-   "h": 717,
+   "x": 237.8,
+   "y": 486.567,
+   "w": 847.333,
+   "h": 716.133,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "ears-l",
    "file": "layers/ears-l.png",
-   "x": 759,
-   "y": 331,
-   "w": 94,
-   "h": 115,
+   "x": 761.233,
+   "y": 333.5,
+   "w": 88.833,
+   "h": 109.333,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "ears-r",
    "file": "layers/ears-r.png",
-   "x": 465,
-   "y": 332,
-   "w": 94,
-   "h": 114,
+   "x": 467.4,
+   "y": 334.867,
+   "w": 88.833,
+   "h": 107.967,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "neck",
    "file": "layers/neck.png",
-   "x": 592,
-   "y": 405,
-   "w": 136,
-   "h": 202,
+   "x": 594.5,
+   "y": 407.3,
+   "w": 131.2,
+   "h": 196.8,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "face",
@@ -70,120 +75,130 @@
   {
    "name": "nose",
    "file": "layers/nose.png",
-   "x": 648,
-   "y": 376,
-   "w": 23,
-   "h": 37,
+   "x": 650.533,
+   "y": 378.6,
+   "w": 17.767,
+   "h": 31.433,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "mouth",
    "file": "layers/mouth.png",
-   "x": 627,
-   "y": 437,
-   "w": 64,
-   "h": 26,
+   "x": 630.033,
+   "y": 440.1,
+   "w": 58.767,
+   "h": 20.5,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "eyebrow-l",
    "file": "layers/eyebrow-l.png",
-   "x": 683,
-   "y": 253,
-   "w": 133,
-   "h": 37,
+   "x": 686.067,
+   "y": 255.6,
+   "w": 127.1,
+   "h": 31.433,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "eyebrow-r",
    "file": "layers/eyebrow-r.png",
-   "x": 499,
-   "y": 253,
-   "w": 134,
-   "h": 37,
+   "x": 501.567,
+   "y": 255.6,
+   "w": 128.467,
+   "h": 31.433,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "eyewhite-r",
    "file": "layers/eyewhite-r.png",
-   "x": 521,
-   "y": 305,
-   "w": 101,
-   "h": 84,
+   "x": 523.433,
+   "y": 307.533,
+   "w": 95.667,
+   "h": 79.267,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "eyewhite-l",
    "file": "layers/eyewhite-l.png",
-   "x": 697,
-   "y": 305,
-   "w": 101,
-   "h": 84,
+   "x": 699.733,
+   "y": 307.533,
+   "w": 95.667,
+   "h": 79.267,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "irides-r",
    "file": "layers/irides-r.png",
-   "x": 543,
-   "y": 305,
-   "w": 72,
-   "h": 84,
+   "x": 545.3,
+   "y": 307.533,
+   "w": 66.967,
+   "h": 79.267,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "irides-l",
    "file": "layers/irides-l.png",
-   "x": 704,
-   "y": 305,
-   "w": 72,
-   "h": 84,
+   "x": 706.567,
+   "y": 307.533,
+   "w": 66.967,
+   "h": 79.267,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "eyelash-l",
    "file": "layers/eyelash-l.png",
-   "x": 694,
-   "y": 290,
-   "w": 126,
-   "h": 84,
+   "x": 697.0,
+   "y": 292.5,
+   "w": 120.267,
+   "h": 79.267,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "eyelash-r",
    "file": "layers/eyelash-r.png",
-   "x": 498,
-   "y": 290,
-   "w": 127,
-   "h": 86,
+   "x": 500.2,
+   "y": 292.5,
+   "w": 121.633,
+   "h": 80.633,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   },
   {
    "name": "eye_closed-r",
    "file": "layers/eye_closed-r.png",
-   "x": 501,
-   "y": 316,
-   "w": 120,
-   "h": 60,
+   "x": 497,
+   "y": 296,
+   "w": 136,
+   "h": 80,
    "visible": false,
    "opacity": 1.0
   },
   {
    "name": "eye_closed-l",
    "file": "layers/eye_closed-l.png",
-   "x": 697,
-   "y": 316,
-   "w": 104,
-   "h": 60,
+   "x": 685,
+   "y": 296,
+   "w": 135,
+   "h": 80,
    "visible": false,
    "opacity": 1.0
   },
@@ -200,12 +215,13 @@
   {
    "name": "front_hair",
    "file": "layers/front_hair.png",
-   "x": 439,
-   "y": 27,
-   "w": 437,
-   "h": 639,
+   "x": 441.433,
+   "y": 30.1,
+   "w": 431.867,
+   "h": 632.767,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "untouched": true
   }
  ]
 }

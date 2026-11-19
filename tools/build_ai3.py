@@ -24,6 +24,7 @@ PAD = 2
 # 元の絵の色を上から戻すか。戻すと解像度は上がるが、形のずれた所で継ぎ目(ギザギザ)が出る。
 # じゅん 2026-11-20「補修なしが一番綺麗」→ 既定は戻さない(See-through の絵をそのまま使う)
 RESTORE_SOURCE = "--restore-source" in sys.argv
+MODIFIED = {"face"}   # 手を入れたパーツ(おでこの影)。それ以外は See-through の画素のまま
 EDGE_KEEP = 2.5      # 境目からこの画素数までは See-through の絵のまま
 EDGE_FEATHER = 4.0   # そこからこの幅で元の絵の色へつなぐ
 HARMONIZE_SIGMA = 24  # 色合わせのぼかしの幅
@@ -49,6 +50,8 @@ def main():
     ox, oy = (side - W) // 2, (side - H) // 2          # See-through は正方形に余白を足してから縮めている
     psd = PSDImage.open(PSD)
     names, L = [], {}
+    NATIVE = {}   # See-through が出した画素そのまま(拡大も加工もしない)
+    K = side / psd.size[0]
     for layer in psd.descendants():
         if layer.is_group():
             continue
@@ -57,6 +60,7 @@ def main():
             continue
         full = Image.new("RGBA", psd.size, (0, 0, 0, 0))
         full.paste(im.convert("RGBA"), (layer.bbox[0], layer.bbox[1]))
+        NATIVE[layer.name] = (im.convert("RGBA"), layer.bbox)
         up = resize(np.asarray(full, np.float32) / 255, (side, side))
         L[layer.name] = up[oy:oy + H, ox:ox + W].copy()
         names.append(layer.name)
@@ -111,6 +115,12 @@ def main():
     fmask = face[..., 3] > 0.5
     under = (fh[..., 3] > 0.3) & fmask
     under = ndi.binary_dilation(under, iterations=3) & fmask       # 髪の縁の影の線も含める
+    # 触るのは「おでこ」だけ: 目より上で、顔の輪郭から離れた内側。顔の横の髪の下(ほお・耳の前・あごの線)は触らない
+    # (最初は髪の下を全部塗り替えていて、耳の下であごの輪郭線を消していた。じゅん 2026-11-20「耳の下がおかしい」)
+    yy_, _ = np.mgrid[0:H, 0:W]
+    eye_top = min(int(np.nonzero(L[n_][..., 3] > 0.3)[0].min()) for n_ in ("eyelash-l", "eyelash-r"))
+    forehead = (yy_ < eye_top + 6) & ndi.binary_erosion(fmask, iterations=10)
+    under &= forehead
     vis = fmask & ~under
     # 見えている肌の色を顔全体へ延ばした物(一番近い見えている肌の色 → ぼかす)。髪の縁の線は拾わないよう、縁から少し離れた肌だけを元にする
     lum_f = face[..., :3].mean(axis=-1)
@@ -129,7 +139,7 @@ def main():
     new = ext * (1 - t) + shade * t
     face[under, :3] = new[under]
     # 見えている肌のうち、前髪の縁の近くに残った細い線(髪の毛の縁のにじみ)を、まわりの肌の色で消す
-    close = vis & (ndi.distance_transform_edt(~under) <= 14)
+    close = vis & forehead & (ndi.distance_transform_edt(~under) <= 14)
     stray = close & (np.abs(face[..., :3] - ext).max(axis=-1) > 0.045)
     stray = ndi.binary_dilation(stray, iterations=1) & close
     face[stray, :3] = ext[stray]
@@ -228,13 +238,22 @@ def main():
     (OUT / "layers").mkdir(parents=True, exist_ok=True)
     meta = []
     for n in names:
+        fname = f"layers/{n.replace(' ', '_')}.png"
+        if n in NATIVE and n not in MODIFIED and not RESTORE_SOURCE:
+            # 手を入れていないパーツは、See-through の画素をそのまま書き出す。置く位置と大きさだけキャンバスの座標で指定する
+            im, (bx0, by0, bx1, by1) = NATIVE[n]
+            padded = Image.new("RGBA", (im.width + PAD * 2, im.height + PAD * 2), (0, 0, 0, 0))
+            padded.paste(im, (PAD, PAD))
+            padded.save(OUT / fname, optimize=True)
+            meta.append({"name": n.replace(" ", "_"), "file": fname, "x": round((bx0 - PAD) * K - ox, 3), "y": round((by0 - PAD) * K - oy, 3),
+                         "w": round(padded.width * K, 3), "h": round(padded.height * K, 3), "visible": True, "opacity": 1.0, "untouched": True})
+            continue
         a = L[n]
         ys, xs = np.nonzero(a[..., 3] > 0)
         x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
         img = Image.fromarray(np.round(a[y0:y1, x0:x1] * 255).astype(np.uint8), "RGBA")
         padded = Image.new("RGBA", (img.width + PAD * 2, img.height + PAD * 2), (0, 0, 0, 0))
         padded.paste(img, (PAD, PAD))
-        fname = f"layers/{n.replace(' ', '_')}.png"
         padded.save(OUT / fname, optimize=True)
         meta.append({"name": n.replace(" ", "_"), "file": fname, "x": int(x0) - PAD, "y": int(y0) - PAD,
                      "w": padded.width, "h": padded.height, "visible": n not in hidden, "opacity": 1.0})
