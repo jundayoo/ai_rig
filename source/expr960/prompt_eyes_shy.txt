@@ -1,0 +1,9 @@
+Edit the attached image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+The attached image is a crop of an anime girl's face (her front bangs are hidden on purpose so the forehead and eyebrows are visible).
+EDIT: Shy eyes: slightly narrowed and downcast eyes with mildly worried brows. Draw both complete eyes including opaque whites, irises, pupils, highlights, fine lash lines and eyebrows. Match the reference anime style, line thickness, brown ink and iris colors. Preserve eye spacing and overall eye positions. Replace the original eyes and eyebrows completely with this new expression. Keep skin outside the changed eyes smooth and identical to the reference; erase the old eye artwork, preserving natural face skin behind the narrower eyes. Return the whole reference face with ONLY the eyes and brows edited. Do not draw a transparent overlay. Preserve the face, hair, mouth, nose, cheek color, pose, canvas and all other pixels.
+KEEP: the exact same square framing, scale and position of everything. The face outline, skin color, nose, ears, cheeks, neck, hair, hoodie, background and line style must stay pixel-identical. Change ONLY the eyes and eyebrows. Do not add bangs. Same art style, same thin brown line art, same colors.
+
+When finished, print done.

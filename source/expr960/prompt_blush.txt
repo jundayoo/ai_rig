@@ -1,0 +1,9 @@
+Edit the attached image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+The attached image is a crop of an anime girl's face (her front bangs are hidden on purpose so the forehead and eyebrows are visible).
+EDIT: Add a subtle rosy blush to both cheeks with soft smooth gradients. Do not add lines, shadows, hatching or highlights. Keep the eyes, mouth, hair, face outline, pose and all other pixels unchanged.
+KEEP: the exact same square framing, scale and position of everything. The face outline, skin color, nose, ears, cheeks, neck, hair, hoodie, background and line style must stay pixel-identical. Change ONLY the cheek color. Do not add bangs. Same art style, same thin brown line art, same colors.
+
+When finished, print done.

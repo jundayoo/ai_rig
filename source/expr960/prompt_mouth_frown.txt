@@ -1,0 +1,9 @@
+Edit the attached image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+The attached image is a crop of an anime girl's face (her front bangs are hidden on purpose so the forehead and eyebrows are visible).
+EDIT: Draw a small, almost flat closed mouth with the corners turned slightly down, a calm unhappy expression. Match the original mouth position, width, fine brown line and anime style. Output only the single closed lip line on a transparent background at the reference coordinates. Keep the rest of the canvas transparent. No face, skin, nose, hair, teeth, open mouth, text or background.
+KEEP: the exact same square framing, scale and position of everything. The face outline, skin color, nose, ears, cheeks, neck, hair, hoodie, background and line style must stay pixel-identical. Change ONLY the mouth. Do not add bangs. Same art style, same thin brown line art, same colors.
+
+When finished, print done.
