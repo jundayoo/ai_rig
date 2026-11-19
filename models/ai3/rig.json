@@ -1,0 +1,364 @@
+{
+ "_doc": "あい(腰から上・1312x1199)の動きの設定。パーツは See-through(本家 960)の絵のまま(tools/build_ai3.py)。座標はキャンバスの画素",
+ "defaults": {
+  "mouthOpen": 0
+ },
+ "grid": {
+  "cell": 28,
+  "maxSeg": 50
+ },
+ "head": {
+  "pivot": [
+   658,
+   545
+  ],
+  "center": [
+   658,
+   300
+  ],
+  "halfSize": [
+   185,
+   225
+  ],
+  "angleX": {
+   "headPx": 10,
+   "parallaxPx": 12
+  },
+  "angleY": {
+   "headPx": 6,
+   "parallaxPx": 8
+  },
+  "angleZ": {
+   "deg": 7
+  }
+ },
+ "breath": {
+  "px": 3,
+  "topY": 490,
+  "bottomY": 1199
+ },
+ "eyes": {
+  "lineY": 366,
+  "sideSplitX": 658,
+  "minScale": 0.0,
+  "eyeFade": [
+   0.02,
+   0.15
+  ],
+  "patchFade": [
+   0.1,
+   0.38
+  ],
+  "iris": {
+   "px": [
+    7,
+    4
+   ]
+  }
+ },
+ "mouth": {
+  "anchorY": 431,
+  "minScale": 0.15,
+  "edgeCut": null,
+  "mouthFade": [
+   0.02,
+   0.2
+  ],
+  "patchFade": [
+   0.02,
+   0.2
+  ]
+ },
+ "roles": {
+  "body": {
+   "head": 0
+  },
+  "neck": {
+   "head": [
+    [
+     500,
+     1
+    ],
+    [
+     585,
+     0
+    ]
+   ]
+  },
+  "backHair": {
+   "head": [
+    [
+     490,
+     1
+    ],
+    [
+     625,
+     0
+    ]
+   ],
+   "hangY": 390,
+   "depth": [
+    0.8,
+    0.75
+   ],
+   "edgeMin": 0
+  },
+  "ear": {
+   "head": 1,
+   "depth": [
+    0.3,
+    0.3
+   ],
+   "edgeMin": 0
+  },
+  "face": {
+   "head": 1,
+   "depth": [
+    0.8,
+    0.75
+   ],
+   "edgeMin": 0
+  },
+  "feature": {
+   "head": 1,
+   "depth": [
+    1.0,
+    0.95
+   ],
+   "edgeMin": 0
+  },
+  "mouth": {
+   "head": 1,
+   "depth": [
+    1.0,
+    0.95
+   ],
+   "edgeMin": 0
+  },
+  "frontHair": {
+   "head": [
+    [
+     490,
+     1
+    ],
+    [
+     625,
+     0
+    ]
+   ],
+   "hangY": 390,
+   "depth": [
+    0.92,
+    0.88
+   ],
+   "edgeMin": 0
+  }
+ },
+ "layers": {
+  "back_hair": {
+   "role": "backHair",
+   "springMix": {
+    "left": "tailL",
+    "right": "tailR",
+    "x": [
+     430,
+     890
+    ]
+   }
+  },
+  "topwear": {
+   "role": "body"
+  },
+  "ears-l": {
+   "role": "ear"
+  },
+  "ears-r": {
+   "role": "ear"
+  },
+  "neck": {
+   "role": "neck"
+  },
+  "face": {
+   "role": "face"
+  },
+  "nose": {
+   "role": "feature"
+  },
+  "mouth": {
+   "role": "mouth",
+   "patch": "mouth"
+  },
+  "eyebrow-l": {
+   "role": "feature"
+  },
+  "eyebrow-r": {
+   "role": "feature"
+  },
+  "eyewhite-r": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true,
+   "eyeMask": true
+  },
+  "eyewhite-l": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true,
+   "eyeMask": true
+  },
+  "irides-r": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true,
+   "iris": true,
+   "maskBy": "eyewhite-r"
+  },
+  "irides-l": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true,
+   "iris": true,
+   "maskBy": "eyewhite-l"
+  },
+  "eyelash-l": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true
+  },
+  "eyelash-r": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true
+  },
+  "eye_closed-r": {
+   "role": "feature",
+   "patch": "eyeR"
+  },
+  "eye_closed-l": {
+   "role": "feature",
+   "patch": "eyeL"
+  },
+  "mouth_open": {
+   "role": "mouth",
+   "mouth": true,
+   "cell": 6
+  },
+  "front_hair": {
+   "role": "frontHair",
+   "springMix": {
+    "left": "sideL",
+    "right": "sideR",
+    "x": [
+     560,
+     760
+    ]
+   }
+  }
+ },
+ "reviewParents": {},
+ "ghostFade": [],
+ "underlays": [],
+ "springs": {
+  "sideL": {
+   "rootY": 160,
+   "tipY": 700,
+   "pin": [
+    640,
+    720,
+    0.3
+   ],
+   "rootX": 490,
+   "hz": 1.3,
+   "damping": 0.2,
+   "gain": 2.4,
+   "maxPx": 10,
+   "exp": 1.6,
+   "idlePx": 1.2
+  },
+  "sideR": {
+   "rootY": 160,
+   "tipY": 700,
+   "pin": [
+    640,
+    720,
+    0.3
+   ],
+   "rootX": 826,
+   "hz": 1.35,
+   "damping": 0.2,
+   "gain": 2.4,
+   "maxPx": 10,
+   "exp": 1.6,
+   "idlePx": 1.2
+  },
+  "tailL": {
+   "rootY": 260,
+   "tipY": 980,
+   "pin": [
+    980,
+    1199,
+    0.6
+   ],
+   "rootX": 465,
+   "hz": 0.95,
+   "damping": 0.16,
+   "gain": 2.4,
+   "maxPx": 10,
+   "exp": 1.7,
+   "idlePx": 1.6
+  },
+  "tailR": {
+   "rootY": 260,
+   "tipY": 980,
+   "pin": [
+    980,
+    1199,
+    0.6
+   ],
+   "rootX": 850,
+   "hz": 1.0,
+   "damping": 0.16,
+   "gain": 2.4,
+   "maxPx": 10,
+   "exp": 1.7,
+   "idlePx": 1.6
+  }
+ },
+ "auto": {
+  "breathPeriod": 3.8,
+  "blinkInterval": [
+   1.8,
+   5.5
+  ],
+  "doubleBlinkChance": 0.2,
+  "blink": {
+   "close": 0.07,
+   "hold": 0.03,
+   "open": 0.13
+  },
+  "sway": {
+   "angleX": 0.22,
+   "angleY": 0.14,
+   "angleZ": 0.22,
+   "speed": 0.13
+  },
+  "gaze": {
+   "hold": [
+    0.8,
+    3.2
+   ],
+   "range": [
+    0.55,
+    0.35
+   ],
+   "centerChance": 0.35,
+   "tau": 0.045
+  },
+  "follow": {
+   "tau": 0.18,
+   "eyeTau": 0.06,
+   "swayMix": 0.35,
+   "idleSeconds": 3.0
+  }
+ }
+}

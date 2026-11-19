@@ -64,7 +64,7 @@ const setBg = (c) => { document.body.style.background = c; };
 if (!transparent) setBg(bgParam ? (BGS[bgParam] || bgParam) : BGS.gray);
 
 const canvas = document.getElementById('c');
-const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + (q.get('model') || 'ai2') + '/' });
+const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + (q.get('model') || 'ai3') + '/' });
 puppet.auto = q.get('auto') !== '0';
 
 // ?set=angleX:0.8,mouthOpen:0 は最初から手動で固定(物理も最初からその値で進む)

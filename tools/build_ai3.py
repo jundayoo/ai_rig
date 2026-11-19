@@ -256,7 +256,7 @@ def main():
         padded.paste(img, (PAD, PAD))
         padded.save(OUT / fname, optimize=True)
         meta.append({"name": n.replace(" ", "_"), "file": fname, "x": int(x0) - PAD, "y": int(y0) - PAD,
-                     "w": padded.width, "h": padded.height, "visible": n not in hidden, "opacity": 1.0})
+                     "w": padded.width, "h": padded.height, "visible": not n.startswith("eye_closed"), "opacity": 1.0})
     (OUT / "model.json").write_text(json.dumps({"schema": "ai-rig-model.v1", "source": "see-through 960 + 元の絵", "canvas": {"w": W, "h": H},
                                                 "pad": PAD, "layers": meta}, ensure_ascii=False, indent=1))
     print(f"wrote {len(meta)} layers -> {OUT}")
