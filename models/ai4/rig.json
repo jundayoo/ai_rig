@@ -6,8 +6,20 @@
   "pivot": [482, 440],
   "center": [482, 261],
   "halfSize": [135, 165],
-  "angleX": { "headPx": 8, "parallaxPx": 9 },
-  "angleY": { "headPx": 5, "parallaxPx": 6 },
+  "angleX": { "headPx": 6, "parallaxPx": 9 },
+  "angleY": { "headPx": 3, "parallaxPx": 6 },
+  "_turnDoc": "擬似 3D の首振り(puppet.js の buildTurn)。deg = angleX/Y が 1 の時の角度。ell = 頭の楕円。役ごとの ell/turn/top/chin/side/soft は roles に",
+  "turn": {
+   "deg": [26, 18],
+   "ell": [482, 261, 135, 165],
+   "role": [1, 1],
+   "knots": [0.3, 0.65],
+   "edgeSlope": 1,
+   "bulge": [0.1, 0.1],
+   "retreat": [1.5, 2.5],
+   "jaw": 0.3, "jawV": [0.1, 0.9],
+   "top": 0.35, "chin": 0.7, "side": 0.5
+  },
   "angleZ": { "deg": 7 }
  },
  "breath": { "px": 2.5, "topY": 400, "bottomY": 960 },
@@ -28,13 +40,13 @@
  },
  "roles": {
   "body": { "head": 0 },
-  "neck": { "head": [[407, 1], [469, 0]] },
-  "backHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "depth": [0.8, 0.75], "edgeMin": 0 },
-  "ear": { "head": 1, "depth": [0.3, 0.3], "edgeMin": 0 },
-  "face": { "head": 1, "depth": [0.8, 0.75], "edgeMin": 0 },
-  "feature": { "head": 1, "depth": [1.0, 0.95], "edgeMin": 0 },
-  "mouth": { "head": 1, "depth": [1.0, 0.95], "edgeMin": 0 },
-  "frontHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "depth": [0.92, 0.88], "edgeMin": 0 }
+  "neck": { "head": [[407, 1], [469, 0]], "turn": [0.12, 0.1], "soft": true },
+  "backHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "ell": [482, 280, 260, 260], "turn": [0.25, 0.2], "soft": true, "top": 0.1 },
+  "ear": { "head": 1, "slide": 1.6 },
+  "face": { "head": 1 },
+  "feature": { "head": 1 },
+  "mouth": { "head": 1 },
+  "frontHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "ell": [482, 250, 152, 190], "turn": [1, 0.85], "soft": true, "retreat": [1.2, 1], "top": 0.1 }
  },
  "layers": {
   "back hair": { "role": "backHair", "springMix": { "left": "tailL", "right": "tailR", "x": [315, 651] } },

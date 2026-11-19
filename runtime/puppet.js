@@ -21,6 +21,46 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 
+// 首振りの写し(擬似 3D)。頭の幅を -1..1 として、th ラジアン回した時に u がどこへ行くかを返す
+// - 真ん中(knots の内側)は本当の回転: sin(asin(u) + th)。奥の目は縮み、手前の目は広がる
+// - 進む側の縁はほとんど動かない(輪郭は球の縁のまま、少しだけふくらむ = bulge)
+// - 残る側の縁は内へ引っ込む(retreat。後ろ頭が見えてくる分)
+// - 縁の傾きは edgeSlope(1 なら輪郭線の太さが変わらない)。縮みは線の無い頬の肌に寄せる
+// 節ごとの 3 次エルミートでつなぎ、折り返さないよう傾きを抑える
+function buildTurn(th, o) {
+  const sg = th < 0 ? -1 : 1, t = Math.abs(th);
+  const xs = [-1], ys = [-1 + o.retreat * (1 - Math.cos(t))], ms = [0];
+  const inner = [...o.knots.map((k) => -k).reverse(), 0, ...o.knots];
+  for (const k of inner) {
+    const a = Math.asin(k);
+    xs.push(k); ys.push(Math.sin(a + t)); ms.push(Math.cos(a + t) / Math.cos(a));
+  }
+  xs.push(1); ys.push(1 + o.bulge * Math.sin(t)); ms.push(0);
+  const n = xs.length, sec = [];
+  for (let i = 0; i < n - 1; i++) sec.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+  ms[0] = o.edgeSlope ?? sec[0];
+  ms[n - 1] = o.edgeSlope ?? sec[n - 2];
+  for (let i = 0; i < n; i++) {
+    const lim = 2.8 * Math.min(sec[Math.max(0, i - 1)], sec[Math.min(n - 2, i)]);
+    ms[i] = clamp(ms[i], 0, Math.max(0, lim));
+  }
+  return { th, sg, xs, ys, ms };
+}
+function turnMap(T, u) {
+  u *= T.sg;
+  const { xs, ys, ms } = T, n = xs.length;
+  let r;
+  if (u <= -1) r = u + (ys[0] + 1);
+  else if (u >= 1) r = u + (ys[n - 1] - 1);
+  else {
+    let i = 0;
+    while (u > xs[i + 1]) i++;
+    const h = xs[i + 1] - xs[i], s = (u - xs[i]) / h, s2 = s * s, s3 = s2 * s;
+    r = (2 * s3 - 3 * s2 + 1) * ys[i] + (s3 - 2 * s2 + s) * h * ms[i] + (-2 * s3 + 3 * s2) * ys[i + 1] + (s3 - s2) * h * ms[i + 1];
+  }
+  return r * T.sg;
+}
+
 // 種つき乱数(mulberry32)
 function rng(seed) {
   let a = seed >>> 0;
@@ -455,6 +495,8 @@ export class Puppet {
       v,
       cx: r.head.center[0], cy: r.head.center[1], hw: r.head.halfSize[0], hh: r.head.halfSize[1],
       ax: v.angleX, ay: v.angleY,
+      turnX: r.head.turn ? v.angleX * r.head.turn.deg[0] * Math.PI / 180 : 0,
+      turnY: r.head.turn ? -v.angleY * r.head.turn.deg[1] * Math.PI / 180 : 0,
       cos: Math.cos(ang), sin: Math.sin(ang),
       pivot: r.head.pivot,
       breathPx: r.breath.px * v.breath,
@@ -498,8 +540,16 @@ export class Puppet {
     const u = (x - S.cx) / S.hw, vv = (hy - S.cy) / S.hh;
     const f = c.edgeMin + (1 - c.edgeMin) * Math.sqrt(Math.max(0, 1 - u * u - vv * vv));
     const sh = c.shiftPx || ZERO2;
-    const px = x + S.ax * (H.angleX.headPx + H.angleX.parallaxPx * c.depth[0] * f + sh[0]);
-    const py = hy - S.ay * (H.angleY.headPx + H.angleY.parallaxPx * c.depth[1] * f + sh[1]);
+    let px, py;
+    if (H.turn) {
+      // 擬似 3D の首振り: 頭の表面に貼った点として回す(buildTurn の説明を参照)
+      const tp = this._turnPoint(x, hy, c, S);
+      px = tp[0] + S.ax * (H.angleX.headPx + sh[0]);
+      py = tp[1] - S.ay * (H.angleY.headPx + sh[1]);
+    } else {
+      px = x + S.ax * (H.angleX.headPx + H.angleX.parallaxPx * c.depth[0] * f + sh[0]);
+      py = hy - S.ay * (H.angleY.headPx + H.angleY.parallaxPx * c.depth[1] * f + sh[1]);
+    }
     // かしげ(首の支点まわり)
     const ox = px - S.pivot[0], oy = py - S.pivot[1];
     const rx = S.pivot[0] + ox * S.cos - oy * S.sin;
@@ -508,6 +558,45 @@ export class Puppet {
     const hx = rx, hyy = ry + headDy + (y - hy);
     out[0] = lerp(bx, hx, w);
     out[1] = lerp(by, hyy, w);
+  }
+
+  // 首振りで 1 点がどこへ行くか。role の設定:
+  //   ell [cx, cy, rx, ry] その部品が乗っている楕円(省くと頭)、turn [左右, 上下] 回る量の倍率、
+  //   top / chin 左右に振る時の上の端・下の端の動きの割合、side 上下に振る時の左右の端の割合、
+  //   soft true で縁の傾きを決めず、縮みを全体にならす(髪)
+  _turnPoint(x, y, c, S) {
+    const T = this.rig.head.turn, out = this._tp || (this._tp = [0, 0]);
+    const e = c.ell || T.ell, k = c.turn || T.role;
+    const u = (x - e[0]) / e[2], v = (y - e[1]) / e[3];
+    const uc = clamp(u, -1, 1), vc = clamp(v, -1, 1);
+    const thx = S.turnX * k[0], thy = S.turnY * k[1];
+    out[0] = x; out[1] = y;
+    if (c.slide != null) {
+      // 耳: 頭の真横に付いているので、回すとどちら側も内へ寄る(cos の分)。頬や髪の裏に入る
+      // 進む側は 2 倍寄せる(あごが動いて空いた所に耳たぶが残らないように)
+      out[0] = x - Math.sign(u) * e[2] * (1 - Math.cos(thx)) * c.slide * (u * thx > 0 ? 2 : 1);
+    } else if (Math.abs(thx) > 1e-5) {
+      if (!c._tx || c._tx.th !== thx) c._tx = buildTurn(thx, this._turnOpts(c, 0));
+      const ax = 1 - (1 - (vc < 0 ? c.top ?? T.top : c.chin ?? T.chin)) * vc * vc;
+      out[0] = x + e[2] * ax * (turnMap(c._tx, u) - u);
+    }
+    if (Math.abs(thy) > 1e-5) {
+      if (!c._ty || c._ty.th !== thy) c._ty = buildTurn(thy, this._turnOpts(c, 1));
+      const ay = 1 - (1 - (c.side ?? T.side)) * uc * uc;
+      out[1] = y + e[3] * ay * (turnMap(c._ty, v) - v);
+      // あご: 上を向くと下半分が広がって丸く、うつむくと細くなる(顔の楕円に乗る部品だけ)
+      if (T.jaw && !c.ell) out[0] += (out[0] - e[0]) * T.jaw * -Math.sin(thy) * smooth(T.jawV[0], T.jawV[1], v);
+    }
+    return out;
+  }
+
+  // axis: 0 = 左右、1 = 上下
+  _turnOpts(c, axis) {
+    const T = this.rig.head.turn;
+    const pick = (v) => (Array.isArray(v) ? v[axis] : v);
+    const o = { knots: T.knots, bulge: pick(c.bulge ?? T.bulge), retreat: pick(c.retreat ?? T.retreat), edgeSlope: T.edgeSlope };
+    if (c.soft) { o.knots = []; o.edgeSlope = null; }
+    return o;
   }
 
   // 髪の根元の横の動き(ばねの入力)。ばねごとに、それを使うレイヤー(spring か springMix)の動き方で根元を動かす
