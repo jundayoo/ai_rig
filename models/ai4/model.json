@@ -28,6 +28,26 @@
    "opacity": 1.0
   },
   {
+   "name": "string-r",
+   "file": "layers/string_r.png",
+   "x": 406,
+   "y": 529,
+   "w": 37,
+   "h": 223,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "string-l",
+   "file": "layers/string_l.png",
+   "x": 525,
+   "y": 529,
+   "w": 38,
+   "h": 223,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "neck",
    "file": "layers/neck.png",
    "x": 435,

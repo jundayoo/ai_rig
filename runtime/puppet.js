@@ -235,6 +235,7 @@ export class Puppet {
       this.springs[name] = { cfg: s, q: 0, v: 0, r: null, rv: 0, out: 0, phase: rand() * 100 };
     }
     this._prevRoot = null;
+    this._driveCfg = this._driveCfg || {};
     this.exprTarget = this.exprTarget ?? null;
     this.exprW = {};
     for (const n in this.rig.expressions || {}) this.exprW[n] = n === this.exprTarget ? 1 : 0;
@@ -355,7 +356,11 @@ export class Puppet {
       else if (parent) own = { role: 'body' };
     }
     if (!own) { console.warn('rig.json に無いレイヤー(体として扱う):', name); own = { role: 'body' }; }
-    const role = rig.roles[own.role];
+    return this._roleCfg(own);
+  }
+
+  _roleCfg(own) {
+    const role = this.rig.roles[own.role];
     if (!role) throw new Error('rig.json に無い role: ' + own.role);
     const c = Object.assign({ head: 0, depth: [0, 0], edgeMin: 1, hangY: null }, role, own);
     if (typeof c.depth === 'number') c.depth = [c.depth, c.depth];
@@ -606,6 +611,13 @@ export class Puppet {
     for (const [name, s] of Object.entries(this.rig.springs)) {
       const L = this.layers.find((l) => l.cfg.spring === name || (l.cfg.springMix && (l.cfg.springMix.left === name || l.cfg.springMix.right === name)));
       if (!L) { o[name] = 0; continue; }
+      if (s.drive) {
+        // drive: 自分は動かない部品(服の紐)を、別の役(頭)の drivePoint の動きで揺らす
+        const dc = this._driveCfg[s.drive] || (this._driveCfg[s.drive] = this._roleCfg({ role: s.drive }));
+        this._deformPoint(s.drivePoint[0], s.drivePoint[1], dc, S, tmp);
+        o[name] = tmp[0] - s.drivePoint[0];
+        continue;
+      }
       this._deformPoint(s.rootX, s.rootY, L.cfg, S, tmp);
       o[name] = tmp[0] - s.rootX;
     }
