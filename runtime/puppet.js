@@ -87,7 +87,16 @@ void main() {
   }
   c *= mix(1.0, step(0.6, c.a), uEdgeCut);
   c *= a;
-  if (uUseMask > 0.5) c *= texture2D(uMask, (vRest + uMaskOff - uMaskRect.xy) / uMaskRect.zw).a;
+  if (uUseMask > 0.5) {
+    // 白目の縁は 1 画素単位のギザギザなので、まわり 5 点の平均でなめらかに抜く
+    vec2 mp = vRest + uMaskOff - uMaskRect.xy;
+    float m = texture2D(uMask, mp / uMaskRect.zw).a * 0.4;
+    m += texture2D(uMask, (mp + vec2(0.9, 0.0)) / uMaskRect.zw).a * 0.15;
+    m += texture2D(uMask, (mp - vec2(0.9, 0.0)) / uMaskRect.zw).a * 0.15;
+    m += texture2D(uMask, (mp + vec2(0.0, 0.9)) / uMaskRect.zw).a * 0.15;
+    m += texture2D(uMask, (mp - vec2(0.0, 0.9)) / uMaskRect.zw).a * 0.15;
+    c *= smoothstep(0.2, 0.8, m);
+  }
   if (uMaskOnly > 0.5 && c.a < 0.004) discard;
   gl_FragColor = c;
 }`;

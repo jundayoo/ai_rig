@@ -64,48 +64,109 @@ def fill_from(px, valid, target, radii=(6, 14, 30, 60)):
         remaining &= ~ok
 
 
-def solid_shape(alpha):
-    """穴を埋めた形(外側から塗りつぶして届かない所は中)"""
+def fill_smooth(px, valid, target, iters=600):
+    """target を、まわりの valid の色からなめらかにつなぐ(熱が広がるように平均をくり返す)。
+    ぼかしで埋めるより縞が出ない。valid でも target でもない画素は計算に入れない"""
+    ys, xs = np.nonzero(target)
+    if len(xs) == 0:
+        return
+    y0, y1, x0, x1 = max(ys.min() - 3, 0), ys.max() + 4, max(xs.min() - 3, 0), xs.max() + 4
+    v, t = valid[y0:y1, x0:x1], target[y0:y1, x0:x1]
+    col = px[y0:y1, x0:x1, :3].copy()
+    use = (v | t).astype(np.float32)
+    # 出だしは広いぼかしで(収束を速くする)
+    w = box_blur(v.astype(np.float32), 12)
+    start = box_blur(col * v[..., None], 12) / np.maximum(w[..., None], 1e-4)
+    far = v.any() and col[v].mean(axis=0)
+    col[t] = np.where(w[t][:, None] > 1e-3, start[t], far)
+    for _ in range(iters):
+        c = col * use[..., None]
+        num = np.zeros_like(col)
+        den = np.zeros(use.shape, np.float32)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            num += np.roll(c, (dy, dx), axis=(0, 1))
+            den += np.roll(use, (dy, dx), axis=(0, 1))
+        new = num / np.maximum(den[..., None], 1e-4)
+        col[t] = new[t]
+    px[y0:y1, x0:x1, :3][t] = col[t]
+    px[y0:y1, x0:x1, 3][t] = 1
+
+
+def solid_shape(alpha, close=3):
+    """穴を埋めた形。close px 太らせてから外側を塗りつぶし、届かない所を中とする
+    (1px の斜めの隙間で外とつながった穴も埋まる)。最後に同じだけ細らせる"""
     m = Image.fromarray(((alpha > 0.5) * 255).astype(np.uint8))
-    m = ImageOps_expand(m)
-    ImageDraw.floodfill(m, (0, 0), 128)
-    return (np.asarray(m) != 128)[1:-1, 1:-1]
+    pad = close + 2
+    big = Image.new("L", (m.width + pad * 2, m.height + pad * 2), 0)
+    big.paste(m, (pad, pad))
+    big = big.filter(ImageFilter.MaxFilter(close * 2 + 1))
+    ImageDraw.floodfill(big, (0, 0), 128)
+    inside = Image.fromarray(((np.asarray(big) != 128) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(close * 2 + 1))
+    return (np.asarray(inside) > 0)[pad:-pad, pad:-pad] | (alpha > 0.5)
 
 
-def ImageOps_expand(m):
-    out = Image.new("L", (m.width + 2, m.height + 2), 0)
-    out.paste(m, (1, 1))
-    return out
+def grow(mask, r):
+    return np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(r * 2 + 1))) > 0
 
 
 def clean_eyes(base, ref):
-    """瞳が動いた時に見える所をきれいにする。
-    - 瞳: 中の欠け(下の白目の側に入っていたハイライトなど)を、元絵で見えている色で埋める = 瞳と一緒に動く
-    - 白目: 瞳に隠れていた所は下塗りの継ぎ目(瞳の輪郭の点線)があるので、見えている白目の色を延ばして塗り直す"""
+    """目を、瞳が動いても崩れない絵に作り直す(何もしない状態の見た目は変えない)。
+    - 白目: 穴の無い 1 枚の形にする。瞳の外で見えている所は元絵のまま。瞳に隠れていた所は、
+      見えている白目の色(白〜灰色だけ。輪郭の濃い色は混ぜない)を延ばして塗る
+    - 瞳: 中の欠け(下の層に入っていたハイライトなど)と、縁の濃い輪郭線を元絵から瞳へ入れる = 一緒に動く
+    - 白目より上の層(まつ毛など)に紛れた、瞳の輪郭の青い点は瞳へ移す"""
     by = {b["name"]: b for b in base}
+    order = [b["name"] for b in base]
+    lum = ref[..., :3].mean(axis=-1)
+    sat = ref[..., :3].max(axis=-1) - ref[..., :3].min(axis=-1)
     for side in ("l", "r"):
         iris, white = by.get(f"irides-{side}"), by.get(f"eyewhite-{side}")
         if not iris or not white:
             continue
-        ia = iris["px"][..., 3]
-        hole = solid_shape(ia) & (ia < 0.98)
-        iris["px"][hole] = ref[hole]
-        wa = white["px"][..., 3]
+        ia, wa = iris["px"][..., 3], white["px"][..., 3]
         shape = solid_shape(wa)
-        under = np.asarray(Image.fromarray(((ia > 0) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(11))) > 0
-        # 瞳の縁の輪郭線は白目の側に入っていることがある。元絵で見えている色を瞳の側へ移す
-        # (白に近い画素は白目のまま。瞳に入れると、動いた時に白い縁になる)
-        ring = shape & under & (ia < 0.98) & ((1 - ref[..., :3]).max(axis=-1) > 0.2)
+        iris_shape = solid_shape(ia, 2)
+        near = grow(iris_shape, 5)
+        # 瞳の輪郭の色 = 濃い青
+        outline = (lum < 0.5) & (ref[..., 2] > ref[..., 0] + 0.04)
+        # 瞳より上の層に紛れた輪郭の点を瞳へ
+        moved = 0
+        for name in order[order.index(iris["name"]) + 1:]:
+            if not name.startswith(("eyelash", "eyebrow", "nose", "mouth")):
+                continue
+            up = by[name]
+            dots = box_blur((up["px"][..., 3] > 0).astype(np.float32), 2) < 0.45
+            hit = shape & near & outline & dots & (up["px"][..., 3] > 0) & (ia < 0.98)
+            # まつ毛そのもの(黒〜茶)は青くないので outline に入らない
+            iris["px"][hit] = ref[hit]
+            up["px"][hit] = 0
+            moved += int(hit.sum())
+        ia = iris["px"][..., 3]
+        # 元絵でその画素に見えているのが瞳より上の層(まつ毛・前髪)なら、瞳には入れない
+        above = np.zeros(ia.shape, bool)
+        for name in order[order.index(iris["name"]) + 1:]:
+            above |= by[name]["px"][..., 3] >= 0.5
+        hole = iris_shape & (ia < 0.98) & ~above
+        iris["px"][hole] = ref[hole]
+        bluish = ref[..., 2] > ref[..., 0] + 0.04
+        ring = shape & near & ~iris_shape & (bluish | (lum < 0.45)) & ~above
         iris["px"][ring] = ref[ring]
-        # 白目の細い穴(瞳が動くとそこだけ抜けて縦の線に見える)を無くす:
-        # 瞳の外で見えている穴は、元絵で見えている色のまま白目に入れる
-        open_hole = shape & (wa < 0.98) & (ia < 0.98) & ~ring
-        white["px"][open_hole] = ref[open_hole]
-        white["px"][open_hole, 3] = 1
-        # 瞳に隠れている所は下塗りの継ぎ目があるので、見えている白目の色を延ばして塗り直す
-        target = shape & ((ia >= 0.98) | ring | (under & ~open_hole))
-        fill_from(white["px"], shape & ~under & (wa >= 0.98), target)
-        print(f"  目 {side}: 瞳の欠け {int(hole.sum())} 画素を埋めた / 白目 {int(target.sum())} 画素を塗り直した")
+        covered = iris_shape | ring
+        # 白目: 瞳の外は元絵の見た目のまま 1 枚に
+        outside = shape & ~covered
+        fix = outside & (wa < 0.98)
+        white["px"][fix] = ref[fix]
+        white["px"][fix, 3] = 1
+        # 瞳に隠れる所と、瞳の近くに残った輪郭色の画素を塗り直す
+        # 瞳のまわり 5px の帯は、縁のにじみが点線になって残るので丸ごと塗り直す
+        # まつ毛の裏へ白目を 6px 延ばす(瞳が動いた時、まつ毛との境目に白目の縁のギザギザが出ないように)
+        lash = by.get(f"eyelash-{side}")
+        under_lash = grow(shape, 6) & ~shape & (lash["px"][..., 3] >= 0.9) if lash else np.zeros_like(shape)
+        shape = shape | under_lash
+        target = shape & (covered | near | under_lash)
+        valid = outside & ~target & (lum > 0.55) & (sat < 0.2)
+        fill_smooth(white["px"], valid, target)
+        print(f"  目 {side}: 瞳へ移した輪郭 {int(ring.sum()) + moved} / 瞳の欠け {int(hole.sum())} / 白目の穴 {int(fix.sum())} / 白目の塗り直し {int(target.sum())}")
 
 
 def main():
@@ -223,7 +284,7 @@ def main():
     d = np.abs(white(comp) - white(ref)).max(axis=-1) * 255
     print(f"neutral diff: >=8 が {int((d >= 8).sum())} 画素 ({(d >= 8).mean() * 100:.4f}%), 最大 {d.max():.1f}")
     import os
-    if os.environ.get("DIFF_OUT"):
+    if os.environ.get("DIFF_OUT") and (d >= 8).any():
         ys, xs = np.nonzero(d >= 8)
         print("  差の範囲:", xs.min(), ys.min(), xs.max(), ys.max())
         x0, y0, x1, y1 = max(xs.min() - 20, 0), max(ys.min() - 20, 0), xs.max() + 20, ys.max() + 20
