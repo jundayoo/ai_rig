@@ -75,6 +75,19 @@ def fill_smooth(px, valid, target, iters=500):
     px[y0:y1, x0:x1, 3][t] = 1
 
 
+def soften(a, sigma=0.7):
+    """0 か 1 で切られた縁の階段を、半透明の画素でなめらかにする。縁の外へは近くの色を延ばしておく"""
+    alpha = a[..., 3]
+    solid = alpha > 0.5
+    if not solid.any():
+        return a
+    near = ndi.binary_dilation(solid, iterations=3) & ~(alpha > 0)
+    idx = ndi.distance_transform_edt(~solid, return_distances=False, return_indices=True)
+    a[near, :3] = a[idx[0][near], idx[1][near], :3]
+    a[..., 3] = np.minimum(ndi.gaussian_filter(alpha, sigma), np.where(ndi.binary_dilation(alpha > 0, iterations=2), 1, 0))
+    return a
+
+
 def largest_touching(mask, other):
     """mask のひと続きのうち、other に接している物だけ"""
     lab, n = ndi.label(mask)
@@ -146,24 +159,65 @@ def main():
         L[layer.name] = np.asarray(full.resize((W, H), Image.LANCZOS), np.float32) / 255
 
     P2 = to_canvas(p2)
-    # 髪の白い縁(白い背景の残り)を消す: ほぼ真っ白で、髪の色(クリーム)ではない画素
-    for name in ("back hair", "front hair"):
+    # ---- 縁の手当て ----
+    # 道具に通すために白い背景へ載せたので、PSD のレイヤーの縁には白がにじんでいる。
+    # じゅんの透過の絵(拡大した物)から、縁の本来の色となめらかな濃さを取り直す。
+    src = Image.open(SRC / "source_transparent.png").convert("RGBA")
+    pm = np.asarray(src, np.float32) / 255
+    pm[..., :3] *= pm[..., 3:4]
+    up = np.stack([np.asarray(Image.fromarray(pm[..., i]).resize((W, H), Image.LANCZOS)) for i in range(4)], axis=-1).clip(0, 1)
+    src_a = up[..., 3]
+    src_rgb = up[..., :3] / np.maximum(src_a[..., None], 1e-4)
+    edge_zone = (src_a < 0.98)
+    for name in ("back hair", "front hair", "topwear", "neck"):
         a = L[name]
-        white = (a[..., :3].min(axis=-1) > 0.955) & (a[..., 3] > 0)
-        # 髪の中の白いハイライトは残す: 白の塊のうち、透明に接している物だけ消す
-        lab, n = ndi.label(white)
-        edge = ndi.binary_dilation(a[..., 3] < 0.05, iterations=2)
-        touch = np.unique(lab[edge & white])
-        kill = np.isin(lab, touch[touch > 0])
-        a[kill] = 0
-        # 縁に残った白っぽい画素(白い背景がにじんだ物)は、近くの髪の色に塗り替える
-        alpha = a[..., 3]
-        near_edge = ndi.binary_dilation(alpha < 0.05, iterations=4) & (alpha > 0)
-        pale = near_edge & (a[..., :3].min(axis=-1) > 0.86) & (sat(a) < 0.16)
-        good = (alpha > 0.5) & ~pale & ~ndi.binary_dilation(pale, iterations=1)
-        idx = ndi.distance_transform_edt(~good, return_distances=False, return_indices=True)
-        a[pale, :3] = a[idx[0][pale], idx[1][pale], :3]
-        print(f"  {name}: 白い縁 {int(kill.sum())} 画素を消した / 白っぽい縁 {int(pale.sum())} 画素を髪の色に")
+        # 後ろ髪だけ: 描き足した部分のまわりに白い背景がそのまま残っているので、透明につながる真っ白の塊を消す
+        if name == "back hair":
+            white = (a[..., :3].min(axis=-1) > 0.955) & (a[..., 3] > 0)
+            lab, n = ndi.label(white)
+            edge = ndi.binary_dilation(a[..., 3] < 0.05, iterations=2)
+            touch = np.unique(lab[edge & white])
+            a[np.isin(lab, touch[touch > 0])] = 0
+        m = (a[..., 3] > 0) & edge_zone
+        a[m, :3] = src_rgb[m].clip(0, 1)
+        a[..., 3] = np.minimum(a[..., 3], src_a) if name != "back hair" else a[..., 3] * np.where(edge_zone, src_a, 1)
+        L[name] = soften(a)
+        print(f"  {name}: 縁 {int(m.sum())} 画素の色を透過の絵から取り直した")
+
+    # ---- フード ----
+    # 道具の PSD は、首の裏のフードの上の帯を「後ろ髪」に入れていて、服の側が欠けている(頭と一緒に動いてしまう)。
+    # 描かせた「髪なしの絵」には完全なフードがあるので、服はそこから作り直す。
+    yy, xx = np.mgrid[0:H, 0:W]
+    chin_y = pt(lm["chin"])[1]
+    p2_fg = (P2[..., 3] > 0) & (P2[..., :3].min(axis=-1) < 0.94)
+    skin = (lum(P2) > 0.55) & (P2[..., 0] > P2[..., 2] + 0.03)
+    cloth = p2_fg & ~skin & (yy > chin_y - 60) & ((P2[..., 2] > P2[..., 0] + 0.08) | (lum(P2) < 0.4))
+    cloth = ndi.binary_fill_holes(ndi.binary_closing(largest(cloth), iterations=3)) & p2_fg
+    # 肌(首)は服ではない。首の輪郭より内側の肌色を除く
+    cloth &= ~(ndi.binary_opening(skin, iterations=2) & (np.abs(xx - pt(lm["chin"])[0]) < 260))
+    p2_bottom = int(np.nonzero(cloth.any(axis=1))[0].max())
+    blend = np.clip((p2_bottom - 12 - yy) / 40, 0, 1) * cloth  # 下の端は PSD の服へなめらかにつなぐ
+    top = L["topwear"]
+    new_top = top.copy()
+    w_ = blend[..., None]
+    new_top[..., :3] = P2[..., :3] * w_ + top[..., :3] * (1 - w_)
+    new_top[..., 3] = np.maximum(top[..., 3], blend)
+    # 後ろ髪からフードの色(青)の切れ端を取り除く
+    bh = L["back hair"]
+    hoodish = (bh[..., 3] > 0) & (bh[..., 2] > bh[..., 0] + 0.12) & (bh[..., 2] > 0.3)
+    hoodish = ndi.binary_dilation(hoodish, iterations=3) & (bh[..., 3] > 0) & cloth
+    bh[hoodish] = 0
+    # 元絵で、フードの手前に見えている後ろ髪(あごの下の左右)は、服より上の別の板にする
+    owner_bh = (bh[..., 3] > 0.5)
+    for name in ("topwear", "neck", "face", "front hair"):
+        owner_bh &= ~(L[name][..., 3] > 0.5)
+    bh_front = np.zeros_like(bh)
+    sel = owner_bh & (blend > 0)
+    sel = ndi.binary_dilation(sel, iterations=2) & (bh[..., 3] > 0)
+    bh_front[sel] = bh[sel]
+    L["topwear"] = soften(new_top)
+    L["back hair front"] = soften(bh_front)
+    print(f"  フード: 髪なしの絵から {int((blend > 0).sum())} 画素 / 後ろ髪から外した {int(hoodish.sum())} / 手前の後ろ髪 {int(sel.sum())}")
 
     # 顔(頭の肌 + 耳)の形: PSD の face と ears の形のうち、鼻を含むひと続き
     head = largest((L["face"][..., 3] > 0.5) | (L["ears"][..., 3] > 0.5), seed=pt(lm["nose"]["center"]))
@@ -307,6 +361,7 @@ def main():
     layers = [
         ("back hair", L["back hair"]),
         ("topwear", L["topwear"]),
+        ("back hair front", L["back hair front"]),
         ("neck", L["neck"]),
         ("face", face),
         *eye_layers,

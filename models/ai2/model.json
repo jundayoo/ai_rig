@@ -10,30 +10,40 @@
   {
    "name": "back_hair",
    "file": "layers/back_hair.png",
-   "x": 176,
-   "y": 23,
-   "w": 1785,
-   "h": 1939,
+   "x": 174,
+   "y": 21,
+   "w": 1789,
+   "h": 1941,
    "visible": true,
    "opacity": 1.0
   },
   {
    "name": "topwear",
    "file": "layers/topwear.png",
-   "x": 153,
-   "y": 228,
-   "w": 1879,
-   "h": 1734,
+   "x": 149,
+   "y": 224,
+   "w": 1886,
+   "h": 1738,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "back_hair_front",
+   "file": "layers/back_hair_front.png",
+   "x": 665,
+   "y": 784,
+   "w": 704,
+   "h": 273,
    "visible": true,
    "opacity": 1.0
   },
   {
    "name": "neck",
    "file": "layers/neck.png",
-   "x": 839,
-   "y": 424,
-   "w": 470,
-   "h": 698,
+   "x": 837,
+   "y": 422,
+   "w": 474,
+   "h": 702,
    "visible": true,
    "opacity": 1.0
   },
@@ -140,10 +150,10 @@
   {
    "name": "front_hair",
    "file": "layers/front_hair.png",
-   "x": 101,
-   "y": 20,
-   "w": 1942,
-   "h": 1942,
+   "x": 99,
+   "y": 18,
+   "w": 1946,
+   "h": 1944,
    "visible": true,
    "opacity": 1.0
   }

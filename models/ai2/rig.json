@@ -226,6 +226,17 @@
      1300
     ]
    }
+  },
+  "back_hair_front": {
+   "role": "backHair",
+   "springMix": {
+    "left": "tailL",
+    "right": "tailR",
+    "x": [
+     700,
+     1450
+    ]
+   }
   }
  },
  "reviewParents": {},
