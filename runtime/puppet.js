@@ -580,7 +580,8 @@ export class Puppet {
     const aX = Math.abs(S.ax), sgX = S.ax < 0 ? -1 : 1;
     if (aX > 1e-5 && K.x) {
       if (!c._tx || c._tx.a !== aX || c._tx.sg !== sgX) c._tx = buildTurn(K.x, aX, sgX, es);
-      const ax = 1 - (1 - (vc < 0 ? c.top ?? T.top : c.chin ?? T.chin)) * vc * vc;
+      // 上の端・あごの先ほど動きを小さくする。あごは chinPow で先だけ絞る(口の位置は保ち、あごの先は首の上に残す)
+      const ax = vc < 0 ? 1 - (1 - (c.top ?? T.top)) * vc * vc : 1 - (1 - (c.chin ?? T.chin)) * Math.pow(vc, T.chinPow ?? 2);
       out[0] = x + e[2] * ax * (turnMap(c._tx, u) - u);
     }
     const aY = Math.abs(S.ay), ky = S.ay > 0 ? K.up : K.down;
