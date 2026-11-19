@@ -21,6 +21,9 @@ PSD = ROOT / "source/seethrough/ai_waist_960.psd"
 SRC = ROOT / "source/ai_waist_jun.png"          # じゅんの元の絵(透過・粒を消した物)
 OUT = ROOT / "models/ai3"
 PAD = 2
+# 元の絵の色を上から戻すか。戻すと解像度は上がるが、形のずれた所で継ぎ目(ギザギザ)が出る。
+# じゅん 2026-11-20「補修なしが一番綺麗」→ 既定は戻さない(See-through の絵をそのまま使う)
+RESTORE_SOURCE = "--restore-source" in sys.argv
 EDGE_KEEP = 2.5      # 境目からこの画素数までは See-through の絵のまま
 EDGE_FEATHER = 4.0   # そこからこの幅で元の絵の色へつなぐ
 HARMONIZE_SIGMA = 24  # 色合わせのぼかしの幅
@@ -71,6 +74,8 @@ def main():
     print(f"See-through を重ねた絵と元の絵の差(元の絵の中): 平均 {diff[inside].mean() * 255:.1f} / 95% 点 {np.percentile(diff[inside], 95) * 255:.1f}")
     stats = {}
     for i, n in enumerate(names):
+        if not RESTORE_SOURCE:
+            break
         a = L[n]
         own = (top == i) & (src[..., 3] > 0.5)
         # 別のパーツとの境目の近くは、元の絵の画素に相手の線(瞳の輪郭・髪の縁など)が混ざっている。
