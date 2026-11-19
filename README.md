@@ -50,7 +50,7 @@ puppet.update(dt); puppet.render();
 - `<名前>__review` は名前の同じ親と同じ動きになる。名前で決まらない物だけ `reviewParents`
 - `ghostFade`: 目・口を閉じる時だけ薄くする範囲(review の拾い残しの線を消す)
 - `underlays`: 縮めた目・口の下に閉じ差分を肌として敷く
-- `head.turn`(ai4 から): 擬似 3D の首振り。`deg` = angleX/Y が 1 の時の角度。顔のパーツを頭の楕円(`ell`)の表面の点として回す(真ん中は本当の回転、進む側の縁は動かさず、残る側の縁は `retreat` だけ引っ込める)。役ごとに `ell`(髪は一回り大きい殻)・`turn`(倍率)・`soft`(髪: 縮みをならす)・`slide`(耳)を `roles` に書く。`head.turn` が無いモデルは前の視差のまま
+- `head.turn`(ai4 から): 擬似 3D の首振り。Live2D のキーフォームと同じで、`keys` = [元の位置, angleX/Y が 1 の時の位置](頭の楕円 `ell` の半径を 1 とした座標)の間をつなぐ。肌・髪・耳・首は網ごと写し、目・眉・鼻・口・頬の赤みは `sticker`(形を保ったまま位置だけ動く。手前の目は `nearEye` 倍、奥の目は `farEye` [横, 縦] 倍)。数字は目標の動画を測って決めた(`docs/qa/headturn/measure.md`)。役ごとの `ell`(髪は一回り大きい殻)・`keys`・`soft`(髪: 縮みをならす)は `roles` に。`head.turn` が無いモデルは前の視差のまま
 - 紐など服の部品は `tools/split_strings.py` で切り出し、ばねに `drive`(揺らす元の役)と `drivePoint` を書くと頭の動きに遅れて揺れる
 - `springs`: 髪のばね。`hz` 揺れの速さ、`damping`、`gain` 首の動きへの反応、`maxPx` 最大の振れ、`pin` 服より下は止める、`idlePx` 自動の時のそよぎ
 - `auto`: 呼吸の周期・まばたきの間隔・首のゆらぎ・目線の予定・追従のなめらかさ

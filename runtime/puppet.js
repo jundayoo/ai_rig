@@ -21,37 +21,25 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 
-// 首振りの写し(擬似 3D)。頭の幅を -1..1 として、th ラジアン回した時に u がどこへ行くかを返す
-// - 真ん中(knots の内側)は本当の回転: sin(asin(u) + th)。奥の目は縮み、手前の目は広がる
-// - 進む側の縁はほとんど動かない(輪郭は球の縁のまま、少しだけふくらむ = bulge)
-// - 残る側の縁は内へ引っ込む(retreat。後ろ頭が見えてくる分)
-// - 縁の傾きは edgeSlope(1 なら輪郭線の太さが変わらない)。縮みは線の無い頬の肌に寄せる
-// 節ごとの 3 次エルミートでつなぎ、折り返さないよう傾きを抑える
-function buildTurn(th, o) {
-  const sg = th < 0 ? -1 : 1, t = Math.abs(th);
-  const xs = [-1], ys = [-1 + o.retreat * (1 - Math.cos(t))], ms = [0];
-  const inner = [...o.knots.map((k) => -k).reverse(), 0, ...o.knots];
-  for (const k of inner) {
-    const a = Math.asin(k);
-    xs.push(k); ys.push(Math.sin(a + t)); ms.push(Math.cos(a + t) / Math.cos(a));
-  }
-  xs.push(1); ys.push(1 + o.bulge * Math.sin(t)); ms.push(0);
-  const n = xs.length, sec = [];
+// 首振りの写し(擬似 3D)。Live2D のキーフォームと同じ考え方で、正面と「いっぱいに向いた時」の間を a(0..1)でつなぐ。
+// keys = [[元の位置, いっぱいに向いた時の位置], ...](頭の楕円の半径を 1 とした座標。目標の動画を測って決める)
+// 節の間は折り返さない 3 次エルミート(PCHIP)。edgeSlope が 1 なら両端の傾きを 1 にして輪郭線の太さを保つ
+// 節の外(髪の外側など)は端と同じだけ平行移動。sg = -1 で左右を鏡写し(逆へ向く時)
+function buildTurn(keys, a, sg, edgeSlope) {
+  const xs = keys.map((k) => k[0]), ys = keys.map((k) => k[0] + (k[1] - k[0]) * a);
+  const n = xs.length, sec = [], ms = new Array(n).fill(0);
   for (let i = 0; i < n - 1; i++) sec.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
-  ms[0] = o.edgeSlope ?? sec[0];
-  ms[n - 1] = o.edgeSlope ?? sec[n - 2];
-  for (let i = 0; i < n; i++) {
-    const lim = 2.8 * Math.min(sec[Math.max(0, i - 1)], sec[Math.min(n - 2, i)]);
-    ms[i] = clamp(ms[i], 0, Math.max(0, lim));
-  }
-  return { th, sg, xs, ys, ms };
+  for (let i = 1; i < n - 1; i++) ms[i] = sec[i - 1] * sec[i] > 0 ? 2 * sec[i - 1] * sec[i] / (sec[i - 1] + sec[i]) : 0;
+  ms[0] = clamp(edgeSlope ?? sec[0], 0, 2.8 * sec[0]);
+  ms[n - 1] = clamp(edgeSlope ?? sec[n - 2], 0, 2.8 * sec[n - 2]);
+  return { a, sg, xs, ys, ms };
 }
 function turnMap(T, u) {
   u *= T.sg;
   const { xs, ys, ms } = T, n = xs.length;
   let r;
-  if (u <= -1) r = u + (ys[0] + 1);
-  else if (u >= 1) r = u + (ys[n - 1] - 1);
+  if (u <= xs[0]) r = u + (ys[0] - xs[0]);
+  else if (u >= xs[n - 1]) r = u + (ys[n - 1] - xs[n - 1]);
   else {
     let i = 0;
     while (u > xs[i + 1]) i++;
@@ -59,6 +47,20 @@ function turnMap(T, u) {
     r = (2 * s3 - 3 * s2 + 1) * ys[i] + (s3 - 2 * s2 + s) * h * ms[i] + (-2 * s3 + 3 * s2) * ys[i + 1] + (s3 - s2) * h * ms[i + 1];
   }
   return r * T.sg;
+}
+
+// 絵の不透明な所の箱 [x0, y0, x1, y1](絵の中の座標)。x の範囲を絞れる
+function alphaBox(img, xa = 0, xb = img.width) {
+  const cv = document.createElement('canvas');
+  cv.width = img.width; cv.height = img.height;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, img.width, img.height).data;
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let y = 0; y < img.height; y++) for (let x = Math.max(0, xa); x < Math.min(img.width, xb); x++) {
+    if (d[(y * img.width + x) * 4 + 3] > 48) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  return x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1];
 }
 
 // 種つき乱数(mulberry32)
@@ -184,6 +186,7 @@ export class Puppet {
     this.gl = gl;
     this._initGL();
     this._buildLayers(images);
+    this._buildStickers(images);
     this.reset(opts.seed ?? 1);
   }
 
@@ -500,8 +503,6 @@ export class Puppet {
       v,
       cx: r.head.center[0], cy: r.head.center[1], hw: r.head.halfSize[0], hh: r.head.halfSize[1],
       ax: v.angleX, ay: v.angleY,
-      turnX: r.head.turn ? v.angleX * r.head.turn.deg[0] * Math.PI / 180 : 0,
-      turnY: r.head.turn ? -v.angleY * r.head.turn.deg[1] * Math.PI / 180 : 0,
       cos: Math.cos(ang), sin: Math.sin(ang),
       pivot: r.head.pivot,
       breathPx: r.breath.px * v.breath,
@@ -547,8 +548,8 @@ export class Puppet {
     const sh = c.shiftPx || ZERO2;
     let px, py;
     if (H.turn) {
-      // 擬似 3D の首振り: 頭の表面に貼った点として回す(buildTurn の説明を参照)
-      const tp = this._turnPoint(x, hy, c, S);
+      // 擬似 3D の首振り: 肌・髪は網ごと写し、目・眉・鼻・口は形を保ったシールとして置く
+      const tp = c._st ? this._stickerPoint(x, hy, c, S) : this._turnPoint(x, hy, c, S);
       px = tp[0] + S.ax * (H.angleX.headPx + sh[0]);
       py = tp[1] - S.ay * (H.angleY.headPx + sh[1]);
     } else {
@@ -565,43 +566,93 @@ export class Puppet {
     out[1] = lerp(by, hyy, w);
   }
 
-  // 首振りで 1 点がどこへ行くか。role の設定:
-  //   ell [cx, cy, rx, ry] その部品が乗っている楕円(省くと頭)、turn [左右, 上下] 回る量の倍率、
+  // 首振りで 1 点がどこへ行くか(網ごと写す部品: 肌・髪・耳・首)。role の設定:
+  //   ell [cx, cy, rx, ry] その部品が乗っている楕円(省くと頭)、keys { x, up, down } 写しの節(省くと頭の物)、
   //   top / chin 左右に振る時の上の端・下の端の動きの割合、side 上下に振る時の左右の端の割合、
   //   soft true で縁の傾きを決めず、縮みを全体にならす(髪)
-  _turnPoint(x, y, c, S) {
-    const T = this.rig.head.turn, out = this._tp || (this._tp = [0, 0]);
-    const e = c.ell || T.ell, k = c.turn || T.role;
+  _turnPoint(x, y, c, S, out = this._tp || (this._tp = [0, 0])) {
+    const T = this.rig.head.turn;
+    const e = c.ell || T.ell, K = c.keys || T.keys;
     const u = (x - e[0]) / e[2], v = (y - e[1]) / e[3];
     const uc = clamp(u, -1, 1), vc = clamp(v, -1, 1);
-    const thx = S.turnX * k[0], thy = S.turnY * k[1];
+    const es = c.soft ? null : T.edgeSlope;
     out[0] = x; out[1] = y;
-    if (c.slide != null) {
-      // 耳: 頭の真横に付いているので、回すとどちら側も内へ寄る(cos の分)。頬や髪の裏に入る
-      // 進む側は 2 倍寄せる(あごが動いて空いた所に耳たぶが残らないように)
-      out[0] = x - Math.sign(u) * e[2] * (1 - Math.cos(thx)) * c.slide * (u * thx > 0 ? 2 : 1);
-    } else if (Math.abs(thx) > 1e-5) {
-      if (!c._tx || c._tx.th !== thx) c._tx = buildTurn(thx, this._turnOpts(c, 0));
+    const aX = Math.abs(S.ax), sgX = S.ax < 0 ? -1 : 1;
+    if (aX > 1e-5 && K.x) {
+      if (!c._tx || c._tx.a !== aX || c._tx.sg !== sgX) c._tx = buildTurn(K.x, aX, sgX, es);
       const ax = 1 - (1 - (vc < 0 ? c.top ?? T.top : c.chin ?? T.chin)) * vc * vc;
       out[0] = x + e[2] * ax * (turnMap(c._tx, u) - u);
     }
-    if (Math.abs(thy) > 1e-5) {
-      if (!c._ty || c._ty.th !== thy) c._ty = buildTurn(thy, this._turnOpts(c, 1));
+    const aY = Math.abs(S.ay), ky = S.ay > 0 ? K.up : K.down;
+    if (aY > 1e-5 && ky) {
+      if (!c._ty || c._ty.a !== aY || c._ty.keys !== ky) { c._ty = buildTurn(ky, aY, 1, es); c._ty.keys = ky; }
       const ay = 1 - (1 - (c.side ?? T.side)) * uc * uc;
       out[1] = y + e[3] * ay * (turnMap(c._ty, v) - v);
-      // あご: 上を向くと下半分が広がって丸く、うつむくと細くなる(顔の楕円に乗る部品だけ)
-      if (T.jaw && !c.ell) out[0] += (out[0] - e[0]) * T.jaw * -Math.sin(thy) * smooth(T.jawV[0], T.jawV[1], v);
+      // あご: 上を向くと下半分が少し広がって丸く、うつむくと細くなる(顔の楕円に乗る部品だけ)
+      if (T.jaw && !c.ell) out[0] += (out[0] - e[0]) * T.jaw * S.ay * smooth(T.jawV[0], T.jawV[1], v);
     }
     return out;
   }
 
-  // axis: 0 = 左右、1 = 上下
-  _turnOpts(c, axis) {
-    const T = this.rig.head.turn;
-    const pick = (v) => (Array.isArray(v) ? v[axis] : v);
-    const o = { knots: T.knots, bulge: pick(c.bulge ?? T.bulge), retreat: pick(c.retreat ?? T.retreat), edgeSlope: T.edgeSlope };
-    if (c.soft) { o.knots = []; o.edgeSlope = null; }
-    return o;
+  // シール(目・眉・鼻・口・頬の赤み): 形を保ったまま、位置だけ頭の写しに沿って動かす。
+  // c._st.parts = 絵の不透明な所の箱(左右 2 個か 1 個)。箱ごとに「置き場所・横の倍率・縦の倍率」を 1 フレームに 1 回だけ決める
+  // - 手前の目: 箱の中心を写した所に置き、横は nearEye 倍(目標の実測でほぼ 1.0)
+  // - 奥の目: 箱の外の端を写した所に合わせ(輪郭からはみ出さない)、横は farEye[0] 倍・縦は farEye[1] 倍
+  // - 1 個の部品(鼻・口): 中心を写した所 × more(鼻は多めに回り込む)、横は squash 倍
+  _stickerPoint(x, y, c, S) {
+    const st = c._st, T = this.rig.head.turn, out = this._tp || (this._tp = [0, 0]);
+    if (st.S !== S) {
+      st.S = S;
+      const a = Math.abs(S.ax), q = [0, 0], cx0 = T.ell[0];
+      for (const p of st.parts) {
+        const pcx = (p.x0 + p.x1) / 2, pcy = (p.y0 + p.y1) / 2;
+        this._turnPoint(pcx, pcy, st.base, S, q);
+        const cxT = q[0], cyT = q[1];
+        if (st.parts.length === 1) {
+          p.sx = lerp(1, c.squash ?? 1, a); p.sy = 1;
+          p.ax = pcx; p.tx = pcx + (cxT - pcx) * (c.more ?? 1);
+        } else if ((pcx - cx0) * S.ax > 0) {
+          const outer = pcx > cx0 ? p.x1 : p.x0;
+          this._turnPoint(outer, pcy, st.base, S, q);
+          p.sx = lerp(1, T.farEye[0], a); p.sy = lerp(1, T.farEye[1], a);
+          p.ax = outer; p.tx = q[0];
+        } else {
+          p.sx = lerp(1, T.nearEye, a); p.sy = 1;
+          p.ax = pcx; p.tx = cxT;
+        }
+        p.ay = pcy; p.ty = cyT;
+      }
+    }
+    const P = st.parts, A = P[0];
+    let ox = A.tx + A.sx * (x - A.ax), oy = A.ty + A.sy * (y - A.ay);
+    if (P.length === 2) {
+      // 2 個の箱の間(目と目の間)はなめらかに混ぜる
+      const B = P[1], w = smooth(A.x1, B.x0, x);
+      ox = lerp(ox, B.tx + B.sx * (x - B.ax), w);
+      oy = lerp(oy, B.ty + B.sy * (y - B.ay), w);
+    }
+    out[0] = ox; out[1] = oy;
+    return out;
+  }
+
+  // シールの箱を絵から作る。sticker: { ref: 箱を取るレイヤー名(省くと自分), pair: 左右 2 個か }
+  _buildStickers(images) {
+    const idx = Object.fromEntries(this.model.layers.map((m, i) => [m.name, i]));
+    const cache = {};
+    for (const L of this.layers) {
+      const sc = L.cfg.sticker;
+      if (!sc || !this.rig.head.turn) continue;
+      const ref = sc.ref || L.name, key = ref + (sc.pair ? '|2' : '|1');
+      if (!cache[key]) {
+        const m = this.model.layers[idx[ref]], img = images[idx[ref]];
+        if (!m) throw new Error('sticker.ref に無いレイヤー: ' + ref);
+        const split = this.rig.eyes.sideSplitX - m.x;
+        const boxes = sc.pair ? [alphaBox(img, 0, split), alphaBox(img, split)] : [alphaBox(img)];
+        cache[key] = boxes.filter(Boolean).map((b) => ({ x0: m.x + b[0] * m.w / img.width, y0: m.y + b[1] * m.h / img.height, x1: m.x + b[2] * m.w / img.width, y1: m.y + b[3] * m.h / img.height }));
+      }
+      // 置き場所は顔の肌と同じ写しで決める(base = 顔の役)
+      L.cfg._st = { parts: cache[key].map((p) => ({ ...p })), base: this._roleCfg({ role: sc.base || 'face' }), S: null };
+    }
   }
 
   // 髪の根元の横の動き(ばねの入力)。ばねごとに、それを使うレイヤー(spring か springMix)の動き方で根元を動かす
