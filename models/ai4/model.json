@@ -1,0 +1,251 @@
+{
+ "schema": "ai-rig-model.v1",
+ "source": "ai-st960-expr.psd",
+ "canvas": {
+  "w": 960,
+  "h": 960
+ },
+ "pad": 2,
+ "layers": [
+  {
+   "name": "back hair",
+   "file": "layers/back_hair.png",
+   "x": 46,
+   "y": 51,
+   "w": 867,
+   "h": 869,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "topwear",
+   "file": "layers/topwear.png",
+   "x": 174,
+   "y": 397,
+   "w": 620,
+   "h": 523,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "neck",
+   "file": "layers/neck.png",
+   "x": 435,
+   "y": 339,
+   "w": 96,
+   "h": 144,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "ears",
+   "file": "layers/ears.png",
+   "x": 342,
+   "y": 285,
+   "w": 280,
+   "h": 80,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "face",
+   "file": "layers/face.png",
+   "x": 346,
+   "y": 104,
+   "w": 271,
+   "h": 321,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "blush",
+   "file": "layers/blush.png",
+   "x": 348,
+   "y": 105,
+   "w": 268,
+   "h": 319,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyewhite",
+   "file": "layers/eyewhite.png",
+   "x": 383,
+   "y": 266,
+   "w": 199,
+   "h": 58,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "irides",
+   "file": "layers/irides.png",
+   "x": 399,
+   "y": 266,
+   "w": 167,
+   "h": 58,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyelash",
+   "file": "layers/eyelash.png",
+   "x": 366,
+   "y": 255,
+   "w": 232,
+   "h": 59,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eye_close-r",
+   "file": "layers/eye_close-r.png",
+   "x": 363,
+   "y": 271,
+   "w": 92,
+   "h": 46,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eye_close-l",
+   "file": "layers/eye_close-l.png",
+   "x": 509,
+   "y": 271,
+   "w": 89,
+   "h": 46,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyebrow",
+   "file": "layers/eyebrow.png",
+   "x": 367,
+   "y": 228,
+   "w": 228,
+   "h": 23,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyes_shy",
+   "file": "layers/eyes_shy.png",
+   "x": 364,
+   "y": 215,
+   "w": 238,
+   "h": 104,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyes_surprised",
+   "file": "layers/eyes_surprised.png",
+   "x": 364,
+   "y": 211,
+   "w": 235,
+   "h": 115,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyes_half",
+   "file": "layers/eyes_half.png",
+   "x": 370,
+   "y": 215,
+   "w": 232,
+   "h": 104,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyes_sad",
+   "file": "layers/eyes_sad.png",
+   "x": 368,
+   "y": 215,
+   "w": 227,
+   "h": 110,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eye_smile",
+   "file": "layers/eye_smile.png",
+   "x": 374,
+   "y": 285,
+   "w": 217,
+   "h": 50,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "nose",
+   "file": "layers/nose.png",
+   "x": 476,
+   "y": 318,
+   "w": 13,
+   "h": 23,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_close",
+   "file": "layers/mouth_close.png",
+   "x": 461,
+   "y": 363,
+   "w": 43,
+   "h": 15,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_open",
+   "file": "layers/mouth_open.png",
+   "x": 459,
+   "y": 354,
+   "w": 48,
+   "h": 38,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_frown",
+   "file": "layers/mouth_frown.png",
+   "x": 462,
+   "y": 364,
+   "w": 41,
+   "h": 10,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_round",
+   "file": "layers/mouth_round.png",
+   "x": 474,
+   "y": 361,
+   "w": 17,
+   "h": 21,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_laugh",
+   "file": "layers/mouth_laugh.png",
+   "x": 461,
+   "y": 364,
+   "w": 44,
+   "h": 27,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "front hair",
+   "file": "layers/front_hair.png",
+   "x": 323,
+   "y": 63,
+   "w": 316,
+   "h": 463,
+   "visible": true,
+   "opacity": 1.0
+  }
+ ]
+}

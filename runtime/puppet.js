@@ -159,6 +159,10 @@ export class Puppet {
   releaseAll() { this.manual = {}; }
   isManual(name) { return name in this.manual; }
 
+  // 表情(rig.json の expressions の名前)。null でふつうの顔。切り替えはふわっと(exprTau 秒)
+  setExpression(name) { this.exprTarget = name && this.rig.expressions?.[name] ? name : null; }
+  get expression() { return this.exprTarget; }
+
   // マウス追従: x,y は -1..1(右・上が +)。null で離す
   lookAt(x, y) {
     if (x == null) { this.follow.active = false; return; }
@@ -191,6 +195,9 @@ export class Puppet {
       this.springs[name] = { cfg: s, q: 0, v: 0, r: null, rv: 0, out: 0, phase: rand() * 100 };
     }
     this._prevRoot = null;
+    this.exprTarget = this.exprTarget ?? null;
+    this.exprW = {};
+    for (const n in this.rig.expressions || {}) this.exprW[n] = n === this.exprTarget ? 1 : 0;
   }
 
   // dt 秒進める。中で 1/120 秒以下の刻みに分けて物理を回す
@@ -221,6 +228,8 @@ export class Puppet {
       }
     }
     this.time += dt;
+    const ke = 1 - Math.exp(-dt / (this.rig.exprTau || 0.08));
+    for (const n in this.exprW) this.exprW[n] += ((n === this.exprTarget ? 1 : 0) - this.exprW[n]) * ke;
     for (const name in this.springs) {
       const s = this.springs[name], c = s.cfg;
       let idle = 0;
@@ -538,7 +547,22 @@ export class Puppet {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
   }
 
+  // 表情: show に入っているレイヤーはその表情の時だけ出し、hide に入っているレイヤーは消す
+  _exprMul(name) {
+    let show = null, hide = 0;
+    for (const [n, e] of Object.entries(this.rig.expressions || {})) {
+      const w = this.exprW[n] || 0;
+      if (e.show?.includes(name)) show = Math.max(show ?? 0, w);
+      if (e.hide?.includes(name)) hide = Math.max(hide, w);
+    }
+    return (show ?? 1) * (1 - hide);
+  }
+
   _layerAlpha(L, S) {
+    return this._baseAlpha(L, S) * this._exprMul(L.name);
+  }
+
+  _baseAlpha(L, S) {
     const c = L.cfg, v = S.v, E = this.rig.eyes, M = this.rig.mouth;
     let a = L.meta.opacity ?? 1;
     if (c.patch) {

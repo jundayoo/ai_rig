@@ -40,6 +40,7 @@
     <button id="mic">マイクで口パク</button>
     <button id="release">手動の値を解除</button>
   </div>
+  <div class="btns" id="exprs"></div>
   <div class="group" id="sliders"></div>
   <div class="group">
     <div class="btns" id="bgs"></div>
@@ -113,6 +114,7 @@ function syncUI() {
   }
   btnAuto.classList.toggle('on', puppet.auto);
   btnFollow.classList.toggle('on', followOn);
+  exprBtns.forEach((b, i) => b.classList.toggle('on', exprNames[i] === puppet.expression));
 }
 const btnAuto = document.getElementById('auto');
 btnAuto.onclick = () => { puppet.auto = !puppet.auto; };
@@ -120,6 +122,19 @@ let followOn = q.has('follow') ? q.get('follow') === '1' : !transparent;
 const btnFollow = document.getElementById('follow');
 btnFollow.onclick = () => { followOn = !followOn; if (!followOn) puppet.lookAt(null); };
 document.getElementById('release').onclick = () => { puppet.releaseAll(); stopMic(); };
+// 表情のボタン(rig.json に expressions がある時だけ)。数字キーでも切り替え(0 = ふつう)
+const exprBox = document.getElementById('exprs');
+const exprNames = [null, ...Object.keys(puppet.rig.expressions || {})];
+const exprBtns = exprNames.map((n, i) => {
+  const b = document.createElement('button');
+  b.textContent = `${i} ${n ? (puppet.rig.expressions[n].label || n) : 'ふつう'}`;
+  b.onclick = () => puppet.setExpression(n);
+  exprBox.appendChild(b);
+  return b;
+});
+if (exprNames.length < 2) exprBox.remove();
+addEventListener('keydown', (e) => { const i = +e.key; if (e.key >= '0' && i < exprNames.length) puppet.setExpression(exprNames[i]); });
+if (q.get('expr')) puppet.setExpression(q.get('expr'));
 const bgs = document.getElementById('bgs');
 for (const [name, c] of Object.entries(BGS)) {
   const b = document.createElement('button');
