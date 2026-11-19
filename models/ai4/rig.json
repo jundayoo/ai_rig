@@ -1,118 +1,518 @@
 {
- "_doc": "あい(腰から上・960x960)。パーツは See-through 960 → fix_bottom → to_anime25 → make_expr の ai-st960-expr.psd を tools/export_model.py で書き出した物。座標は ai3 の設定を 960 に直した(x/1.367, (y+56)/1.367)",
- "defaults": { "mouthOpen": 0 },
- "grid": { "cell": 20, "maxSeg": 50 },
- "head": {
-  "pivot": [482, 440],
-  "center": [482, 261],
-  "halfSize": [135, 165],
-  "angleX": { "headPx": 0, "parallaxPx": 9 },
-  "angleY": { "headPx": 0, "parallaxPx": 6 },
-  "_neckDoc": "数字はじゅんの見本 4 枚(source/angle_refs)の実測に合わせた: docs/qa/headturn/refs_measure.md。首は左右に向くと手前側の線の上端だけ少し外へ開く(奥側の線は真っすぐ)。上を向くとあごが上がって首が長く見え、あごの下で細くなる(pinchUp)",
-  "_turnDoc": "擬似 3D の首振り(puppet.js の buildTurn / _stickerPoint)。keys = [元の位置, angleX/Y が 1 の時の位置](頭の楕円 ell の半径を 1 とした座標)。目標の動画(source/goal_video)を測った比率に合わせた: docs/qa/headturn/measure.md。目・眉・鼻・口・頬の赤みは sticker(形を保って位置だけ動く)。見た目の角度は左右 26°・上下 18° 相当",
-  "turn": {
-   "ell": [482, 261, 135, 165],
-   "edgeSlope": 1,
-   "keys": {
-    "x": [[-1, -0.81], [-0.535, -0.115], [0, 0.37], [0.535, 0.80], [0.86, 1.13], [1, 1.18]],
-    "up": [[-0.95, -1.05], [-0.13, -0.37], [0.176, -0.08], [0.41, 0.075], [0.66, 0.33], [1, 0.79]],
-    "down": [[-0.95, -0.75], [-0.13, 0.17], [0.176, 0.47], [0.41, 0.76], [0.66, 0.92], [1, 1.16]]
-   },
-   "nearEye": 1.1,
-   "farEye": [0.8, 1.0],
-   "pitchEye": [1.0, 0.82],
-   "jaw": 0.22, "jawV": [0.1, 0.9],
-   "top": 0.35, "chin": 0.9, "chinPow": 4, "side": 0.85
-  },
-  "angleZ": { "deg": 7 }
+ "_doc": "あい(腰から上・960x960)。パーツは See-through 960 → fix_bottom → to_anime25 → make_expr の ai-st960-expr.psd を tools/export_model.py で書き出した物。座標は ai3 の設定を 960 に直した(x/1.367, (y+56)/1.367)。首振りは小さい視差のまま(2026-11-20 じゅん: 大きく振る擬似 3D は不採用で戻した。その版は 08dbe91)",
+ "defaults": {
+  "mouthOpen": 0
  },
- "breath": { "px": 2.5, "topY": 400, "bottomY": 960 },
+ "grid": {
+  "cell": 20,
+  "maxSeg": 50
+ },
+ "head": {
+  "pivot": [
+   482,
+   440
+  ],
+  "center": [
+   482,
+   261
+  ],
+  "halfSize": [
+   135,
+   165
+  ],
+  "angleX": {
+   "headPx": 8,
+   "parallaxPx": 9
+  },
+  "angleY": {
+   "headPx": 5,
+   "parallaxPx": 6
+  },
+  "angleZ": {
+   "deg": 7
+  }
+ },
+ "breath": {
+  "px": 2.5,
+  "topY": 400,
+  "bottomY": 960
+ },
  "eyes": {
   "lineY": 309,
   "sideSplitX": 482,
   "minScale": 0.0,
-  "eyeFade": [0.02, 0.15],
-  "patchFade": [0.1, 0.38],
-  "iris": { "px": [6, 3] }
+  "eyeFade": [
+   0.02,
+   0.15
+  ],
+  "patchFade": [
+   0.1,
+   0.38
+  ],
+  "iris": {
+   "px": [
+    6,
+    3
+   ]
+  }
  },
  "mouth": {
   "anchorY": 356,
   "minScale": 0.15,
   "edgeCut": null,
-  "mouthFade": [0.02, 0.2],
-  "patchFade": [0.02, 0.2]
+  "mouthFade": [
+   0.02,
+   0.2
+  ],
+  "patchFade": [
+   0.02,
+   0.2
+  ]
  },
  "roles": {
-  "body": { "head": 0 },
-  "string": { "head": 0, "cell": 10 },
-  "neck": { "head": [[407, 1], [469, 0]], "soft": true, "keys": { "x": [[-0.25, -0.27], [0.25, 0.25]] }, "pinchUp": [0.3, 440, 392], "bendTop": [432, 385, 16] },
-  "backHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "ell": [482, 280, 260, 260], "soft": true, "top": 0.7,
-    "keys": { "x": [[-1, -0.885], [1, 1.115]], "up": [[-1, -1.104], [1, 0.896]], "down": [[-1, -0.885], [1, 1.115]] } },
-  "ear": { "head": 1, "soft": true, "keys": { "x": [[-1.1, -0.9], [1.1, 1.1]], "up": [[-1, -1.13], [1, 0.87]], "down": [[-1, -0.85], [1, 1.15]] } },
-  "face": { "head": 1 },
-  "feature": { "head": 1 },
-  "mouth": { "head": 1 },
-  "frontHair": { "head": [[400, 1], [498, 0]], "hangY": 326, "ell": [482, 250, 152, 190], "soft": true, "top": 0.1, "side": 0.5,
-    "keys": { "x": [[-1, -0.71], [0, 0.33], [1, 1.14]], "up": [[-1, -1], [0.2, -0.04], [0.4, 0.18], [1, 0.78]], "down": [[-1, -0.9], [0.2, 0.54], [0.4, 0.62], [1, 1.1]] } }
+  "body": {
+   "head": 0
+  },
+  "neck": {
+   "head": [
+    [
+     407,
+     1
+    ],
+    [
+     469,
+     0
+    ]
+   ]
+  },
+  "backHair": {
+   "head": [
+    [
+     400,
+     1
+    ],
+    [
+     498,
+     0
+    ]
+   ],
+   "hangY": 326,
+   "depth": [
+    0.8,
+    0.75
+   ],
+   "edgeMin": 0
+  },
+  "ear": {
+   "head": 1,
+   "depth": [
+    0.3,
+    0.3
+   ],
+   "edgeMin": 0
+  },
+  "face": {
+   "head": 1,
+   "depth": [
+    0.8,
+    0.75
+   ],
+   "edgeMin": 0
+  },
+  "feature": {
+   "head": 1,
+   "depth": [
+    1.0,
+    0.95
+   ],
+   "edgeMin": 0
+  },
+  "mouth": {
+   "head": 1,
+   "depth": [
+    1.0,
+    0.95
+   ],
+   "edgeMin": 0
+  },
+  "frontHair": {
+   "head": [
+    [
+     400,
+     1
+    ],
+    [
+     498,
+     0
+    ]
+   ],
+   "hangY": 326,
+   "depth": [
+    0.92,
+    0.88
+   ],
+   "edgeMin": 0
+  },
+  "string": {
+   "head": 0,
+   "cell": 10
+  }
  },
  "layers": {
-  "back hair": { "role": "backHair", "springMix": { "left": "tailL", "right": "tailR", "x": [315, 651] } },
-  "topwear": { "role": "body" },
-  "string-r": { "role": "string", "spring": "strR" },
-  "string-l": { "role": "string", "spring": "strL" },
-  "neck": { "role": "neck" },
-  "ears": { "role": "ear" },
-  "face": { "role": "face" },
-  "blush": { "role": "face", "sticker": { "pair": true } },
-  "eyewhite": { "role": "feature", "cell": 8, "eye": true, "sticker": { "ref": "eyelash", "pair": true } },
-  "irides": { "role": "feature", "cell": 8, "eye": true, "iris": true, "maskBy": "eyewhite", "sticker": { "ref": "eyelash", "pair": true } },
-  "eyelash": { "role": "feature", "cell": 8, "eye": true, "sticker": { "ref": "eyelash", "pair": true } },
-  "eye_close-r": { "role": "feature", "patch": "eyeR", "sticker": { "ref": "eyelash", "pair": true } },
-  "eye_close-l": { "role": "feature", "patch": "eyeL", "sticker": { "ref": "eyelash", "pair": true } },
-  "eyebrow": { "role": "feature", "sticker": { "pair": true } },
-  "eyes_shy": { "role": "feature", "sticker": { "ref": "eyelash", "pair": true } },
-  "eyes_surprised": { "role": "feature", "sticker": { "ref": "eyelash", "pair": true } },
-  "eyes_half": { "role": "feature", "sticker": { "ref": "eyelash", "pair": true } },
-  "eyes_sad": { "role": "feature", "sticker": { "ref": "eyelash", "pair": true } },
-  "eye_smile": { "role": "feature", "sticker": { "ref": "eyelash", "pair": true } },
-  "nose": { "role": "feature", "sticker": {}, "more": 1.58, "squash": 0.85 },
-  "mouth_close": { "role": "mouth", "patch": "mouth", "sticker": { "ref": "mouth_open" }, "squash": 0.85 },
-  "mouth_open": { "role": "mouth", "mouth": true, "cell": 6, "sticker": { "ref": "mouth_open" }, "squash": 0.85 },
-  "mouth_frown": { "role": "mouth", "sticker": { "ref": "mouth_open" }, "squash": 0.85 },
-  "mouth_round": { "role": "mouth", "sticker": { "ref": "mouth_open" }, "squash": 0.85 },
-  "mouth_laugh": { "role": "mouth", "sticker": { "ref": "mouth_open" }, "squash": 0.85 },
-  "front hair": { "role": "frontHair", "springMix": { "left": "sideL", "right": "sideR", "x": [410, 556] } }
+  "back hair": {
+   "role": "backHair",
+   "springMix": {
+    "left": "tailL",
+    "right": "tailR",
+    "x": [
+     315,
+     651
+    ]
+   }
+  },
+  "topwear": {
+   "role": "body"
+  },
+  "neck": {
+   "role": "neck"
+  },
+  "ears": {
+   "role": "ear"
+  },
+  "face": {
+   "role": "face"
+  },
+  "blush": {
+   "role": "face"
+  },
+  "eyewhite": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true
+  },
+  "irides": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true,
+   "iris": true,
+   "maskBy": "eyewhite"
+  },
+  "eyelash": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true
+  },
+  "eye_close-r": {
+   "role": "feature",
+   "patch": "eyeR"
+  },
+  "eye_close-l": {
+   "role": "feature",
+   "patch": "eyeL"
+  },
+  "eyebrow": {
+   "role": "feature"
+  },
+  "eyes_shy": {
+   "role": "feature"
+  },
+  "eyes_surprised": {
+   "role": "feature"
+  },
+  "eyes_half": {
+   "role": "feature"
+  },
+  "eyes_sad": {
+   "role": "feature"
+  },
+  "eye_smile": {
+   "role": "feature"
+  },
+  "nose": {
+   "role": "feature"
+  },
+  "mouth_close": {
+   "role": "mouth",
+   "patch": "mouth"
+  },
+  "mouth_open": {
+   "role": "mouth",
+   "mouth": true,
+   "cell": 6
+  },
+  "mouth_frown": {
+   "role": "mouth"
+  },
+  "mouth_round": {
+   "role": "mouth"
+  },
+  "mouth_laugh": {
+   "role": "mouth"
+  },
+  "front hair": {
+   "role": "frontHair",
+   "springMix": {
+    "left": "sideL",
+    "right": "sideR",
+    "x": [
+     410,
+     556
+    ]
+   }
+  },
+  "string-r": {
+   "role": "string",
+   "spring": "strR"
+  },
+  "string-l": {
+   "role": "string",
+   "spring": "strL"
+  }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
  "exprTau": 0.08,
  "expressions": {
-  "joy":       { "label": "にっこり", "show": ["eye_smile", "mouth_laugh", "blush"], "hide": ["eyewhite", "irides", "eyelash", "eye_close-r", "eye_close-l", "mouth_close", "mouth_open"] },
-  "smile":     { "label": "ほほえみ", "show": ["eye_smile"], "hide": ["eyewhite", "irides", "eyelash", "eye_close-r", "eye_close-l"] },
-  "surprised": { "label": "びっくり", "show": ["eyes_surprised", "mouth_round"], "hide": ["eyewhite", "irides", "eyelash", "eyebrow", "eye_close-r", "eye_close-l", "mouth_close", "mouth_open"] },
-  "sad":       { "label": "しょんぼり", "show": ["eyes_sad", "mouth_frown"], "hide": ["eyewhite", "irides", "eyelash", "eyebrow", "eye_close-r", "eye_close-l", "mouth_close", "mouth_open"] },
-  "half":      { "label": "ジト目", "show": ["eyes_half"], "hide": ["eyewhite", "irides", "eyelash", "eyebrow", "eye_close-r", "eye_close-l"] },
-  "shy":       { "label": "てれ", "show": ["eyes_shy", "blush"], "hide": ["eyewhite", "irides", "eyelash", "eyebrow", "eye_close-r", "eye_close-l"] },
-  "oh":        { "label": "おっ", "show": ["mouth_round"], "hide": ["mouth_close", "mouth_open"] }
+  "joy": {
+   "label": "にっこり",
+   "show": [
+    "eye_smile",
+    "mouth_laugh",
+    "blush"
+   ],
+   "hide": [
+    "eyewhite",
+    "irides",
+    "eyelash",
+    "eye_close-r",
+    "eye_close-l",
+    "mouth_close",
+    "mouth_open"
+   ]
+  },
+  "smile": {
+   "label": "ほほえみ",
+   "show": [
+    "eye_smile"
+   ],
+   "hide": [
+    "eyewhite",
+    "irides",
+    "eyelash",
+    "eye_close-r",
+    "eye_close-l"
+   ]
+  },
+  "surprised": {
+   "label": "びっくり",
+   "show": [
+    "eyes_surprised",
+    "mouth_round"
+   ],
+   "hide": [
+    "eyewhite",
+    "irides",
+    "eyelash",
+    "eyebrow",
+    "eye_close-r",
+    "eye_close-l",
+    "mouth_close",
+    "mouth_open"
+   ]
+  },
+  "sad": {
+   "label": "しょんぼり",
+   "show": [
+    "eyes_sad",
+    "mouth_frown"
+   ],
+   "hide": [
+    "eyewhite",
+    "irides",
+    "eyelash",
+    "eyebrow",
+    "eye_close-r",
+    "eye_close-l",
+    "mouth_close",
+    "mouth_open"
+   ]
+  },
+  "half": {
+   "label": "ジト目",
+   "show": [
+    "eyes_half"
+   ],
+   "hide": [
+    "eyewhite",
+    "irides",
+    "eyelash",
+    "eyebrow",
+    "eye_close-r",
+    "eye_close-l"
+   ]
+  },
+  "shy": {
+   "label": "てれ",
+   "show": [
+    "eyes_shy",
+    "blush"
+   ],
+   "hide": [
+    "eyewhite",
+    "irides",
+    "eyelash",
+    "eyebrow",
+    "eye_close-r",
+    "eye_close-l"
+   ]
+  },
+  "oh": {
+   "label": "おっ",
+   "show": [
+    "mouth_round"
+   ],
+   "hide": [
+    "mouth_close",
+    "mouth_open"
+   ]
+  }
  },
  "reviewParents": {},
  "ghostFade": [],
  "underlays": [],
- "_stringDoc": "パーカーの紐(tools/split_strings.py で切り出し)。根元は服に固定、drive の役(頭)の動きに遅れて揺れる。左右で周期をずらす",
  "springs": {
-  "strR": { "rootY": 531, "tipY": 750, "rootX": 424, "drive": "face", "drivePoint": [482, 300], "hz": 1.05, "damping": 0.26, "gain": 0.9, "maxPx": 11, "exp": 1.5, "idlePx": 0.8 },
-  "strL": { "rootY": 531, "tipY": 750, "rootX": 544, "drive": "face", "drivePoint": [482, 300], "hz": 0.92, "damping": 0.25, "gain": 0.9, "maxPx": 11, "exp": 1.5, "idlePx": 0.8 },
-  "sideL": { "rootY": 158, "tipY": 553, "pin": [509, 568, 0.3], "rootX": 359, "hz": 1.3, "damping": 0.28, "gain": 1.6, "maxPx": 14, "exp": 1.6, "idlePx": 1.4 },
-  "sideR": { "rootY": 158, "tipY": 553, "pin": [509, 568, 0.3], "rootX": 604, "hz": 1.42, "damping": 0.28, "gain": 1.6, "maxPx": 14, "exp": 1.6, "idlePx": 1.4 },
-  "tailL": { "rootY": 231, "tipY": 758, "pin": [758, 918, 0.6], "rootX": 340, "hz": 0.95, "damping": 0.3, "gain": 1.2, "maxPx": 24, "exp": 1.7, "idlePx": 2.2 },
-  "tailR": { "rootY": 231, "tipY": 758, "pin": [758, 918, 0.6], "rootX": 622, "hz": 1.06, "damping": 0.3, "gain": 1.2, "maxPx": 24, "exp": 1.7, "idlePx": 2.2 }
+  "strR": {
+   "rootY": 531,
+   "tipY": 750,
+   "rootX": 424,
+   "drive": "face",
+   "drivePoint": [
+    482,
+    300
+   ],
+   "hz": 1.05,
+   "damping": 0.26,
+   "gain": 0.9,
+   "maxPx": 11,
+   "exp": 1.5,
+   "idlePx": 0.8
+  },
+  "strL": {
+   "rootY": 531,
+   "tipY": 750,
+   "rootX": 544,
+   "drive": "face",
+   "drivePoint": [
+    482,
+    300
+   ],
+   "hz": 0.92,
+   "damping": 0.25,
+   "gain": 0.9,
+   "maxPx": 11,
+   "exp": 1.5,
+   "idlePx": 0.8
+  },
+  "sideL": {
+   "rootY": 158,
+   "tipY": 553,
+   "pin": [
+    509,
+    568,
+    0.3
+   ],
+   "rootX": 359,
+   "hz": 1.3,
+   "damping": 0.28,
+   "gain": 2.4,
+   "maxPx": 14,
+   "exp": 1.6,
+   "idlePx": 1.4
+  },
+  "sideR": {
+   "rootY": 158,
+   "tipY": 553,
+   "pin": [
+    509,
+    568,
+    0.3
+   ],
+   "rootX": 604,
+   "hz": 1.42,
+   "damping": 0.28,
+   "gain": 2.4,
+   "maxPx": 14,
+   "exp": 1.6,
+   "idlePx": 1.4
+  },
+  "tailL": {
+   "rootY": 231,
+   "tipY": 758,
+   "pin": [
+    758,
+    918,
+    0.6
+   ],
+   "rootX": 340,
+   "hz": 0.95,
+   "damping": 0.3,
+   "gain": 2.4,
+   "maxPx": 24,
+   "exp": 1.7,
+   "idlePx": 2.2
+  },
+  "tailR": {
+   "rootY": 231,
+   "tipY": 758,
+   "pin": [
+    758,
+    918,
+    0.6
+   ],
+   "rootX": 622,
+   "hz": 1.06,
+   "damping": 0.3,
+   "gain": 2.4,
+   "maxPx": 24,
+   "exp": 1.7,
+   "idlePx": 2.2
+  }
  },
  "auto": {
   "breathPeriod": 3.8,
-  "blinkInterval": [1.8, 5.5],
+  "blinkInterval": [
+   1.8,
+   5.5
+  ],
   "doubleBlinkChance": 0.2,
-  "blink": { "close": 0.07, "hold": 0.03, "open": 0.13 },
-  "sway": { "angleX": 0.22, "angleY": 0.14, "angleZ": 0.22, "speed": 0.13 },
-  "gaze": { "hold": [0.8, 3.2], "range": [0.55, 0.35], "centerChance": 0.35, "tau": 0.045 },
-  "follow": { "tau": 0.18, "eyeTau": 0.06, "swayMix": 0.35, "idleSeconds": 3.0 }
- }
+  "blink": {
+   "close": 0.07,
+   "hold": 0.03,
+   "open": 0.13
+  },
+  "sway": {
+   "angleX": 0.22,
+   "angleY": 0.14,
+   "angleZ": 0.22,
+   "speed": 0.13
+  },
+  "gaze": {
+   "hold": [
+    0.8,
+    3.2
+   ],
+   "range": [
+    0.55,
+    0.35
+   ],
+   "centerChance": 0.35,
+   "tau": 0.045
+  },
+  "follow": {
+   "tau": 0.18,
+   "eyeTau": 0.06,
+   "swayMix": 0.35,
+   "idleSeconds": 3.0
+  }
+ },
+ "_stringDoc": "パーカーの紐(tools/split_strings.py で切り出し)。根元は服に固定、drive の役(頭)の動きに遅れて揺れる。左右で周期をずらす"
 }
