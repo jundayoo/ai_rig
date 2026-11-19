@@ -8,12 +8,22 @@
  "pad": 2,
  "layers": [
   {
-   "name": "back_hair",
-   "file": "layers/back_hair.png",
-   "x": 174,
-   "y": 21,
-   "w": 1789,
-   "h": 1941,
+   "name": "hair_back",
+   "file": "layers/hair_back.png",
+   "x": 114,
+   "y": 13,
+   "w": 1918,
+   "h": 1949,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hair_side_back",
+   "file": "layers/hair_side_back.png",
+   "x": 113,
+   "y": 18,
+   "w": 1921,
+   "h": 1944,
    "visible": true,
    "opacity": 1.0
   },
@@ -28,31 +38,21 @@
    "opacity": 1.0
   },
   {
-   "name": "back_hair_front",
-   "file": "layers/back_hair_front.png",
-   "x": 665,
-   "y": 784,
-   "w": 704,
-   "h": 273,
-   "visible": true,
-   "opacity": 1.0
-  },
-  {
    "name": "neck",
    "file": "layers/neck.png",
-   "x": 837,
-   "y": 422,
-   "w": 474,
-   "h": 702,
+   "x": 946,
+   "y": 816,
+   "w": 265,
+   "h": 252,
    "visible": true,
    "opacity": 1.0
   },
   {
    "name": "face",
    "file": "layers/face.png",
-   "x": 788,
+   "x": 791,
    "y": 140,
-   "w": 571,
+   "w": 566,
    "h": 710,
    "visible": true,
    "opacity": 1.0
@@ -148,12 +148,22 @@
    "opacity": 1.0
   },
   {
-   "name": "front_hair",
-   "file": "layers/front_hair.png",
-   "x": 99,
+   "name": "hair_side_front",
+   "file": "layers/hair_side_front.png",
+   "x": 599,
    "y": 18,
-   "w": 1946,
-   "h": 1944,
+   "w": 948,
+   "h": 1128,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hair_bangs",
+   "file": "layers/hair_bangs.png",
+   "x": 726,
+   "y": 17,
+   "w": 692,
+   "h": 721,
    "visible": true,
    "opacity": 1.0
   }

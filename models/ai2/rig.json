@@ -147,17 +147,6 @@
   }
  },
  "layers": {
-  "back_hair": {
-   "role": "backHair",
-   "springMix": {
-    "left": "tailL",
-    "right": "tailR",
-    "x": [
-     700,
-     1450
-    ]
-   }
-  },
   "topwear": {
    "role": "body"
   },
@@ -216,7 +205,18 @@
    "mouth": true,
    "cell": 8
   },
-  "front_hair": {
+  "hair_back": {
+   "role": "backHair",
+   "springMix": {
+    "left": "tailL",
+    "right": "tailR",
+    "x": [
+     700,
+     1450
+    ]
+   }
+  },
+  "hair_side_back": {
    "role": "frontHair",
    "springMix": {
     "left": "sideL",
@@ -227,16 +227,20 @@
     ]
    }
   },
-  "back_hair_front": {
-   "role": "backHair",
+  "hair_side_front": {
+   "role": "frontHair",
    "springMix": {
-    "left": "tailL",
-    "right": "tailR",
+    "left": "sideL",
+    "right": "sideR",
     "x": [
-     700,
-     1450
+     850,
+     1300
     ]
    }
+  },
+  "hair_bangs": {
+   "role": "frontHair",
+   "spring": "bang"
   }
  },
  "reviewParents": {},
@@ -306,6 +310,22 @@
    "maxPx": 16,
    "exp": 1.7,
    "idlePx": 2.6
+  },
+  "bang": {
+   "rootY": 120,
+   "tipY": 560,
+   "pin": [
+    700,
+    900,
+    0
+   ],
+   "rootX": 1075,
+   "hz": 1.9,
+   "damping": 0.22,
+   "gain": 2.0,
+   "maxPx": 9,
+   "exp": 1.6,
+   "idlePx": 0.8
   }
  },
  "auto": {

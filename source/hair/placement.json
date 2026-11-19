@@ -1,0 +1,36 @@
+{
+ "_doc": "髪 3 枚の置き方。cx = 絵の中心を置くキャンバスの x、top = 髪のてっぺんを置く y、srcTop = 元の絵での髪のてっぺんの y、scale = 拡大率",
+ "back": {
+  "scale": 1.6,
+  "cx": 1073,
+  "top": 18,
+  "srcTop": 8
+ },
+ "side": {
+  "scale": 1.6,
+  "cx": 1073,
+  "top": 22,
+  "srcTop": 15,
+  "front": {
+   "_doc": "元の絵の座標。headY より上は全部手前。lockLine = 左の房の外側の縁の 2 点、tipY = 房の先",
+   "headY": 430,
+   "lockLine": [
+    [
+     318,
+     430
+    ],
+    [
+     512,
+     712
+    ]
+   ],
+   "tipY": 722
+  }
+ },
+ "bangs": {
+  "scale": 0.72,
+  "cx": 1075,
+  "top": 20,
+  "srcTop": 35
+ }
+}

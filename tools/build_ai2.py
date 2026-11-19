@@ -215,7 +215,45 @@ def main():
     sel = owner_bh & (blend > 0)
     sel = ndi.binary_dilation(sel, iterations=2) & (bh[..., 3] > 0)
     bh_front[sel] = bh[sel]
-    L["topwear"] = soften(new_top)
+    # --- 塗るだけの手当て ---
+    t = new_top
+    ta = t[..., 3] > 0.5
+    r_, g_, b_ = t[..., 0], t[..., 1], t[..., 2]
+    ok_col = (lum(t) < 0.33) | (b_ > r_ + 0.08) | (sat(t) < 0.1)          # 黒・青・紐の金具(灰色)
+    idx = ndi.distance_transform_edt(~(ta & ok_col), return_distances=False, return_indices=True)
+    # 1) 服の中の汚れ(前の髪の切れ端・茶色いにじみ)を、近くの服の色で塗る
+    bad = ta & ~ok_col
+    t[bad, :3] = t[idx[0][bad], idx[1][bad], :3]
+    # 2) 首の裏のフードの抜け: 行ごとに、フードの左端から右端までの間の穴を近くの色(青)で塗る
+    cxn, vy = pt(lm["collar"][1])
+    hood_rows = 0
+    for y in range(chin_y - 80, vy):
+        # 首のまわり(フードの内側の青い所)だけ。外まで広げると、肩の外に横線が出る
+        xs_ = np.nonzero(ta[y, cxn - 250:cxn + 250])[0]
+        if len(xs_) < 2:
+            continue
+        seg = slice(cxn - 250 + xs_[0], cxn - 250 + xs_[-1] + 1)
+        hole = ~ta[y, seg]
+        if hole.any():
+            cols = np.arange(seg.start, seg.stop)[hole]
+            t[y, cols, :3] = t[idx[0][y, cols], idx[1][y, cols], :3]
+            t[y, cols, 3] = 1
+            hood_rows += 1
+    print(f"  服: 汚れ {int(bad.sum())} 画素を服の色で塗った / フードの抜けを {hood_rows} 行ぶん塗った")
+    L["topwear"] = soften(t)
+    # 首: 見えている所は「髪なしの絵」のきれいな首を使い、あごの下に隠れる所だけ PSD の首(肌色の画素だけ)を使う
+    nk = L["neck"]
+    skinlike = (nk[..., 0] > 0.75) & (nk[..., 1] > 0.5) & (nk[..., 0] > nk[..., 2] + 0.04)
+    hidden_neck = largest((nk[..., 3] > 0.5) & skinlike & (yy < chin_y + 20))
+    vis = p2_fg & ~cloth & (yy > chin_y - 30) & (np.abs(xx - cxn) < 260) & (yy < vy + 10)
+    vis = largest(ndi.binary_opening(vis, iterations=1), seed=(cxn, chin_y + 60))
+    neck = np.zeros_like(nk)
+    neck[hidden_neck] = nk[hidden_neck]
+    neck[..., 3][hidden_neck] = 1
+    neck[vis] = P2[vis]
+    neck[..., 3][vis] = 1
+    L["neck"] = soften(neck)
+    print(f"  首: 見えている所 {int(vis.sum())} 画素を髪なしの絵から / あごの下 {int(hidden_neck.sum())} 画素")
     L["back hair front"] = soften(bh_front)
     print(f"  フード: 髪なしの絵から {int((blend > 0).sum())} 画素 / 後ろ髪から外した {int(hoodish.sum())} / 手前の後ろ髪 {int(sel.sum())}")
 
@@ -223,8 +261,12 @@ def main():
     head = largest((L["face"][..., 3] > 0.5) | (L["ears"][..., 3] > 0.5), seed=pt(lm["nose"]["center"]))
     head = ndi.binary_fill_holes(head)
     face = np.zeros((H, W, 4), np.float32)
+    near_edge = head & ~ndi.binary_erosion(head, iterations=7)
+    head &= ~(near_edge & (P2[..., :3].min(axis=-1) > 0.93))            # 縁に入った白い背景
+    head = ndi.binary_opening(head, iterations=2)
     face[head] = P2[head]
     face[..., 3][head] = 1
+    face = soften(face, 1.0)
 
     # ---- 目と口: 閉じ目・開いた口の絵(p2 と同じ構図)から作る ----
     g_closed = to_canvas(align(load_rgba(SRC / "eyes_closed.png"), p2, lm, K, OX, OY, "閉じ目"))
@@ -358,15 +400,41 @@ def main():
     (OUT / "build_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1))
     print(json.dumps(report, ensure_ascii=False))
 
+    # ---- 髪: じゅんの 3 枚(前髪・横の髪・後ろ髪)を置き方の表どおりに載せる ----
+    place = json.loads((ROOT / "source/hair/placement.json").read_text())
+
+    def hair(name, part=None):
+        pl = place[name]
+        a = load_rgba(ROOT / f"source/hair/{name}.png")
+        if part:
+            fr = pl["front"]
+            hh, ww = a.shape[:2]
+            yy_, xx_ = np.mgrid[0:hh, 0:ww].astype(np.float32)
+            (x0, y0), (x1, y1) = fr["lockLine"]
+            line = x0 + (x1 - x0) * (yy_ - y0) / (y1 - y0)
+            d = np.minimum(xx_ - line, (ww - 1 - xx_) - line)
+            front = np.maximum(np.clip((fr["headY"] - yy_) / 30, 0, 1), np.clip(d / 6 + 0.5, 0, 1) * np.clip((fr["tipY"] - yy_) / 8, 0, 1))
+            a[..., 3] *= front if part == "front" else 1
+        a[..., :3] *= a[..., 3:4]
+        w_, h_ = int(round(a.shape[1] * pl["scale"])), int(round(a.shape[0] * pl["scale"]))
+        up = np.stack([np.asarray(Image.fromarray(a[..., c]).resize((w_, h_), Image.BICUBIC)) for c in range(4)], axis=-1).clip(0, 1)
+        x, y = int(round(pl["cx"] - w_ / 2)), int(round(pl["top"] - pl["srcTop"] * pl["scale"]))
+        full = np.zeros((H, W, 4), np.float32)
+        ys, xs, ye, xe = max(y, 0), max(x, 0), min(y + h_, H), min(x + w_, W)
+        full[ys:ye, xs:xe] = up[ys - y:ye - y, xs - x:xe - x]
+        full[..., :3] = np.where(full[..., 3:4] > 1e-4, full[..., :3] / np.maximum(full[..., 3:4], 1e-4), 0).clip(0, 1)
+        return full
+
     layers = [
-        ("back hair", L["back hair"]),
+        ("hair back", hair("back")),
+        ("hair side back", hair("side")),
         ("topwear", L["topwear"]),
-        ("back hair front", L["back hair front"]),
         ("neck", L["neck"]),
         ("face", face),
         *eye_layers,
         ("mouth_open", mouth_open),
-        ("front hair", L["front hair"]),
+        ("hair side front", hair("side", "front")),
+        ("hair bangs", hair("bangs")),
     ]
     hidden_names = {"eye_closed-l", "eye_closed-r", "mouth_open"}
 
