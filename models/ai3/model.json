@@ -1,0 +1,181 @@
+{
+ "schema": "ai-rig-model.v1",
+ "source": "see-through 960 + 元の絵",
+ "canvas": {
+  "w": 1312,
+  "h": 1199
+ },
+ "pad": 2,
+ "layers": [
+  {
+   "name": "back_hair",
+   "file": "layers/back_hair.png",
+   "x": 60,
+   "y": 11,
+   "w": 1190,
+   "h": 1190,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "topwear",
+   "file": "layers/topwear.png",
+   "x": 235,
+   "y": 484,
+   "w": 853,
+   "h": 717,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "ears-l",
+   "file": "layers/ears-l.png",
+   "x": 759,
+   "y": 331,
+   "w": 94,
+   "h": 115,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "ears-r",
+   "file": "layers/ears-r.png",
+   "x": 465,
+   "y": 332,
+   "w": 94,
+   "h": 114,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "neck",
+   "file": "layers/neck.png",
+   "x": 592,
+   "y": 405,
+   "w": 136,
+   "h": 202,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "face",
+   "file": "layers/face.png",
+   "x": 470,
+   "y": 83,
+   "w": 376,
+   "h": 445,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "nose",
+   "file": "layers/nose.png",
+   "x": 648,
+   "y": 376,
+   "w": 23,
+   "h": 37,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth",
+   "file": "layers/mouth.png",
+   "x": 627,
+   "y": 437,
+   "w": 64,
+   "h": 26,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyebrow-l",
+   "file": "layers/eyebrow-l.png",
+   "x": 683,
+   "y": 253,
+   "w": 133,
+   "h": 37,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyebrow-r",
+   "file": "layers/eyebrow-r.png",
+   "x": 499,
+   "y": 253,
+   "w": 134,
+   "h": 37,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyewhite-r",
+   "file": "layers/eyewhite-r.png",
+   "x": 521,
+   "y": 305,
+   "w": 101,
+   "h": 84,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyewhite-l",
+   "file": "layers/eyewhite-l.png",
+   "x": 697,
+   "y": 305,
+   "w": 101,
+   "h": 84,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "irides-r",
+   "file": "layers/irides-r.png",
+   "x": 543,
+   "y": 305,
+   "w": 72,
+   "h": 84,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "irides-l",
+   "file": "layers/irides-l.png",
+   "x": 704,
+   "y": 305,
+   "w": 72,
+   "h": 84,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyelash-l",
+   "file": "layers/eyelash-l.png",
+   "x": 694,
+   "y": 290,
+   "w": 126,
+   "h": 84,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyelash-r",
+   "file": "layers/eyelash-r.png",
+   "x": 498,
+   "y": 290,
+   "w": 127,
+   "h": 86,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "front_hair",
+   "file": "layers/front_hair.png",
+   "x": 439,
+   "y": 27,
+   "w": 437,
+   "h": 639,
+   "visible": true,
+   "opacity": 1.0
+  }
+ ]
+}
