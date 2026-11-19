@@ -1,0 +1,121 @@
+{
+  "_doc": "あいの動きの設定。depth=視差の強さ(頭を楕円の球とみなし手前ほど大きく動く)。shiftPx=角度 1 あたりの一律のずれ(後ろ髪を逆向きに)。座標はキャンバス(1254x1254)の画素。数値の調整はこのファイルだけで済むようにしてある。説明は README.md の「rig.json」",
+  "grid": { "cell": 40, "maxSeg": 32 },
+
+  "head": {
+    "pivot": [625, 800],
+    "center": [622, 520],
+    "halfSize": [295, 340],
+    "angleX": { "headPx": 16, "parallaxPx": 18 },
+    "angleY": { "headPx": 9, "parallaxPx": 12 },
+    "angleZ": { "deg": 7 }
+  },
+
+  "breath": { "px": 4.5, "topY": 700, "bottomY": 1254 },
+
+  "eyes": {
+    "lineY": 578,
+    "sideSplitX": 625,
+    "minScale": 0.0,
+    "eyeFade": [0.02, 0.15],
+    "patchFade": [0.1, 0.38],
+    "iris": { "px": [14, 8] }
+  },
+
+  "mouth": {
+    "anchorY": 660,
+    "minScale": 0.04,
+    "_edgeDoc": "口のレイヤーは周りに肌の縁があり、縁の半透明の画素が灰色寄り。縮める時は半透明の縁を切って継ぎ目の輪を消す(mouthOpen がこの範囲で 1→0 の間に切り替わる)",
+    "edgeCut": [0.9, 1.0],
+    "mouthFade": [0.1, 0.3],
+    "patchFade": [0.1, 0.35]
+  },
+
+  "roles": {
+    "body":      { "head": 0 },
+    "neck":      { "head": [[760, 1], [880, 0]] },
+    "backCrown": { "head": [[700, 1], [840, 0]], "hangY": 560, "depth": [0.8, 0.75], "edgeMin": 0 },
+    "backTail":  { "head": [[700, 1], [840, 0]], "hangY": 560, "depth": [0.8, 0.75], "shiftPx": [0, 0], "edgeMin": 0 },
+    "ear":       { "head": 1, "depth": [0, 0], "edgeMin": 0 },
+    "face":      { "head": 1, "depth": [0.8, 0.75], "edgeMin": 0 },
+    "feature":   { "head": 1, "depth": [0.8, 0.75], "edgeMin": 0 },
+    "brow":      { "head": 1, "depth": [0.88, 0.85], "edgeMin": 0 },
+    "nose":      { "head": 1, "depth": [0.95, 0.85], "edgeMin": 0 },
+    "mouth":     { "head": 1, "depth": [0.8, 0.75], "edgeMin": 0 },
+    "bang":      { "head": [[700, 1], [840, 0]], "hangY": 560, "depth": [0.9, 0.86], "edgeMin": 0 },
+    "frontSide": { "head": [[700, 1], [840, 0]], "hangY": 560, "depth": [0.9, 0.86], "edgeMin": 0 }
+  },
+
+  "layers": {
+    "topwear": { "role": "body" },
+    "back_hair_tail_screen_left": { "role": "backTail", "spring": "tailL" },
+    "back_hair_crown_base": { "role": "backCrown", "springMix": { "left": "tailL", "right": "tailR", "x": [473, 780] } },
+    "back_hair_tail_screen_right": { "role": "backTail", "spring": "tailR" },
+    "neck": { "role": "neck" },
+    "ears-l": { "role": "ear" },
+    "ears-r": { "role": "ear" },
+    "face": { "role": "face" },
+    "eyewhite-l": { "role": "feature", "cell": 12, "eye": true, "eyeMask": true },
+    "eyewhite-r": { "role": "feature", "cell": 12, "eye": true, "eyeMask": true },
+    "irides-l": { "role": "feature", "cell": 12, "eye": true, "iris": true },
+    "irides-r": { "role": "feature", "cell": 12, "eye": true, "iris": true },
+    "irides-residual": { "role": "feature", "eye": true, "iris": true },
+    "eyelash-l": { "role": "feature", "cell": 12, "eye": true },
+    "eyelash-r": { "role": "feature", "cell": 12, "eye": true },
+    "eyelash-residual": { "role": "feature", "eye": true },
+    "eyebrow-l": { "role": "brow" },
+    "eyebrow-r": { "role": "brow" },
+    "nose": { "role": "nose" },
+    "mouth": { "role": "mouth", "mouth": true, "cell": 8 },
+    "front_hair_side_screen_left": { "role": "frontSide", "spring": "sideL" },
+    "front_hair_bang_screen_left": { "role": "bang", "spring": "bangL" },
+    "front_hair_bang_center": { "role": "bang", "spring": "bangC" },
+    "front_hair_bang_screen_right": { "role": "bang", "spring": "bangR" },
+    "front_hair_side_screen_right": { "role": "frontSide", "spring": "sideR" },
+    "eye_closed_patch_screen_left": { "role": "feature", "patch": "eyeR" },
+    "eye_closed_patch_screen_right": { "role": "feature", "patch": "eyeL" },
+    "mouth_closed_patch": { "role": "mouth", "patch": "mouth" }
+  },
+
+  "_reviewDoc": "<名前>__review は自動で <名前> と同じ動き。下は名前で決まらない物だけ",
+  "reviewParents": { "front_hair__review_unbound": "front_hair_side_screen_left" },
+
+  "_ghostDoc": "face__review と back_hair_crown_base__review には目・口の縁の拾い残しがある。目・口を閉じる時だけ、その範囲を薄くして元の形の線が残らないようにする",
+  "ghostFade": [
+    { "layer": "face__review", "rect": [360, 442, 560, 604], "by": "eyeR" },
+    { "layer": "face__review", "rect": [692, 442, 895, 604], "by": "eyeL" },
+    { "layer": "face__review", "rect": [541, 656, 711, 811], "by": "mouth" },
+    { "layer": "back_hair_crown_base__review", "rect": [360, 442, 560, 604], "by": "eyeR" },
+    { "layer": "back_hair_crown_base__review", "rect": [692, 442, 895, 604], "by": "eyeL" }
+  ],
+  "ghostFadeRange": [0.7, 1.0],
+  "_ghostAngleDoc": "首を左右・上下に振ると目・口が顔より大きく動くので、同じ範囲を首の角度でも薄くする(|angleX|,|angleY| がこの範囲で 1→0)",
+  "ghostFadeAngle": null,
+
+  "_underlayDoc": "顔のレイヤーの目・口の下は塗り残しの線がある。縮めた目・口の下に、閉じ目・閉じ口の差分を肌として敷く(range の間で開き 1→0 に対して 0→1)",
+  "underlays": [
+    { "layer": "mouth_closed_patch", "after": "face", "by": "mouth", "range": [0.85, 1.0] },
+    { "layer": "eye_closed_patch_screen_left", "after": "face", "by": "eyeR", "range": [0.8, 1.0] },
+    { "layer": "eye_closed_patch_screen_right", "after": "face", "by": "eyeL", "range": [0.8, 1.0] }
+  ],
+
+  "springs": {
+    "bangL": { "rootY": 150, "tipY": 560, "pin": [680, 820, 0], "rootX": 540, "hz": 1.9, "damping": 0.22, "gain": 2.2, "maxPx": 10, "exp": 1.6, "idlePx": 1.0 },
+    "bangC": { "rootY": 100, "tipY": 528, "pin": [680, 820, 0], "rootX": 627, "hz": 2.1, "damping": 0.22, "gain": 2.2, "maxPx": 9, "exp": 1.6, "idlePx": 0.8 },
+    "bangR": { "rootY": 150, "tipY": 560, "pin": [680, 820, 0], "rootX": 715, "hz": 1.8, "damping": 0.22, "gain": 2.2, "maxPx": 10, "exp": 1.6, "idlePx": 1.0 },
+    "sideL": { "rootY": 300, "tipY": 760, "pin": [620, 780, 0], "rootX": 330, "hz": 1.2, "damping": 0.18, "gain": 2.6, "maxPx": 18, "exp": 1.8, "idlePx": 2.0 },
+    "sideR": { "rootY": 300, "tipY": 760, "pin": [620, 780, 0], "rootX": 920, "hz": 1.25, "damping": 0.18, "gain": 2.6, "maxPx": 18, "exp": 1.8, "idlePx": 2.0 },
+    "tailL": { "rootY": 450, "tipY": 800, "pin": [700, 830, 0], "rootX": 260, "hz": 1.0, "damping": 0.16, "gain": 2.4, "maxPx": 6, "exp": 1.8, "idlePx": 2.2 },
+    "tailR": { "rootY": 450, "tipY": 800, "pin": [700, 830, 0], "rootX": 990, "hz": 1.05, "damping": 0.16, "gain": 2.4, "maxPx": 6, "exp": 1.8, "idlePx": 2.2 }
+  },
+
+  "auto": {
+    "breathPeriod": 3.8,
+    "blinkInterval": [1.8, 5.5],
+    "doubleBlinkChance": 0.2,
+    "blink": { "close": 0.07, "hold": 0.03, "open": 0.13 },
+    "sway": { "angleX": 0.22, "angleY": 0.14, "angleZ": 0.22, "speed": 0.13 },
+    "gaze": { "hold": [0.8, 3.2], "range": [0.55, 0.35], "centerChance": 0.35, "tau": 0.045 },
+    "follow": { "tau": 0.18, "eyeTau": 0.06, "swayMix": 0.35, "idleSeconds": 3.0 }
+  }
+}

@@ -1,0 +1,68 @@
+# ai_rig
+
+あいの PSD を、Live2D を使わずにブラウザ(依存なしの WebGL)で動かす。呼吸・まばたき・口パク・髪揺れ・首振り・目線。
+
+## 開く
+
+```
+cd ~/dev/tools/ai_rig
+python3 -m http.server 8000
+```
+
+http://localhost:8000/ を開く。右のパネルでスライダー・自動・マウス追従・マイクで口パク(押した時だけ許可を求める)・背景の色。
+
+### URL の引数
+
+| 引数 | 意味 |
+|---|---|
+| `transparent=1` | 背景を透明にしてパネルを消す(OBS のブラウザソース用) |
+| `ui=0` | パネルを消す |
+| `size=1080` | キャンバスの大きさ(画素)を固定 |
+| `seed=7` | 乱数の種(まばたき・目線・揺れの予定が決まる) |
+| `t=3.5` | その時刻まで決まった刻みで進めて止める(撮影用) |
+| `set=angleX:0.8,mouthOpen:0` | 値を手動で固定 |
+| `auto=0` | 自動を切る |
+| `follow=0` / `follow=1` | マウス追従 |
+| `bg=gray` / `bg=%23e6e6e6` | 背景(gray white green dark blue か色) |
+
+## 外から動かす
+
+```js
+import { loadPuppet } from './runtime/puppet.js';
+const puppet = await loadPuppet(canvas, { seed: 1 });
+puppet.set('mouthOpen', 0.6);   // 手動の値(自動より優先)
+puppet.release('mouthOpen');    // 自動に戻す
+puppet.lookAt(0.3, -0.2);       // 視線と首を向ける(null で解除)
+puppet.update(dt); puppet.render();
+```
+
+パラメータ: `breath` `angleX` `angleY` `angleZ`(-1〜1)、`eyeOpenL` `eyeOpenR` `mouthOpen`(0〜1)、`eyeX` `eyeY`(-1〜1)。
+`update(dt)` は 1/120 秒以下の刻みで物理を回し、乱数は種つきなので、同じ種・同じ dt の列なら毎回同じ絵になる。
+開いた index.html では `window.__rig`(advance / state / hairPeak)で撮影できる。
+
+## rig.json(数値の調整はここだけ)
+
+`models/ai/rig.json`。座標はキャンバス(1254x1254)の画素。
+
+- `head`: 首の支点・頭の中心と半径・角度 1 あたりの動き(px / 度)
+- `roles`: レイヤーの種類ごとの動き。`head` = 頭について行く割合(数字か [[y,重み],…] の y のランプ)、`depth` = 視差(頭を楕円の球とみなし手前ほど大きく)、`hangY` = これより下は平行移動で垂れる、`edgeMin` = 輪郭での視差
+- `layers`: PSD のレイヤー名 → role。`eye` / `eyeMask` / `iris` / `mouth` / `patch`(閉じ差分)/ `spring`(髪のばね)/ `springMix`(左右のばねを x で混ぜる)/ `cell`(格子の細かさ)
+- `<名前>__review` は名前の同じ親と同じ動きになる。名前で決まらない物だけ `reviewParents`
+- `ghostFade`: 目・口を閉じる時だけ薄くする範囲(review の拾い残しの線を消す)
+- `underlays`: 縮めた目・口の下に閉じ差分を肌として敷く
+- `springs`: 髪のばね。`hz` 揺れの速さ、`damping`、`gain` 首の動きへの反応、`maxPx` 最大の振れ、`pin` 服より下は止める、`idlePx` 自動の時のそよぎ
+- `auto`: 呼吸の周期・まばたきの間隔・首のゆらぎ・目線の予定・追従のなめらかさ
+
+## 素材の書き出し
+
+```
+uv run --with psd-tools --with pillow python tools/export_psd.py
+```
+
+PSD(既定は comment_controller の `speaking-expression-hair-ready-v1.psd`、読むだけ)から `models/ai/layers/*.png` と `model.json` を作る。
+
+## 確認の絵
+
+- `docs/qa/extremes.png` / `extremes_magenta.png`: 極端な値の一覧(マゼンタは透けの確認用)
+- `docs/qa/closed_compare.png`: 目閉じ+口閉じ(左 = closed-expression-preview.png、中 = このリグ、右 = 差)
+- `docs/qa/idle_10s.mp4`: 自動モード 10 秒(seed 7、1080x1080、30fps)

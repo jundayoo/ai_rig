@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai_rig</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg: #e6e6e6; --panel: #ffffffee; --ink: #222; --sub: #666; --accent: #1d8cf0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Hiragino Sans", sans-serif; display: flex; overflow: hidden; }
+  #stage { flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; }
+  canvas { display: block; }
+  #panel { width: 290px; background: var(--panel); padding: 12px 14px; overflow-y: auto; border-left: 1px solid #0001; }
+  #panel h1 { font-size: 15px; margin: 0 0 8px; }
+  .row { display: grid; grid-template-columns: 78px 1fr 40px; align-items: center; gap: 6px; margin: 3px 0; }
+  .row label { color: var(--sub); }
+  .row.manual label { color: var(--accent); font-weight: 600; }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; }
+  .group { margin: 10px 0; padding-top: 8px; border-top: 1px solid #0001; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid #0002; background: #fff; cursor: pointer; }
+  button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .swatch { width: 26px; height: 22px; padding: 0; }
+  .note { color: var(--sub); font-size: 12px; margin-top: 8px; }
+  body.bare #panel { display: none; }
+  body.transparent { background: transparent; }
+  @media (max-width: 700px) { body { flex-direction: column; } #panel { width: auto; max-height: 45vh; border-left: 0; border-top: 1px solid #0001; } }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="panel">
+  <h1>あい リグ</h1>
+  <div class="btns">
+    <button id="auto">自動</button>
+    <button id="follow">マウス追従</button>
+    <button id="mic">マイクで口パク</button>
+    <button id="release">手動の値を解除</button>
+  </div>
+  <div class="group" id="sliders"></div>
+  <div class="group">
+    <div class="btns" id="bgs"></div>
+  </div>
+  <div class="note">スライダーを動かした値は「手動」になり、自動・追従より優先されます(青い名前)。「手動の値を解除」で戻ります。</div>
+</div>
+<script type="module">
+import { loadPuppet, PARAMS } from './runtime/puppet.js';
+
+const q = new URLSearchParams(location.search);
+const transparent = q.get('transparent') === '1';
+const bare = transparent || q.get('ui') === '0';
+const fixedSize = q.has('size') ? parseInt(q.get('size'), 10) : null;
+const seed = q.has('seed') ? parseInt(q.get('seed'), 10) : 1;
+const frozenT = q.has('t') ? parseFloat(q.get('t')) : null;
+const BGS = { gray: '#e6e6e6', white: '#ffffff', green: '#00b140', dark: '#202428', blue: '#cfe3ff' };
+
+if (bare) document.body.classList.add('bare');
+if (transparent) document.body.classList.add('transparent');
+const bgParam = q.get('bg');
+const setBg = (c) => { document.body.style.background = c; };
+if (!transparent) setBg(bgParam ? (BGS[bgParam] || bgParam) : BGS.gray);
+
+const canvas = document.getElementById('c');
+const puppet = await loadPuppet(canvas, { seed });
+puppet.auto = q.get('auto') !== '0';
+
+// ?set=angleX:0.8,mouthOpen:0 は最初から手動で固定(物理も最初からその値で進む)
+if (q.get('set')) for (const kv of q.get('set').split(',')) {
+  const [k, v] = kv.split(':');
+  if (k in PARAMS) puppet.set(k, parseFloat(v));
+}
+
+function fit() {
+  const stage = document.getElementById('stage');
+  if (fixedSize) {
+    puppet.resize(fixedSize);
+    canvas.style.width = canvas.style.height = (fixedSize / devicePixelRatio) + 'px';
+  } else {
+    const css = Math.max(64, Math.floor(Math.min(stage.clientWidth, stage.clientHeight)));
+    puppet.resize(Math.round(css * devicePixelRatio));
+    canvas.style.width = canvas.style.height = css + 'px';
+  }
+}
+fit();
+addEventListener('resize', () => { fit(); puppet.render(); });
+
+// ---- UI ----
+const LABEL = { breath: '呼吸', angleX: '首 左右', angleY: '首 上下', angleZ: 'かしげ', eyeOpenL: '目 右側', eyeOpenR: '目 左側', eyeX: '目線 左右', eyeY: '目線 上下', mouthOpen: '口' };
+const rows = {};
+const sl = document.getElementById('sliders');
+for (const [k, p] of Object.entries(PARAMS)) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = `<label title="${k}">${LABEL[k] || k}</label><input type="range" min="${p.min}" max="${p.max}" step="0.01"><output></output>`;
+  const inp = row.querySelector('input'), out = row.querySelector('output');
+  inp.addEventListener('input', () => puppet.set(k, parseFloat(inp.value)));
+  sl.appendChild(row);
+  rows[k] = { row, inp, out };
+}
+function syncUI() {
+  if (bare) return;
+  for (const k in rows) {
+    const r = rows[k], v = puppet.get(k);
+    if (!puppet.isManual(k)) r.inp.value = v;
+    r.out.textContent = v.toFixed(2);
+    r.row.classList.toggle('manual', puppet.isManual(k));
+  }
+  btnAuto.classList.toggle('on', puppet.auto);
+  btnFollow.classList.toggle('on', followOn);
+}
+const btnAuto = document.getElementById('auto');
+btnAuto.onclick = () => { puppet.auto = !puppet.auto; };
+let followOn = q.has('follow') ? q.get('follow') === '1' : !transparent;
+const btnFollow = document.getElementById('follow');
+btnFollow.onclick = () => { followOn = !followOn; if (!followOn) puppet.lookAt(null); };
+document.getElementById('release').onclick = () => { puppet.releaseAll(); stopMic(); };
+const bgs = document.getElementById('bgs');
+for (const [name, c] of Object.entries(BGS)) {
+  const b = document.createElement('button');
+  b.className = 'swatch'; b.title = name; b.style.background = c;
+  b.onclick = () => setBg(c);
+  bgs.appendChild(b);
+}
+
+addEventListener('pointermove', (e) => {
+  if (!followOn) return;
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+  const y = -(e.clientY - (r.top + r.height * 0.42)) / (r.height / 2);
+  puppet.lookAt(x, y);
+});
+
+// ---- マイク(押した時だけ許可を求める) ----
+let mic = null;
+const btnMic = document.getElementById('mic');
+async function startMic() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ac = new AudioContext();
+    const src = ac.createMediaStreamSource(stream);
+    const an = ac.createAnalyser();
+    an.fftSize = 1024;
+    src.connect(an);
+    mic = { stream, ac, an, buf: new Float32Array(an.fftSize), level: 0 };
+    btnMic.classList.add('on');
+  } catch (e) { console.warn('マイクを使えません', e); }
+}
+function stopMic() {
+  if (!mic) return;
+  mic.stream.getTracks().forEach((t) => t.stop());
+  mic.ac.close();
+  mic = null;
+  btnMic.classList.remove('on');
+  puppet.release('mouthOpen');
+}
+btnMic.onclick = () => (mic ? stopMic() : startMic());
+function micTick(dt) {
+  if (!mic) return;
+  mic.an.getFloatTimeDomainData(mic.buf);
+  let s = 0;
+  for (const v of mic.buf) s += v * v;
+  const rms = Math.sqrt(s / mic.buf.length);
+  const target = Math.min(1, Math.max(0, (rms - 0.015) / 0.12));
+  const k = 1 - Math.exp(-dt / (target > mic.level ? 0.03 : 0.09));
+  mic.level += (target - mic.level) * k;
+  puppet.set('mouthOpen', mic.level);
+}
+
+// ---- 撮影・検証用の口 ----
+window.__rig = {
+  puppet,
+  advance(dt) { puppet.update(dt); puppet.render(); return puppet.time; },
+  render() { puppet.render(); return true; },
+  // 状態を決めて撮る: 物理を最初から settle 秒回してから描く
+  state({ set = {}, settle = 2, auto = false, seed: s = seed } = {}) {
+    puppet.releaseAll(); puppet.lookAt(null); puppet.auto = auto; puppet.reset(s);
+    for (const [k, v] of Object.entries(set)) puppet.set(k, v);
+    for (let i = 0; i < Math.round(settle * 60); i++) puppet.update(1 / 60);
+    puppet.render();
+    return { time: puppet.time, hair: puppet.hairState() };
+  },
+  // 髪が一番大きく揺れた瞬間: 首を片側に振っておいて逆へ振り、毛先の振れが最大のところで止める
+  hairPeak() {
+    this.state({ set: { angleX: -1, angleZ: -1 }, settle: 2.5 });
+    puppet.set('angleX', 1); puppet.set('angleZ', 1);
+    const mag = () => Object.values(puppet.hairState()).reduce((a, v) => Math.max(a, Math.abs(v)), 0);
+    let best = -1;
+    for (let i = 0; i < 240; i++) {
+      puppet.update(1 / 120);
+      const m = mag();
+      if (m + 1e-6 < best) break;
+      best = m;
+    }
+    puppet.render();
+    return { time: puppet.time, hair: puppet.hairState() };
+  },
+};
+
+if (frozenT !== null) {
+  // 決まった時刻まで決定的に進めて止める(撮影用)
+  for (let i = 0; i < Math.round(frozenT * 60); i++) puppet.update(1 / 60);
+  puppet.render();
+  syncUI();
+  window.__rigReady = true;
+} else {
+  let last = performance.now();
+  const loop = (now) => {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    micTick(dt);
+    puppet.update(dt);
+    puppet.render();
+    syncUI();
+    requestAnimationFrame(loop);
+  };
+  window.__rigReady = true;
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
