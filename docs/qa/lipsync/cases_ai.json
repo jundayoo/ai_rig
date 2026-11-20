@@ -1,0 +1,18 @@
+{
+  "name": "あい(TTS)",
+  "note": "あいの TTS の声(解説動画の voices)。読むだけ。kana = 実際の読み(長音は ー)",
+  "base": "~/dev/video/ai_kaisetsu/videos",
+  "cases": [
+    { "file": "gpu-zukan-001-rtx5090/voices/s01-01.wav", "kana": "ぐらぼいちまいで、ひゃくにじゅーまんえん" },
+    { "file": "gpu-zukan-001-rtx5090/voices/s01-04.wav", "kana": "よんばいちかいじゃん、なんで" },
+    { "file": "gpu-zukan-001-rtx5090/voices/s01-06.wav", "kana": "そんなにつんでるの" },
+    { "file": "gpu-zukan-001-rtx5090/voices/s01-08.wav", "kana": "だから、いちばんたかいのか" },
+    { "file": "gpu-zukan-001-rtx5090/voices/s01-10.wav", "kana": "ふつーにげーむしたいわたしわ" },
+    { "file": "gpu-zukan-001-rtx5090/voices/s01-12.wav", "kana": "つぎわかえるやつにして" },
+    { "file": "claude-code-2-1-318/voices/s01-01.wav", "kana": "え、こーしんしたらきどーできなくなるの" },
+    { "file": "claude-code-2-1-318/voices/s01-03.wav", "kana": "すまほからよぶやつとか" },
+    { "file": "claude-code-2-1-318/voices/s01-06.wav", "kana": "それ、あさまできづかないやつだ" },
+    { "file": "claude-code-2-1-318/voices/s01-08.wav", "kana": "じゃあこーしんすればあんしん" },
+    { "file": "claude-code-2-1-318/voices/s01-10.wav", "kana": "あぷりのひとわ、あぷりのこーしんをまつんだね" }
+  ]
+}

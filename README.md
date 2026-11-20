@@ -119,6 +119,24 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
 - `kf_backhair_art.py`(F22): 首を振ると見えてくる、隠れていた後ろ髪の影を塗り直す(`measure` / `apply` / `check`)。塗るのは顔の横の帯だけ・色は隣の見えている髪からスポイト・筋の濃淡は残して底上げ・範囲は前の層の輪郭で切らない。`check` が塗りの上手さ(境目の差・段差・筋の残り・色の差・線の続き・正面の見た目の差)を数字で出す。設定は `keyforms.src.json` の `backHairArt`、元の絵は `layers/back_hair.orig.png`。首の絵は同じ考え方で `kf_neck_art.py`
 - `kf_motion.py`: 四角(0 コマ目の座標)ごとに点を追い、頭に対する 比・遅れ(秒)・行き過ぎ・止まった後の揺れ残り(秒)・かしげ(度)を出す。あいのパペットにも同じ振り方(頭の振れ ÷ 目と目の間 をそろえた往復 → 止める)をさせて同じ数字を出し、`pairs` の組で並べる。他の人のモデルの動画は数字だけ(コマの絵は保存しない)。四角の例: `docs/qa/motion/x_pink_twintail_regions.json`
 
+### 口パク(声からあいうえお)
+
+`runtime/lipsync.js` が、声の波形から母音(a i u e o)・開き(0〜1)・無音を出す(ブラウザの中だけ。LPC で声道の山 F1・F2 を出して 5 つの母音の置き場所と比べる。声の主の違いは倍率 1 つで自動で合わせる)。出すのは母音の名前と開きだけで、キャラには依らない(どの絵にするかは rig.json の `visemes`)。
+
+- `index.html` の「マイクで口パク」= 実時間(`LipSync.process`)。「音声ファイルで口パク」= ファイルを選ぶと先に全部解析して(`analyzeTrack`)、再生しながら口パク
+- `tools/kf_lipsync.py`(物差しは lipsync.js そのもの。node で同じファイルを動かす)
+
+```
+$R tools/kf_lipsync.py analyze --audio <wav/mp3> [--mode track|live] [--fps 30] [--out 表.csv]   # コマごとの母音・開き・無音の表
+$R tools/kf_lipsync.py score --cases docs/qa/lipsync/cases_ai.json --out docs/qa/lipsync/score.md  # 正解のある音声(say の声 + 読みがなつきの音声)での当たり率
+$R tools/kf_lipsync.py render --audio <wav/mp3> --out <mp4> [--fps 30] [--bg '#00b140'] [--size 720] [--rev HEAD] [--compare]
+   # 音声 → 口パクした動画(音声つき・まばたきと揺れは自動のまま)。--compare = 前の作り(大きさだけ)と左右に並べる
+```
+
+- `render` は、画面に出さないパペットを「口の値を入れて時間を進める → 描く」のコマ送りで撮る(口のなめらかな切り替えが入る)。終わりに、口の絵が 1 コマで動いた量・絵と声のずれ(コマ)を出す。他の作業で作業ツリーが作りかけの時は `--rev HEAD`(コミット済みの版で撮る)
+- 声が高くて短い音声(あいの TTS の 1 行だけ など)は、倍率を決めて渡すと当たりが上がる: `--opt '{"scale":1.25}'`(あいの TTS = 1.25。`analyze` の表の `scale` で、長い音声から自動で出た値を読める)
+- 当たり率の今の数字と読み方は `docs/qa/lipsync/score.md`
+
 新しいキャラで最初に流す順番:
 
 1. `kf_detectsheet.py --model <キャラ>` → 見本 9 枚で目印が正しく拾えているかを目で見る(赤字が出たら、`kf_detect.py` を直すか `refs.manual` に手で読んだ値を書く。ここが間違っていると、後の形は全部間違う)

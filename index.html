@@ -38,7 +38,9 @@
     <button id="auto">自動</button>
     <button id="follow">マウス追従</button>
     <button id="camgaze" title="首がどこを向いても、目は画面の正面を見続ける">カメラ目線</button>
-    <button id="mic">マイクで口パク</button>
+    <button id="mic" title="声からあいうえお(母音と開き)">マイクで口パク</button>
+    <button id="voicefile" title="音声ファイルを選ぶと、再生しながら口パク(もう 1 回押すと止まる)">音声ファイルで口パク</button>
+    <input id="voicefileInput" type="file" accept="audio/*,video/*" hidden>
     <button id="release">手動の値を解除</button>
   </div>
   <div class="btns" id="exprs"></div>
@@ -53,6 +55,7 @@
 <script type="module">
 import { loadPuppet, PARAMS } from './runtime/puppet.js';
 import { mountPhysicsPanel } from './runtime/physics_panel.js';
+import { fromAnalyser, analyzeTrack } from './runtime/lipsync.js';
 
 const q = new URLSearchParams(location.search);
 const transparent = q.get('transparent') === '1';
@@ -130,7 +133,7 @@ btnFollow.onclick = () => { followOn = !followOn; if (!followOn) puppet.lookAt(n
 const btnCam = document.getElementById('camgaze');
 btnCam.onclick = () => { puppet.setCameraGaze(!puppet.cameraGaze); };
 if (q.has('camgaze')) puppet.setCameraGaze(q.get('camgaze') === '1');
-document.getElementById('release').onclick = () => { puppet.releaseAll(); stopMic(); };
+document.getElementById('release').onclick = () => { puppet.releaseAll(); stopMic(); stopVoice(); };
 // 表情のボタン(rig.json に expressions がある時だけ)。数字キーでも切り替え(0 = ふつう)
 const exprBox = document.getElementById('exprs');
 const exprNames = [null, ...Object.keys(puppet.rig.expressions || {})];
@@ -147,17 +150,17 @@ addEventListener('keydown', (e) => {
   if ((e.key === '-' || (e.key >= '0' && e.key <= '9')) && i < exprNames.length) puppet.setExpression(exprNames[i]);
   if (VOWELS[e.key]) sayVowel(e.key);
 });
-// 口パクの母音のボタン(rig.json に visemes がある時だけ)。押すと母音を変えて口を開ける。マイクの間は形だけ変わる
+// 口パクの母音のボタン(rig.json に visemes がある時だけ)。押すと母音を変えて口を開ける。マイク・音声ファイルの間は声が決める
 const VOWELS = puppet.rig.visemes ? { a: 'あ', i: 'い', u: 'う', e: 'え', o: 'お' } : {};
 const vowelBox = document.getElementById('vowels');
 function sayVowel(v) {
   puppet.setVowel(v);
-  if (!mic) puppet.set('mouthOpen', 0.9);
+  if (!mic && !voice) puppet.set('mouthOpen', 0.9);
 }
 if (puppet.rig.visemes) {
   const close = document.createElement('button');
   close.textContent = '口 閉じる';
-  close.onclick = () => { if (!mic) puppet.release('mouthOpen'); };
+  close.onclick = () => { if (!mic && !voice) puppet.release('mouthOpen'); };
   vowelBox.appendChild(close);
   for (const [v, label] of Object.entries(VOWELS)) {
     const b = document.createElement('button');
@@ -183,19 +186,17 @@ addEventListener('pointermove', (e) => {
   puppet.lookAt(x, y);
 });
 
-// ---- マイク(押した時だけ許可を求める) ----
+// ---- 口パク: 声からあいうえお(runtime/lipsync.js。マイクは押した時だけ許可を求める) ----
 let mic = null;
 const btnMic = document.getElementById('mic');
 async function startMic() {
+  stopVoice();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ac = new AudioContext();
-    const src = ac.createMediaStreamSource(stream);
     const an = ac.createAnalyser();
-    an.fftSize = 1024;
-    src.connect(an);
-    mic = { stream, ac, an, buf: new Float32Array(an.fftSize), level: 0 };
-    puppet.setVowel?.('a');   // マイクは大きさだけ(あ系)
+    ac.createMediaStreamSource(stream).connect(an);
+    mic = { stream, ac, ls: fromAnalyser(an) };
     btnMic.classList.add('on');
   } catch (e) { console.warn('マイクを使えません', e); }
 }
@@ -208,21 +209,53 @@ function stopMic() {
   puppet.release('mouthOpen');
 }
 btnMic.onclick = () => (mic ? stopMic() : startMic());
+// 音声ファイル: 先に全部解析しておき(analyzeTrack)、再生の時刻で引く。実時間のマイクより正確で、遅れも無い
+let voice = null;
+const btnVoice = document.getElementById('voicefile'), voiceInput = document.getElementById('voicefileInput');
+async function playVoice(data) {
+  stopMic(); stopVoice();
+  const ac = new AudioContext();
+  const buf = await ac.decodeAudioData(data);
+  const mono = new Float32Array(buf.length);
+  for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) mono[i] += d[i] / buf.numberOfChannels; }
+  const track = analyzeTrack(mono, buf.sampleRate);
+  const src = ac.createBufferSource();
+  src.buffer = buf; src.connect(ac.destination);
+  const v = { ac, src, track, t0: ac.currentTime + 0.05 };
+  src.onended = () => { if (voice === v) stopVoice(); };
+  src.start(v.t0);
+  voice = v;
+  btnVoice.classList.add('on');
+  return track;
+}
+function stopVoice() {
+  if (!voice) return;
+  const v = voice; voice = null;
+  try { v.src.stop(); } catch (e) { /* もう止まっている */ }
+  v.ac.close();
+  btnVoice.classList.remove('on');
+  puppet.release('mouthOpen');
+}
+btnVoice.onclick = () => (voice ? stopVoice() : voiceInput.click());
+voiceInput.onchange = async () => {
+  const f = voiceInput.files[0];
+  voiceInput.value = '';
+  if (f) playVoice(await f.arrayBuffer()).catch((e) => console.warn('音声を読めません', e));
+};
 function micTick(dt) {
-  if (!mic) return;
-  mic.an.getFloatTimeDomainData(mic.buf);
-  let s = 0;
-  for (const v of mic.buf) s += v * v;
-  const rms = Math.sqrt(s / mic.buf.length);
-  const target = Math.min(1, Math.max(0, (rms - 0.015) / 0.12));
-  const k = 1 - Math.exp(-dt / (target > mic.level ? 0.03 : 0.09));
-  mic.level += (target - mic.level) * k;
-  puppet.set('mouthOpen', mic.level);
+  let r = null;
+  if (mic) r = mic.ls.tick(dt);
+  else if (voice) r = voice.track.at(voice.ac.currentTime - voice.t0 - (voice.ac.outputLatency || 0));   // 耳に届く時刻に合わせる
+  if (!r) return;
+  puppet.setVowel(r.vowel);
+  puppet.set('mouthOpen', r.open);
 }
 
 // ---- 撮影・検証用の口 ----
 window.__rig = {
   puppet,
+  // 口パクの確かめ用: 音声の URL を再生しながら口パク(ファイルを選ぶ窓を通さない)
+  voice: { play: async (url) => { const t = await playVoice(await (await fetch(url)).arrayBuffer()); return { duration: t.duration, scale: t.scale }; }, stop: stopVoice, now: () => (voice ? { t: voice.ac.currentTime - voice.t0, vowel: puppet.vowel, open: puppet.get('mouthOpen') } : null) },
   advance(dt) { puppet.update(dt); puppet.render(); return puppet.time; },
   render() { puppet.render(); return true; },
   // 状態を決めて撮る: 物理を最初から settle 秒回してから描く

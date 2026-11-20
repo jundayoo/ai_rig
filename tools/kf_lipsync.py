@@ -1,0 +1,411 @@
+"""声 → 口パク(runtime/lipsync.js)を確かめる・動画にする道具。
+
+物差しは runtime/lipsync.js そのもの(node で同じファイルを動かす。Python 側に同じ計算の写しは持たない)。
+
+  R="uv run -q --with websockets --with pillow --with numpy --with scipy python"   # zsh では関数にするか、そのまま打つ
+  $R tools/kf_lipsync.py analyze --audio <wav/mp3> [--mode track|live] [--fps 30] [--out 表.csv|.json]
+      音声 → コマごとの母音・開き・無音の表。track = 前もって全部解析(音声ファイルで口パク・動画の書き出しと同じ)、
+      live = マイクと同じ実時間の処理(1 コマずつ・先は見ない)
+  $R tools/kf_lipsync.py score [--cases docs/qa/lipsync/cases_ai.json] [--voices Kyoko,Flo] [--out docs/qa/lipsync/score.md]
+      正解のある音声での当たり率。macOS の say で「ああああ」…「あいうえお」・短い文を作り(一時フォルダ)、
+      --cases の音声(読みがなつき。あいの TTS の声など)も足す
+      - 伸ばした母音: 声の出ているコマのうち、正しい母音だったコマの割合
+      - 文: 読みがなから作った母音の並び(同じ母音の続きは 1 つ。ん・っ は数えない)と、出てきた母音の並びを、
+            順番を保ったまま突き合わせて(LCS)、正解の母音のうち当たった割合。( ) の中は、出てきた母音のうち余計だった割合
+  $R tools/kf_lipsync.py render --audio <wav/mp3> --out <mp4> [--fps 30] [--bg '#e6e6e6'] [--size 720] [--mode vowel|level] [--compare]
+      音声 → 口パクした動画(音声つき)。画面に出さないパペット(kf_cdp.py)をコマ送りで撮る。まばたき・揺れは自動のまま。
+      --mode level = 前の作り(声の大きさだけ・母音はずっと あ)。--compare = 左に前・右に後を並べる。
+      撮り方: 動画の 1 コマごとに、口の値(母音・開き)を入れて時間を進める(1 コマを 4 つに刻む)→ 描いて撮る。止まった姿を直接は描かない
+      (口のなめらかな切り替え visemes.smooth は、時間を進める中でだけ効く)。--lead = 口を声より早く動かす秒、--no-smooth / --rev <版> = 比べる用。
+      書き出した後に確かめて出す物: 口の絵の幅・高さが 1 コマで動いた量(px)・絵と声のずれ(コマ。1 コマを超えたら終了コード 1)・音声と絵の始まりと長さ
+
+Chrome(CDP 9477)を使うのは render だけ。analyze と score は node と ffmpeg だけ。
+"""
+import argparse, asyncio, csv, json, math, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SR = 48000
+VOW = "aiueo"
+
+OPT = {}    # --opt で runtime/lipsync.js の設定を上書きして試す(例: --opt '{"minHold":0.1}')
+
+NODE = r"""
+import { LipSync, analyzeTrack } from %(lib)s;
+import { readFileSync } from 'node:fs';
+const [raw, mode, fpsS, optS] = process.argv.slice(2), fps = +fpsS, sr = %(sr)d, opt = JSON.parse(optS || '{}');
+const b = readFileSync(raw), x = new Float32Array(b.buffer, b.byteOffset, b.length >> 2);
+let rows;
+if (mode === 'track') { const tr = analyzeTrack(x, sr, opt); rows = tr.frames(fps); if (rows[0]) rows[0].scale = +tr.scale.toFixed(3); }
+else {
+  // マイクと同じ: 1 コマごとに、その時刻までの最新 2048 個だけを渡す
+  // 声の主への合わせ(倍率)は、話し始めて数秒で落ち着く。短い音声でも落ち着いた後を測るため、1 回空回しして倍率だけ引き継ぐ
+  const ls = new LipSync(sr, opt), W = 2048, buf = new Float32Array(W);
+  for (let pass = 0; pass < 2; pass++) {
+  const sc = ls.scale; ls.reset(); ls.scale = sc; rows = [];
+  for (let k = 0; k / fps < x.length / sr; k++) {
+    const e = Math.round(k / fps * sr);
+    for (let j = 0; j < W; j++) { const q = e - W + j; buf[j] = q >= 0 && q < x.length ? x[q] : 0; }
+    const t0 = performance.now(), r = ls.process(buf, 1 / fps), ms = performance.now() - t0;
+    rows.push({ t: k / fps, vowel: r.vowel, open: +r.open.toFixed(3), silent: r.silent, voiced: r.voiced, f1: Math.round(r.f1), f2: Math.round(r.f2), scale: +r.scale.toFixed(3), ms: +ms.toFixed(3) });
+  }
+  }
+}
+console.log(JSON.stringify(rows));
+"""
+
+
+def decode(audio, raw):
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(audio), "-ac", "1", "-ar", str(SR), "-f", "f32le", str(raw)], check=True)
+
+
+def analyze(audio, mode="track", fps=30, tmp=None):
+    """音声 → [{t, vowel, open, silent, ...}](runtime/lipsync.js を node で動かす)"""
+    own = tmp is None
+    tmp = Path(tmp or tempfile.mkdtemp(prefix="kflip_"))
+    try:
+        raw = tmp / "a.f32"
+        decode(audio, raw)
+        js = tmp / "run.mjs"
+        js.write_text(NODE % {"lib": json.dumps((ROOT / "runtime/lipsync.js").as_uri()), "sr": SR})
+        r = subprocess.run(["node", str(js), str(raw), mode, str(fps), json.dumps(OPT)], capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(r.stderr)
+        return json.loads(r.stdout)
+    finally:
+        if own:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ---- 読みがな → 母音の並び ----
+ROWS = {"a": "あかさたなはまやらわがざだばぱぁゃゎ", "i": "いきしちにひみりぎじぢびぴぃ", "u": "うくすつぬふむゆるぐずづぶぷぅゅゔ",
+        "e": "えけせてねへめれげぜでべぺぇ", "o": "おこそとのほもよろをごぞどぼぽぉょ"}
+K2V = {k: v for v, ks in ROWS.items() for k in ks}
+SMALL = "ぁぃぅぇぉゃゅょゎ"
+
+
+def kana_vowels(text):
+    """ひらがな・カタカナ → 母音の並び(同じ母音の続きは 1 つにまとめる。ん・っ・記号は数えない。ー は前の母音)"""
+    out = []
+    for ch in text:
+        if "ァ" <= ch <= "ヶ":
+            ch = chr(ord(ch) - 0x60)
+        if ch == "ー":
+            continue
+        v = K2V.get(ch)
+        if not v:
+            if ch in "、。!?!? ・":
+                out.append("|")                       # 息つぎ。同じ母音でも区切る
+            continue
+        if ch in SMALL and out and out[-1] != "|":
+            out[-1] = v                               # きゃ・じゅ・てぃ: 前の子音に付く
+        else:
+            out.append(v)
+    seq = []
+    for v in out:
+        if v == "|":
+            if seq and seq[-1] != "|":
+                seq.append("|")
+        elif not seq or seq[-1] != v:
+            seq.append(v)
+    return [v for v in seq if v != "|"]
+
+
+def got_vowels(rows):
+    """出てきた表 → 母音の並び(無音をはさんだら同じ母音でも区切る)"""
+    seq, prev = [], None
+    for r in rows:
+        if r["silent"] or r["open"] < 0.1:
+            prev = None
+            continue
+        if r["vowel"] != prev:
+            seq.append(r["vowel"]); prev = r["vowel"]
+    out = []
+    for v in seq:                                      # 正解の方が「続きは 1 つ」なので、こちらも同じにそろえる
+        if not out or out[-1] != v:
+            out.append(v)
+    return out
+
+
+def lcs(a, b):
+    d = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a)):
+        for j in range(len(b)):
+            d[i + 1][j + 1] = d[i][j] + 1 if a[i] == b[j] else max(d[i][j + 1], d[i + 1][j])
+    return d[-1][-1]
+
+
+def flips(rows, fps):
+    """母音が 1 秒に何回変わったか(声の出ている所だけ)と、いちばん短い保持(秒)"""
+    n = c = 0; prev = None; run = 0; short = 9
+    for r in rows:
+        if r["silent"]:
+            prev = None; run = 0
+            continue
+        n += 1
+        if prev is not None and r["vowel"] != prev:
+            c += 1; short = min(short, run / fps); run = 0
+        run += 1; prev = r["vowel"]
+    return (c / (n / fps) if n else 0), (short if short < 9 else 0)
+
+
+def say(voice, text, path):
+    subprocess.run(["say", "-v", voice, "-o", str(path), text], check=True)
+
+
+SENT = [("あいうえお", "あいうえお"), ("こんにちは、わたしはあいです", "こんにちわ、わたしわあいです"), ("あおいそらとしろいくも", "あおいそらとしろいくも"),
+        ("きょうはいいてんきですね", "きょおわいいてんきですね"), ("おかあさんとえきまであるく", "おかあさんとえきまであるく")]
+
+
+def cmd_score(args):
+    tmp = Path(tempfile.mkdtemp(prefix="kflip_"))
+    L = []
+    P = L.append
+    try:
+        voices = [v for v in args.voices.split(",") if v]
+        P("# 口パク(声からあいうえお)の当たり率\n")
+        P(f"物差し: `tools/kf_lipsync.py score`(runtime/lipsync.js を node で動かす)。fps {args.fps}。track = 前もって全部解析(音声ファイル・動画)、live = マイクと同じ実時間\n")
+        # ① 伸ばした母音
+        P("## 伸ばした母音(声の出ているコマのうち、正しい母音だった割合 %)\n")
+        P("| 声 | 作り | あ | い | う | え | お | 平均 |\n|---|---|---|---|---|---|---|---|")
+        tot = {"track": [0, 0], "live": [0, 0]}
+        per = {m: {v: [0, 0] for v in VOW} for m in tot}
+        for vo in voices:
+            for mode in ("track", "live"):
+                cells = []
+                for v, kana in zip(VOW, "あいうえお"):
+                    f = tmp / f"{vo}_{v}.aiff"
+                    if not f.exists():
+                        say(vo, kana * 6, f)
+                    rows = [r for r in analyze(f, mode, args.fps, tmp) if not r["silent"] and r["open"] >= 0.1]
+                    ok = sum(r["vowel"] == v for r in rows)
+                    cells.append(100 * ok / max(1, len(rows)))
+                    tot[mode][0] += ok; tot[mode][1] += len(rows)
+                    per[mode][v][0] += ok; per[mode][v][1] += len(rows)
+                P(f"| {vo} | {mode} | " + " | ".join(f"{c:.0f}" for c in cells) + f" | {sum(cells) / 5:.0f} |")
+        for mode in tot:
+            P(f"| 全部の声 | {mode} | " + " | ".join(f"{100 * per[mode][v][0] / max(1, per[mode][v][1]):.0f}" for v in VOW) + f" | **{100 * tot[mode][0] / max(1, tot[mode][1]):.1f}** |")
+        # ② 文
+        cases = [(vo, text, kana, None) for vo in voices for text, kana in SENT]
+        if args.cases:
+            cj = json.loads(Path(args.cases).read_text())
+            base = Path(cj.get("base", "")).expanduser()
+            cases += [(cj.get("name", "cases"), c["kana"], c["kana"], base / c["file"]) for c in cj["cases"] if (base / c["file"]).exists()]
+        P("\n## 文(正解の母音のうち当たった割合 %。( ) = 出てきた母音のうち余計だった割合 %)\n")
+        P("| 声 | 文 | 正解の母音 | track | live | live の切り替え(回/秒・最短の保持 秒) |\n|---|---|---|---|---|---|")
+        agg = {}
+        for vo, text, kana, f in cases:
+            if f is None:
+                f = tmp / f"{vo}_s{abs(hash(text)) % 99999}.aiff"
+                say(vo, text, f)
+            exp = kana_vowels(kana)
+            cell = {}
+            for mode in ("track", "live"):
+                rows = analyze(f, mode, args.fps, tmp)
+                got = got_vowels(rows)
+                m = lcs(exp, got)
+                a = agg.setdefault((vo, mode), [0, 0, 0])
+                a[0] += m; a[1] += len(exp); a[2] += len(got)
+                cell[mode] = f"{100 * m / len(exp):.0f} ({100 * (len(got) - m) / max(1, len(got)):.0f})"
+                if mode == "live":
+                    fl = flips(rows, args.fps)
+                    ms = max(r.get("ms", 0) for r in rows[5:] or rows)
+            P(f"| {vo} | {text} | {''.join(exp)} | {cell['track']} | {cell['live']} | {fl[0]:.1f}・{fl[1]:.2f} |")
+        P("\n### 声ごとの合計\n\n| 声 | 作り | 当たり % | 余計 % | 母音の数 |\n|---|---|---|---|---|")
+        for (vo, mode), (m, e, g) in agg.items():
+            P(f"| {vo} | {mode} | **{100 * m / e:.0f}** | {100 * (g - m) / max(1, g):.0f} | {e} |")
+        P(f"\n1 コマの重さ(live・node・最後の文の最大): {ms:.2f} ms")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    text = "\n".join(L) + "\n"
+    print(text)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(text)
+
+
+def cmd_analyze(args):
+    rows = analyze(args.audio, args.mode, args.fps)
+    if args.out and args.out.endswith(".json"):
+        Path(args.out).write_text(json.dumps(rows, ensure_ascii=False))
+    else:
+        f = open(args.out, "w", newline="") if args.out else sys.stdout
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader(); w.writerows(rows)
+    fl = flips(rows, args.fps)
+    print(f"{len(rows)} コマ・母音の並び {''.join(got_vowels(rows))}・切り替え {fl[0]:.1f} 回/秒・最短の保持 {fl[1]:.2f} 秒", file=sys.stderr)
+
+
+# ---- 動画 ----
+def level_rows(audio, fps, tmp):
+    """前の作り(index.html の micTick): 声の大きさだけ・母音はずっと あ"""
+    import numpy as np
+    raw = Path(tmp) / "lv.f32"
+    decode(audio, raw)
+    x = np.fromfile(raw, dtype="<f4")
+    rows, level = [], 0.0
+    for k in range(math.ceil(len(x) / SR * fps)):
+        e = round(k / fps * SR)
+        w = x[max(0, e - 1024):e]
+        rms = float(np.sqrt(np.mean(w * w))) if len(w) else 0.0
+        target = min(1, max(0, (rms - 0.015) / 0.12))
+        level += (target - level) * (1 - math.exp(-(1 / fps) / (0.03 if target > level else 0.09)))
+        rows.append({"t": k / fps, "vowel": "a", "open": round(level, 3), "silent": level < 0.02})
+    return rows
+
+
+def hex_rgb(c):
+    c = c.lstrip("#")
+    return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
+
+
+SUB = 4   # 動画の 1 コマの中で、口の値を入れて時間を進める回数(口のなめらかな切り替えは時間を進める中でだけ効くので、細かく刻む)
+
+
+async def shoot(rows_by_key, fps, size, bg, tmp, seed, rev=None, smooth=True):
+    """コマ送りで撮る。rows_by_key = {名前: fps × SUB 刻みの表}。1 コマごとに SUB 回「母音・開きを入れて dt = 1/(fps×SUB) 進める」→ 描いて撮る。
+    止まった姿を直接描く(pose → shot)のではなく時間を進めるので、口のなめらかな切り替え・まばたき・揺れが入る。同じ種(seed)なので全部の列で同じ動き"""
+    import base64
+    sys.path.insert(0, str(ROOT / "tools"))
+    from kf_cdp import Page
+    n = max(math.ceil(len(r) / SUB) for r in rows_by_key.values())
+    geom = {k: [] for k in rows_by_key}             # コマごとの口の絵(名前・幅 px・高さ px)。口が 1 コマで飛んでいないかを見る
+    r, g, b = (v / 255 for v in hex_rgb(bg))
+    async with Page() as pg:
+        for key in rows_by_key:
+            await pg.puppet(key, rev=rev, seed=seed)
+            await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(key)}];p.releaseAll();p.lookAt(null);p.reset({seed});p.auto=true;p.clearColor=[{r},{g},{b},1];p.resize({size});"
+                        "p.set('mouthOpen',0);" + ("" if smooth else "if(p.rig.visemes&&p.rig.visemes.smooth)p.rig.visemes.smooth.on=false;") + "for(let i=0;i<60;i++)p.update(1/60);return 1})()")
+        B = 12
+        for s in range(0, n, B):
+            for key, rows in rows_by_key.items():
+                part = [[[x["vowel"], x["open"]] for x in rows[max(0, (k - 1) * SUB + 1):k * SUB + 1]] or [["a", 0]] for k in range(s, min(n, s + B))]   # コマ k = 時刻 k/fps までを進めた姿
+                urls = await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(key)}],out=[];for(const fr of {json.dumps(part)}){{for(const [v,o] of fr){{p.setVowel(v);p.set('mouthOpen',o);p.update({1 / fps / SUB / 1})}}p.render();"
+                                   "const vis=p._frameState().vis,nat=vis&&p.visNat?p.visNat[vis.layer]:[1,1];"
+                                   "out.push([p.canvas.toDataURL('image/jpeg',0.95),vis?[vis.layer,vis.width*nat[0],vis.squash*nat[1]]:['',0,0]])}return out})()")
+                geom[key] += [u[1] for u in urls]
+                urls = [u[0] for u in urls]
+                for i, u in enumerate(urls):
+                    (Path(tmp) / f"{key}_{s + i:05d}.jpg").write_bytes(base64.b64decode(u.split(",")[1]))
+            print(f"\r撮影 {min(n, s + B)}/{n}", end="", file=sys.stderr)
+    print(file=sys.stderr)
+    return n, geom
+
+
+def mouth_jumps(geom, fps):
+    """口の幅・高さが 1 コマでどれだけ動いたか(px)。閉じ ↔ 開きの出入りは別に数える"""
+    dw, dh, swaps, onoff = [], [], 0, 0
+    for a, b in zip(geom, geom[1:]):
+        if not a[0] or not b[0]:
+            onoff += a[0] != b[0]
+            continue
+        dw.append(abs(b[1] - a[1])); dh.append(abs(b[2] - a[2])); swaps += a[0] != b[0]
+    q = lambda v, p: sorted(v)[min(len(v) - 1, int(len(v) * p))] if v else 0
+    return (f"幅の動き/コマ 最大 {max(dw, default=0):.1f} px・95% {q(dw, 0.95):.1f} px / 高さ 最大 {max(dh, default=0):.1f} px・95% {q(dh, 0.95):.1f} px / "
+            f"絵の入れ替え {swaps} 回({swaps / (len(geom) / fps):.1f} 回/秒)・閉じ↔開き {onoff} 回")
+
+
+def check_sync(mp4, series, fps, tmp, crop=None):
+    """書き出した動画のコマと、入れた口の値のずれ(コマ)。画面の中で、口の値といちばん一緒に動く画素を探して、ずらしながら相関を見る"""
+    import numpy as np
+    W = 160
+    vf = (f"crop={crop}," if crop else "") + f"scale={W}:{W},format=gray"
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(mp4), "-vf", vf, "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    fr = np.frombuffer(raw, dtype=np.uint8).reshape(-1, W * W).astype(np.float32)
+    s = np.array(series[:len(fr)], dtype=np.float32)
+    fr = fr[:len(s)]
+    best = {}
+    for lag in range(-4, 5):
+        a = s[max(0, -lag):len(s) - max(0, lag)]; f = fr[max(0, lag):len(fr) - max(0, -lag)]
+        a = a - a.mean(); f = f - f.mean(0)
+        c = np.abs((f * a[:, None]).sum(0) / (np.sqrt((f * f).sum(0) * (a * a).sum()) + 1e-6))
+        best[lag] = float(np.sort(c)[-40:].mean())
+    lag = max(best, key=best.get)
+    if -4 < lag < 4:                                  # 山の両隣から、コマより細かいずれを出す
+        a, b, c = best[lag - 1], best[lag], best[lag + 1]
+        lag += 0.5 * (a - c) / ((a - 2 * b + c) or 1)
+    return lag, best, len(fr)
+
+
+def probe(mp4):
+    j = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,start_time,duration,nb_frames", "-of", "json", str(mp4)], capture_output=True, text=True).stdout)
+    return {s["codec_type"]: s for s in j["streams"]}
+
+
+def cmd_render(args):
+    from PIL import Image, ImageDraw, ImageFont
+    tmp = Path(tempfile.mkdtemp(prefix="kflip_"))
+    try:
+        OPT.setdefault("lead", args.lead)
+        new = analyze(args.audio, "track", args.fps * SUB, tmp)
+        old = level_rows(args.audio, args.fps * SUB, tmp)
+        cols = {"old": old, "new": new} if args.compare else ({"new": new} if args.mode == "vowel" else {"old": old})
+        n, geom = asyncio.run(shoot(cols, args.fps, args.size, args.bg, tmp, args.seed, args.rev, not args.no_smooth))
+        out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
+        if args.compare:
+            try:
+                font = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", max(16, args.size // 26))
+            except OSError:
+                font = ImageFont.load_default()
+            name = {"old": "前: 声の大きさだけ(ずっと あ)", "new": "後: 声からあいうえお"}
+            for k in range(n):
+                fr = Image.new("RGB", (args.size * 2, args.size), hex_rgb(args.bg))
+                for c, key in enumerate(cols):
+                    fr.paste(Image.open(tmp / f"{key}_{k:05d}.jpg"), (c * args.size, 0))
+                    row = cols[key][min(len(cols[key]) - 1, k * SUB)]
+                    d = ImageDraw.Draw(fr)
+                    d.text((c * args.size + 14, 10), name[key], fill=(20, 20, 20), font=font)
+                    d.text((c * args.size + 14, args.size - font.size - 16), ("・" if row["silent"] else "あいうえお"[VOW.index(row["vowel"])]) + f"  開き {row['open']:.2f}", fill=(20, 20, 20), font=font)
+                fr.save(tmp / f"cmp_{k:05d}.jpg", quality=95)
+            pat = "cmp_%05d.jpg"
+        else:
+            pat = f"{list(cols)[0]}_%05d.jpg"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(args.fps), "-i", str(tmp / pat), "-i", str(args.audio),
+                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "17", "-c:a", "aac", "-b:a", "160k",
+                        "-r", str(args.fps), str(out)], check=True)
+        # 確かめ: 絵のコマと口の値のずれ・音声と絵の始まりと長さ
+        key = "new" if "new" in cols else "old"
+        crop = f"iw/2:ih:{'iw/2' if key == 'new' else 0}:0" if args.compare else None
+        lag, table, nf = check_sync(out, [r["open"] for r in cols[key]][::SUB], args.fps, tmp, crop)
+        pr = probe(out)
+        dv, da = float(pr["video"]["duration"]), float(pr["audio"]["duration"])
+        sv, sa = float(pr["video"]["start_time"]), float(pr["audio"]["start_time"])
+        lead = OPT["lead"]
+        print(f"{out}  {n} コマ・{args.fps} fps")
+        for k, g in geom.items():
+            print(f"口の絵({'前の作り' if k == 'old' else '声からあいうえお'}): " + mouth_jumps(g, args.fps))
+        print(f"絵が、入れた口の値より遅れているコマ数: {lag:+.2f} コマ(口のなめらかな切り替えの分。相関 " + " ".join(f"{k:+d}:{v:.2f}" for k, v in table.items()) + ")")
+        print(f"始まり: 絵 {sv:.3f} 秒・音声 {sa:.3f} 秒(差 {abs(sv - sa) * args.fps:.2f} コマ)/ 長さ: 絵 {dv:.3f} 秒・音声 {da:.3f} 秒")
+        net = lag - lead * args.fps
+        print(f"口の値は声より {lead * 1000:.0f} ms({lead * args.fps:.1f} コマ)早く入れている(--lead)→ 絵と声のずれ: {net:+.2f} コマ(− = 口が声より先)")
+        # 合否は「入れた値どおりの時刻に絵が出ているか」(わざと早める lead の分は含めない)
+        ok = abs(lag) <= 1 and abs(sv - sa) * args.fps <= 1 and abs(nf - n) <= 1
+        print("絵が入れた値から 1 コマ以内・音声と絵の始まりが 1 コマ以内: " + ("OK" if ok else "NG"))
+        if not ok:
+            sys.exit(1)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("analyze"); a.add_argument("--audio", required=True); a.add_argument("--mode", default="track", choices=["track", "live"])
+    a.add_argument("--fps", type=float, default=30); a.add_argument("--out")
+    s = sub.add_parser("score"); s.add_argument("--cases"); s.add_argument("--voices", default="Kyoko,Flo,Shelley,Grandma,Eddy,Reed,Grandpa,Sandy,Rocko")
+    s.add_argument("--fps", type=float, default=60); s.add_argument("--out")
+    r = sub.add_parser("render"); r.add_argument("--audio", required=True); r.add_argument("--out", required=True); r.add_argument("--fps", type=int, default=30)
+    r.add_argument("--bg", default="#e6e6e6"); r.add_argument("--size", type=int, default=720); r.add_argument("--mode", default="vowel", choices=["vowel", "level"])
+    r.add_argument("--compare", action="store_true"); r.add_argument("--seed", type=int, default=7)
+    r.add_argument("--lead", type=float, default=0.03, help="口の値を声より何秒早く入れるか(口のなめらかな切り替えで遅れる分 + 人の口が音より先に動く分)")
+    r.add_argument("--no-smooth", action="store_true", help="口のなめらかな切り替え(visemes.smooth)を切って撮る(比べる用)")
+    r.add_argument("--rev", help="パペットをこの版(git の rev)の puppet.js・rig.json で作る(前の版と比べる時)")
+    for q in (a, s, r):
+        q.add_argument("--opt", default="{}")
+    args = ap.parse_args()
+    OPT.update(json.loads(args.opt))
+    {"analyze": cmd_analyze, "score": cmd_score, "render": cmd_render}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    main()
