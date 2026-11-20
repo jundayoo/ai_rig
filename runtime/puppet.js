@@ -3,6 +3,7 @@
 // - 透過は premultiplied alpha(ONE, ONE_MINUS_SRC_ALPHA)
 // - 動きは rig.json の設定で決まる。パラメータは puppet.set(name, value)
 // - puppet.update(dt) は同じ dt の列なら同じ結果(乱数は種つき)
+import { armPoint, handAlpha } from './arms.js';
 
 export const PARAMS = {
   breath:   { min: 0, max: 1, def: 0 },
@@ -21,6 +22,9 @@ export const PARAMS = {
   irisWobble:{ min: 0, max: 1, def: 0 },
   irisSwirl:{ min: 0, max: 1, def: 0 },
   irisPulse:{ min: 0, max: 1, def: 0 },
+  // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え(0 = 下ろした手・+1 = 開いた手・−1 = ピース)
+  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -60, max: 180, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 },
+  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -60, max: 180, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 },
 };
 
 const ZERO2 = [0, 0];
@@ -1242,6 +1246,16 @@ export class Puppet {
     }
     // 体(呼吸)と、首振りにつられて体も少しだけ同じ向きへ(body.angleX: 上の端 topY で px、下の端 bottomY で 0)
     const BA = r.body?.angleX;
+    // 腕(F39): 肩 → 肘 → 手首を回してから、肩の高さの体の動き(呼吸・angleX)に固いまま乗せる(腕の中で体の動きの量を変えない = 部品がゆがまない)
+    if (c.arm && r.arms) {
+      const sd = c.arm.side, J = r.arms[sd], V = S.v, P = sd === 'r' ? 'armR_' : 'armL_';
+      if (J.side !== sd) J.side = sd;
+      armPoint(x, y, c.arm.seg, J, { shoulder: V[P + 'shoulder'], elbow: V[P + 'elbow'], wrist: V[P + 'wrist'] }, out);
+      const sy = J.shoulder[1];
+      if (BA) out[0] += S.ax * BA.px * clamp((BA.bottomY - sy) / (BA.bottomY - BA.topY), 0, 1);
+      out[1] += this._breathDy(sy, S) - (r.body?.liftY || 0);
+      return out;
+    }
     // body.liftY: 首より下(頭について行かない所)を丸ごと上へ寄せる px。首の見える長さを詰める(首と髪は、頭について行く割合の坂の間で縮む)
     let bx = BA ? x + S.ax * BA.px * clamp((BA.bottomY - y) / (BA.bottomY - BA.topY), 0, 1) : x, by = y + this._breathDy(y, S) - (r.body?.liftY || 0);
     // cubism.parts の body: true(垂れた後ろ髪など): 頭について行かない所にも、キーフォームの動きをそのまま足す
@@ -1543,6 +1557,8 @@ export class Puppet {
       a *= smooth(E.eyeFade[0], E.eyeFade[1], oo);
     }
     if (c.mouth) a *= smooth(M.mouthFade[0], M.mouthFade[1], v.mouthOpen);
+    // 手の差し替え(F39): 下ろした手・開いた手・ピースのうち、armR_hand / armL_hand の値に合う物だけ出す
+    if (c.arm && c.arm.seg === 'hand') a *= handAlpha(v[c.arm.side === 'r' ? 'armR_hand' : 'armL_hand'], c.arm.hand);
     return a;
   }
 

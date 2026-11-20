@@ -48,6 +48,106 @@
    "opacity": 1.0
   },
   {
+   "name": "arm_upper-r",
+   "file": "layers/arm_upper_r.png",
+   "x": 191,
+   "y": 536,
+   "w": 152,
+   "h": 384,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "arm_upper-l",
+   "file": "layers/arm_upper_l.png",
+   "x": 625,
+   "y": 536,
+   "w": 149,
+   "h": 384,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_rest-r",
+   "file": "layers/hand_rest_r.png",
+   "x": 162,
+   "y": 1137,
+   "w": 81,
+   "h": 177,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_open-r",
+   "file": "layers/hand_open_r.png",
+   "x": 106,
+   "y": 1145,
+   "w": 140,
+   "h": 197,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_peace-r",
+   "file": "layers/hand_peace_r.png",
+   "x": 157,
+   "y": 1145,
+   "w": 86,
+   "h": 199,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_rest-l",
+   "file": "layers/hand_rest_l.png",
+   "x": 717,
+   "y": 1138,
+   "w": 85,
+   "h": 177,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_open-l",
+   "file": "layers/hand_open_l.png",
+   "x": 722,
+   "y": 1145,
+   "w": 140,
+   "h": 197,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_peace-l",
+   "file": "layers/hand_peace_l.png",
+   "x": 725,
+   "y": 1145,
+   "w": 86,
+   "h": 199,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "arm_fore-r",
+   "file": "layers/arm_fore_r.png",
+   "x": 137,
+   "y": 791,
+   "w": 185,
+   "h": 392,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "arm_fore-l",
+   "file": "layers/arm_fore_l.png",
+   "x": 645,
+   "y": 791,
+   "w": 181,
+   "h": 392,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "neck",
    "file": "layers/neck.png",
    "x": 435,

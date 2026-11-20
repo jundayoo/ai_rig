@@ -22,6 +22,18 @@ def git_show(rev, path):
     return r.stdout.decode() if r.returncode == 0 else None
 
 
+def module_js(read):
+    """puppet.js を Blob から読む JS(変数 m に入れる)。puppet.js が読む隣のファイル(import … from './arms.js' など)も同じ所(read)から読んで Blob にし、
+    読み込み先を書き換える。Blob からは隣のファイルを相対で読めない・ページが覚えている古い版を使わせない、の両方のため"""
+    import re
+    src = read("runtime/puppet.js")
+    deps = sorted(set(re.findall(r"from\s+'\./([\w.]+)'", src)))
+    js = "const __D={" + ",".join(f"{json.dumps(d)}:URL.createObjectURL(new Blob([{json.dumps(read('runtime/' + d))}],{{type:'text/javascript'}}))" for d in deps) + "};"
+    js += f"let __src={json.dumps(src)};for(const k in __D)__src=__src.split(\"'./\"+k+\"'\").join(\"'\"+__D[k]+\"'\");"
+    js += "const m=await import(URL.createObjectURL(new Blob([__src],{type:'text/javascript'})));"
+    return js
+
+
 class Page:
     async def __aenter__(self):
         tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))
@@ -56,13 +68,13 @@ class Page:
                 "const cv=document.createElement('canvas');cv.width=cv.height=960;")
         if rev is None:
             # 作業ツリーの今のファイル。cubism.json は rig.json に書いていなくても読む(作りかけを、見えている画面に出さずに試すため)
-            js = ("(async()=>{" + make + f"const m=await import('./runtime/puppet.js?v='+Date.now());const B={json.dumps(MODEL)};"
+            js = ("(async()=>{" + make + module_js(lambda f: (ROOT / f).read_text()) + f"const B={json.dumps(MODEL)};"
                   "const j=(f)=>fetch(B+f,{cache:'no-store'}).then(r=>r.json());const [model,rig]=await Promise.all([j('model.json'),j('rig.json')]);"
                   f"if({json.dumps(bool(cubism))}){{rig.cubism=await j(typeof rig.cubism==='string'?rig.cubism:'cubism.json')}}else delete rig.cubism;"
                   "const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=B+l.file+'?v='+Date.now()})));"
                   f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
         else:
-            src, rig, model = git_show(rev, "runtime/puppet.js"), json.loads(git_show(rev, MODEL + "rig.json")), json.loads(git_show(rev, MODEL + "model.json"))
+            rig, model = json.loads(git_show(rev, MODEL + "rig.json")), json.loads(git_show(rev, MODEL + "model.json"))
             if isinstance(rig.get("cubism"), str):
                 rig["cubism"] = json.loads(git_show(rev, MODEL + rig["cubism"]))
             # 絵も、その版から今までに変わった物はその版の絵を使う(絵を直した時の「前」を撮るため)
@@ -72,7 +84,7 @@ class Page:
                 b = subprocess.run(["git", "-C", str(ROOT), "show", f"{rev}:{path}"], capture_output=True)
                 if b.returncode == 0:
                     old_img[path[len(MODEL):]] = "data:image/png;base64," + base64.b64encode(b.stdout).decode()
-            js = ("(async()=>{" + make + f"const u=URL.createObjectURL(new Blob([{json.dumps(src)}],{{type:'text/javascript'}}));const m=await import(u);"
+            js = ("(async()=>{" + make + module_js(lambda f: git_show(rev, f)) +
                   f"const model={json.dumps(model)},rig={json.dumps(rig)},U={json.dumps(old_img)};"
                   f"const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=U[l.file]||({json.dumps(MODEL)}+l.file+'?v='+Date.now())}})));"
                   f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
@@ -89,6 +101,7 @@ class Page:
         js = ("(()=>{const p=" + self._p(key) + ";p.auto=false;p.lookAt(null);p.releaseAll();p.shakeX=0;"
               "for(const k of ['breath','angleX','angleY','angleZ','eyeX','eyeY','irisWobble','irisSwirl','irisPulse'])p.set(k,0);"
               "p.set('mouthOpen',0);p.set('eyeOpenL',1);p.set('eyeOpenR',1);p.set('irisSize',1);p.set('pupilSize',1);"
+              "for(const k in p.values)if(k.startsWith('arm'))p.set(k,0);p._gest=null;p._gestVals=null;"
               + ("for(const n in p.springs){const s=p.springs[n];s.q=0;s.v=0;s.out=0;s.r=null;delete s.rj;if(s.cq){s.cq.fill(0);s.cv.fill(0);s.co.fill(0)}}" if settle else "")
               + f"{pre};const P={json.dumps(params or {})};for(const k in P)p.set(k,P[k]);p.time={time};"
               f"const e={json.dumps(expr)};p.setExpression(e);for(const n in p.exprW)p.exprW[n]=n===e?1:0;return 1}})()")

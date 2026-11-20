@@ -355,6 +355,82 @@
   },
   "closed_shy": {
    "role": "feature"
+  },
+  "arm_upper-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "upper"
+   }
+  },
+  "arm_upper-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "upper"
+   }
+  },
+  "hand_rest-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "rest"
+   }
+  },
+  "hand_open-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "open"
+   }
+  },
+  "hand_peace-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "peace"
+   }
+  },
+  "hand_rest-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "rest"
+   }
+  },
+  "hand_open-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "open"
+   }
+  },
+  "hand_peace-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "peace"
+   }
+  },
+  "arm_fore-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "fore"
+   }
+  },
+  "arm_fore-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "fore"
+   }
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -1500,5 +1576,219 @@
    }
   }
  },
- "_colorDoc": "色の調整(絵は書き換えず、描く時にかける。runtime/puppet.js の setColor)。color.<組> = layers(かけるレイヤー)・use(使う段の名前。null = 元の絵のまま)・levels(段ごとの lighten = to の色へ寄せる割合 / sat = 彩度の倍率 / shadowLift = 明るさ pivot より暗い所を pivot へ寄せる割合(色の比は保つ)/ line = 線にかける割合)・lineAt = 線とみなす明るさ [これより暗い = 線, これより明るい = 地](絵を測って決める)・pivot = その髪の地の明るさ。hair の 弱 weak・中 mid・強 strong は F37(じゅん「もうちょっと色を薄くして透明感を出したい」)の候補。じゅんが選ぶまで use は null。測る・並べる道具は tools/kf_color.py"
+ "_colorDoc": "色の調整(絵は書き換えず、描く時にかける。runtime/puppet.js の setColor)。color.<組> = layers(かけるレイヤー)・use(使う段の名前。null = 元の絵のまま)・levels(段ごとの lighten = to の色へ寄せる割合 / sat = 彩度の倍率 / shadowLift = 明るさ pivot より暗い所を pivot へ寄せる割合(色の比は保つ)/ line = 線にかける割合)・lineAt = 線とみなす明るさ [これより暗い = 線, これより明るい = 地](絵を測って決める)・pivot = その髪の地の明るさ。hair の 弱 weak・中 mid・強 strong は F37(じゅん「もうちょっと色を薄くして透明感を出したい」)の候補。じゅんが選ぶまで use は null。測る・並べる道具は tools/kf_color.py",
+ "arms": {
+  "r": {
+   "shoulder": [
+    300,
+    578
+   ],
+   "elbow": [
+    258,
+    855
+   ],
+   "wrist": [
+    212,
+    1150
+   ],
+   "elbowR": 62,
+   "shoulderR": 40
+  },
+  "l": {
+   "shoulder": [
+    667,
+    578
+   ],
+   "elbow": [
+    709,
+    855
+   ],
+   "wrist": [
+    755,
+    1150
+   ],
+   "elbowR": 62,
+   "shoulderR": 40
+  }
+ },
+ "_armsDoc": "腕の関節(下ろした姿の位置。絵から測った。元は arms.src.json、道具 kf_arms.py cut が書く)。shoulder/elbow/wrist = 回す中心、elbowR/shoulderR = つなぎ目の重なりの半径(点検 kf_arms.py seams が見る円)。重ね順: 上腕 → 手 → 前腕(袖口が手首を隠す)。全部 胴の上・紐の上(下ろした姿は今の絵と同じ)",
+ "gestures": {
+  "wave": {
+   "lag": {
+    "armR_elbow": 0.05,
+    "armR_wrist": 0.09
+   },
+   "keys": [
+    [
+     0,
+     {
+      "armR_shoulder": 0,
+      "armR_elbow": 0,
+      "armR_wrist": 0,
+      "armR_hand": 0
+     }
+    ],
+    [
+     0.21,
+     {
+      "armR_hand": 0
+     }
+    ],
+    [
+     0.31,
+     {
+      "armR_hand": 1
+     }
+    ],
+    [
+     0.38,
+     {
+      "armR_shoulder": 25,
+      "armR_elbow": 136,
+      "armR_wrist": -14
+     }
+    ],
+    [
+     0.56,
+     {
+      "armR_elbow": 146,
+      "armR_wrist": 16
+     }
+    ],
+    [
+     0.74,
+     {
+      "armR_elbow": 135,
+      "armR_wrist": -16
+     }
+    ],
+    [
+     0.92,
+     {
+      "armR_elbow": 146,
+      "armR_wrist": 16
+     }
+    ],
+    [
+     1.1,
+     {
+      "armR_elbow": 135,
+      "armR_wrist": -16
+     }
+    ],
+    [
+     1.28,
+     {
+      "armR_shoulder": 25,
+      "armR_elbow": 142,
+      "armR_wrist": 6
+     }
+    ],
+    [
+     1.38,
+     {
+      "armR_hand": 1
+     }
+    ],
+    [
+     1.48,
+     {
+      "armR_hand": 0
+     }
+    ],
+    [
+     1.78,
+     {
+      "armR_shoulder": 0,
+      "armR_elbow": 0,
+      "armR_wrist": 0,
+      "armR_hand": 0
+     }
+    ]
+   ]
+  },
+  "peace": {
+   "lag": {
+    "armL_elbow": 0.05,
+    "armL_wrist": 0.09
+   },
+   "keys": [
+    [
+     0,
+     {
+      "armL_shoulder": 0,
+      "armL_elbow": 0,
+      "armL_wrist": 0,
+      "armL_hand": 0
+     }
+    ],
+    [
+     0.22,
+     {
+      "armL_hand": 0
+     }
+    ],
+    [
+     0.32,
+     {
+      "armL_hand": -1
+     }
+    ],
+    [
+     0.4,
+     {
+      "armL_shoulder": 22,
+      "armL_elbow": 150,
+      "armL_wrist": -14
+     }
+    ],
+    [
+     0.52,
+     {
+      "armL_shoulder": 18,
+      "armL_elbow": 144,
+      "armL_wrist": -8
+     }
+    ],
+    [
+     0.66,
+     {
+      "armL_shoulder": 20,
+      "armL_elbow": 148,
+      "armL_wrist": -10
+     }
+    ],
+    [
+     1.95,
+     {
+      "armL_shoulder": 20,
+      "armL_elbow": 148,
+      "armL_wrist": -10
+     }
+    ],
+    [
+     2.03,
+     {
+      "armL_hand": -1
+     }
+    ],
+    [
+     2.13,
+     {
+      "armL_hand": 0
+     }
+    ],
+    [
+     2.45,
+     {
+      "armL_shoulder": 0,
+      "armL_elbow": 0,
+      "armL_wrist": 0,
+      "armL_hand": 0
+     }
+    ]
+   ]
+  }
+ },
+ "_gesturesDoc": "身振りの型(F39。runtime/gestures.js)。keys = [秒, {関節: 値}]。関節ごとに、値が書いてあるキーだけをなめらかにつなぐ。armR_* = あいの右腕(画面の左)、armL_* = 左腕。shoulder / elbow / wrist は度(+ = 体の外へ上げる向き)、hand は手の差し替え(0 = 下ろした手・+1 = 開いた手・−1 = ピース)。lag = その関節だけ遅らせる秒(肩が先・肘と手首が後)。手の差し替えは腕が上がってから(肩 + 肘 > 60 度)短く。最初と最後のキーは全部 0。角度は点検 kf_arms.py seams の範囲(肩 −30〜150・肘 0〜150)の中で書く"
 }
