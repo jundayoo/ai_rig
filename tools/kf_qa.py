@@ -12,6 +12,7 @@
   diag: 斜めの目(見本 / 前 / 後 の絵・目の形の表・上下左右の目が --keep <版> と同じか)
   gaps: 前髪と後ろ髪の間の透け(空き)を、向き・かしげ・揺らした直後で数える(--out でいちばん透けた姿の拡大)
   outline: 髪の外の輪郭(行ごとの左右の端)の動きを見本と比べる(F18)。表と、--out で 見本 / 前(--before)/ 後 の 1 枚(青い点 = 見本どおりならここに来る線)
+  hem: 胸から下の切れ目(服の下の端と髪の下の端)。服より下に出ている髪の画素(0 が正)(F34)
   crown: 頭頂(頭のてっぺんの髪・後ろ髪の頭頂)の横の動き ÷ 顔の真ん中の横の動き(全キー)。0.2 を超えたら動きすぎ(F31)
   lockfollow: 横の房(もみあげ)の内の縁の動き ÷ 頭の動き(行ごと。手前の側)。目の高さ 0.6・目より下 0.38 より小さいと、房が頭について来ていない(F30)
   lockgap: 手前の側の横の房(前髪の絵)の内側の線と、顔の縁の間のすき間(px)。正面より増えたら、房が顔から離れている(F18)。--out で 前(--before)/ 後 の絵
@@ -657,6 +658,35 @@ async def crown(args):
     if bad: sys.exit(1)
 
 
+async def hem(args):
+    """胸から下の切れ目が、全部のパーツで揃っているかの点検(F34。じゅん「なんか洋服短くなった？w」「髪の毛が命やからw」)。
+    髪を差し替えて長くなった時、服だけ途中で切れて見えないこと。姿ごと(9 方向・追従の角・息・揺らした直後)に、服だけ・髪だけを別々に撮り、
+    服のいちばん下の行より下に出ている髪の画素を数える(0 が正)。服の下の端と髪の下の端の差 px も出す(+ = 髪が服より下)。外れ = 終了コード 1"""
+    import numpy as np
+    model = json.loads((MODEL / "model.json").read_text()); rig = json.loads((MODEL / "rig.json").read_text())
+    hair = [l["name"] for l in model["layers"] if rig["layers"].get(l["name"], {}).get("role") in ("backHair", "frontHair")]; wear = [l["name"] for l in model["layers"] if rig["layers"].get(l["name"], {}).get("role") == "body"]
+    only = lambda names: "for(const L of p.layers){if(L.meta.__o===undefined)L.meta.__o=L.meta.opacity??1;L.meta.opacity=" + json.dumps(names) + ".includes(L.name)?L.meta.__o:0}"
+    all_on = "for(const L of p.layers){if(L.meta.__o!==undefined)L.meta.opacity=L.meta.__o}"
+    poses = [("正面", {}), ("右", {"angleX": 1}), ("左", {"angleX": -1}), ("上", {"angleY": 1}), ("下", {"angleY": -1}), ("右上", {"angleX": 1, "angleY": 1}), ("右下", {"angleX": 1, "angleY": -1}), ("左上", {"angleX": -1, "angleY": 1}), ("左下", {"angleX": -1, "angleY": -1}),
+             ("右下 追従の角", {"angleX": 1, "angleY": -1, "angleZ": -0.25}), ("左下 追従の角", {"angleX": -1, "angleY": -1, "angleZ": 0.25}), ("かしげ +1", {"angleZ": 1}), ("かしげ −1", {"angleZ": -1}), ("息 1", {"breath": 1})]
+    async with Page() as pg:
+        pup = ([("前", "hb", args.before)] if args.before else []) + [("後", "ha", None)]; res = {}
+        for nm, k, rev in pup:
+            await pg.puppet(k, rev=rev)
+            async def shot(names):
+                await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];{only(names)};return 1}})()"); a = np.asarray(await pg.shot(k, bg=(0, 0, 0, 0)))[..., 3] > 128
+                await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];{all_on};return 1}})()"); return a
+            for n, v in poses:
+                await pg.pose(k, v); Wr = await shot(wear); Hr = await shot(hair); wb = int(np.nonzero(Wr.any(1))[0].max()) + 1; hb = int(np.nonzero(Hr.any(1))[0].max()) + 1
+                res[nm, n] = (wb, hb, int(Hr[wb:].sum()))
+    names = [n for n, _, _ in pup]
+    print("服の下の端 y / 髪の下の端 y / 服より下に出ている髪の画素(画面 960 の中)\n\n| 姿 | " + " | ".join(names) + " |\n|---|" + "---|" * len(names)); bad = 0
+    for n, _ in poses:
+        print(f"| {n} | " + " | ".join("{} / {} / {}".format(*res[nm, n]) for nm in names) + " |"); bad += res["後", n][2] > 0
+    print(f"\n後: 服より下に髪が出ている姿 = {bad} 個")
+    if bad: sys.exit(1)
+
+
 async def mirror(args):
     """左右対称の点検(F19。じゅん「左右の斜めの動きが違うわ」「反転したほうが間違いない」)。
     絵の上の点 P と、鏡に映した点 P'(軸 = rig の head.center の x)を取り、右向きのキーでの P の動きと、左向きのキーでの P' の動きを比べる(横は符号を逆に、縦はそのまま)。
@@ -1116,7 +1146,7 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "lockfollow", "crown", "tilt", "cheek", "bangslip"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "lockfollow", "crown", "hem", "tilt", "cheek", "bangslip"])
     ap.add_argument("--before", help="shape / alive / compare / video / outline: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
@@ -1124,7 +1154,7 @@ if __name__ == "__main__":
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "lockfollow": lockfollow, "crown": crown, "tilt": tilt, "cheek": cheek, "bangslip": bangslip}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "lockfollow": lockfollow, "crown": crown, "hem": hem, "tilt": tilt, "cheek": cheek, "bangslip": bangslip}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
