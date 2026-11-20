@@ -85,7 +85,7 @@
     ]
    ],
    "headAxis": {
-    "angleX": 0.1,
+    "angleX": 0.3,
     "angleZ": 0.5
    }
   },
@@ -989,5 +989,13 @@
    }
   }
  },
- "_puffDoc": "expressions.<名前>.puff.rows: ほっぺの膨らみ。[[y, 中心 x, 元の半分の幅, 目標の半分の幅], ...](tools/make_puff_rows.py で作る)。layers の puff: true の部品(顔・頬の赤み・耳)を、行ごとに顔の中は横に伸ばし、輪郭の外(耳)は同じだけずらす。表情の重みで混ぜる。輪郭を 1 つの楕円の弧にして、頬の角とあごの V を出さない"
+ "_puffDoc": "expressions.<名前>.puff.rows: ほっぺの膨らみ。[[y, 中心 x, 元の半分の幅, 目標の半分の幅], ...](tools/make_puff_rows.py で作る)。layers の puff: true の部品(顔・頬の赤み・耳)を、行ごとに顔の中は横に伸ばし、輪郭の外(耳)は同じだけずらす。表情の重みで混ぜる。輪郭を 1 つの楕円の弧にして、頬の角とあごの V を出さない",
+ "body": {
+  "angleX": {
+   "px": 5,
+   "topY": 420,
+   "bottomY": 960
+  }
+ },
+ "_bodyDoc": "body.angleX: 左右に向くと体もつられて少しだけ同じ向きへ動く。topY より上は px、bottomY(絵の下の端)で 0。じゅん「体も少しだけ」(2026-11-20)"
 }

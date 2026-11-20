@@ -588,8 +588,9 @@ export class Puppet {
         x += Math.sign(dx) * add * S.puff;
       }
     }
-    // 体(呼吸)
-    const bx = x, by = y + this._breathDy(y, S);
+    // 体(呼吸)と、首振りにつられて体も少しだけ同じ向きへ(body.angleX: 上の端 topY で px、下の端 bottomY で 0)
+    const BA = r.body?.angleX;
+    const bx = BA ? x + S.ax * BA.px * clamp((BA.bottomY - y) / (BA.bottomY - BA.topY), 0, 1) : x, by = y + this._breathDy(y, S);
     const w = this._headWeight(c, y);
     if (w <= 0) { out[0] = bx; out[1] = by; return; }
     // 頭: 垂れる部分は hangY の点と同じだけ平行移動
