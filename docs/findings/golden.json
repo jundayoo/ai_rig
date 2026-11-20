@@ -982,7 +982,7 @@
   {
    "id": "F22-side-paint",
    "finding": "F22",
-   "basis": "じゅんの OK「めっちゃいい！」(2026-11-20)",
+   "basis": "決まり(F22 = じゅんの確認待ち。合格はまだ。今の塗り方の設定を勝手に動かさないための守り)",
    "what": "顔の横の隠れていた後ろ髪の塗り方の設定(keyforms.src.json backHairArt)",
    "measure": {
     "kind": "json",
