@@ -140,6 +140,10 @@ $R tools/kf_lipsync.py graph --audio <wav/mp3> --text '<読みがな>' [--before
 - `render` は、画面に出さないパペットを「口の値を入れて時間を進める → 描く」のコマ送りで撮る(口のなめらかな切り替えが入る)。終わりに、口の絵が 1 コマで動いた量・絵と声のずれ(コマ)を出す。他の作業で作業ツリーが作りかけの時は `--rev HEAD`(コミット済みの版で撮る)
 - 声が高くて短い音声(あいの TTS の 1 行だけ など)は、倍率を決めて渡すと当たりが上がる: `--opt '{"scale":1.25}'`(あいの TTS = 1.25。`analyze` の表の `scale` で、長い音声から自動で出た値を読める)
 - 当たり率の今の数字と読み方は `docs/qa/lipsync/score.md`
+- 既製品 wLipSync(uLipSync のブラウザ WASM 版・MIT・1.3.1。`runtime/vendor/wlipsync` にそのまま同梱、版は VERSION.md)を「別の解析器」として選べる。**既定は自作のまま**。窓口は `runtime/lipsync_wlip.js`(製品の wasm を製品と同じ手順で動かし、音素の重みと大きさをあいの口 = 母音 1 つ + 開き に写す。lipsync.js の `analyzeTrack` と同じ形の表を返す)
+  - 切り替え: `index.html?lipsync=wlipsync`(音声ファイル = 先に全部解析 / マイク = 製品の AudioWorklet の節)。道具は `analyze --engine wlip`・`render --softs 0,1 --wlip`・`graph --softs 0,1 --wlip`・`wlip-score`(自作 / SOFT 1 / wLipSync の数字の表)
+  - 声ごとのプロファイル(MFCC の見本)が要る: `tools/kf_lipsync.py wlip-calib [--cases <読みがなつきの音声の表>] [--out models/ai4/wlipsync_profile.json]`(自作の強制アラインメントの区間から切り出す。音素は 12 個にそろえる = 1.3.1 は音素の数ぶんしか MFCC を比べないため)
+  - 読みがなは使えない・ま ば ぱ行で閉じない・母音の絵の入れ替えが自作の 2 倍(比べた数字は `docs/qa/lipsync/score.md` の終わり)
 
 新しいキャラで最初に流す順番:
 
