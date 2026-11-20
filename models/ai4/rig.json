@@ -858,9 +858,14 @@
    "tau": 0.18,
    "eyeTau": 0.06,
    "swayMix": 0.35,
-   "idleSeconds": 3.0
+   "idleSeconds": 3.0,
+   "tilt": {
+    "base": 0.25,
+    "up": 0.5
+   }
   }
  },
+ "_followDoc": "auto.follow.tilt: マウス追従のかしげ。angleZ = −x × (base + up × max(y, 0))(x・y = 追従の向き −1〜+1。y は上が +)。base = 横・斜め下のかしげ(0.25 = head.angleZ.deg 7° × 0.25 = 1.75°)、up = 上を向いた時だけ足す分(斜め上の角で 0.75 = 5.25°)。じゅん「首かしげさせたら斜め上がめっちゃ良くなった！」→ 比べる動画 choice_tilt で「上向きだけ強く」を選んだ(F17)。tilt を書かないと base 0.25・up 0",
  "_stringDoc": "パーカーの紐(tools/split_strings.py で切り出し)。根元は服に固定、drive の役(頭)の動きに遅れて揺れる。左右で周期をずらす",
  "_visemeDoc": "口パク(mesh-avatar-studio で描いた口)。mouthOpen が minOpen 未満は閉じ口、上は母音の絵に重ねずに入れ替える。a は fullAt 未満で半開き。u は o を細く、e は半開きの a を広く(mesh と同じ)。絵の中(area の楕円)だけ mouthOpen/ref 倍に縦に伸び縮み。replace の口(ai4 の元の閉じ口・開いた口)は使わない。closedOnly は表情の閉じ口で、喋っている間は消える。mouth_open を hide する表情(にっこり・おっ 等)の間は口パクの絵は出ない",
  "visemes": {

@@ -683,6 +683,9 @@ export class Puppet {
     F.x += (fTarget[0] - F.x) * kf; F.y += (fTarget[1] - F.y) * kf;
     F.ex += (fTarget[0] - F.ex) * ke; F.ey += (fTarget[1] - F.ey) * ke;
     const followW = Math.min(1, Math.hypot(F.x, F.y) * 4 + (F.active ? 1 : 0));
+    // 追従のかしげ: 向いた方へ首をかしげる。上を向く時だけ強くできる(rig.json の auto.follow.tilt。F17)
+    const FT = A.follow.tilt || { base: 0.25, up: 0 };
+    const followZ = -F.x * followW * (FT.base + FT.up * Math.max(F.y * followW, 0));
 
     if (this.auto) {
       // 呼吸
@@ -721,11 +724,11 @@ export class Puppet {
       const mix = 1 - followW * (1 - A.follow.swayMix);
       out.angleX = sx * mix + F.x * followW;
       out.angleY = sy * mix + F.y * followW;
-      out.angleZ = sz * mix - F.x * followW * 0.25;
+      out.angleZ = sz * mix + followZ;
       out.eyeX = lerp(G.x, F.ex, followW);
       out.eyeY = lerp(G.y, F.ey, followW);
     } else if (followW > 0) {
-      out.angleX = F.x * followW; out.angleY = F.y * followW; out.angleZ = -F.x * followW * 0.25;
+      out.angleX = F.x * followW; out.angleY = F.y * followW; out.angleZ = followZ;
       out.eyeX = F.ex * followW; out.eyeY = F.ey * followW;
     }
     for (const k in PARAMS) {
