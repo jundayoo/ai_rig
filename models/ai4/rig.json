@@ -208,6 +208,11 @@
    "cell": 8,
    "eye": true
   },
+  "eyelash_lower": {
+   "role": "feature",
+   "cell": 8,
+   "eye": true
+  },
   "eye_close-r": {
    "role": "feature",
    "patch": "eyeR"
@@ -369,6 +374,7 @@
     "eyewhite",
     "irides",
     "eyelash",
+    "eyelash_lower",
     "eye_close-r",
     "eye_close-l"
    ],
@@ -388,6 +394,7 @@
     "eyewhite",
     "irides",
     "eyelash",
+    "eyelash_lower",
     "eyebrow",
     "eye_close-r",
     "eye_close-l",
@@ -421,6 +428,7 @@
     "eyewhite",
     "irides",
     "eyelash",
+    "eyelash_lower",
     "eyebrow",
     "eye_close-r",
     "eye_close-l",
@@ -450,6 +458,7 @@
     "eyewhite",
     "irides",
     "eyelash",
+    "eyelash_lower",
     "eyebrow",
     "eye_close-r",
     "eye_close-l"
@@ -474,6 +483,7 @@
     "eyewhite",
     "irides",
     "eyelash",
+    "eyelash_lower",
     "eyebrow",
     "eye_close-r",
     "eye_close-l"
@@ -516,6 +526,7 @@
     "eyewhite",
     "irides",
     "eyelash",
+    "eyelash_lower",
     "eye_close-r",
     "eye_close-l",
     "eyebrow",
@@ -767,6 +778,7 @@
     "eyewhite",
     "irides",
     "eyelash",
+    "eyelash_lower",
     "eye_close-r",
     "eye_close-l",
     "mouth_close"
@@ -797,6 +809,7 @@
     "eyewhite",
     "irides",
     "eyelash",
+    "eyelash_lower",
     "eye_close-r",
     "eye_close-l",
     "mouth_close",
@@ -1291,6 +1304,7 @@
   "rows": 13,
   "base": [
    "eyelash",
+   "eyelash_lower",
    "eyewhite",
    "irides",
    "eyebrow",

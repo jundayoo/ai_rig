@@ -102,6 +102,7 @@
 "eyewhite":{"deformer":"eyes"},
 "irides":{"deformer":"eyes"},
 "eyelash":{"deformer":"eyes"},
+"eyelash_lower":{"deformer":"eyes"},
 "eye_close-r":{"deformer":"eyes"},
 "eye_close-l":{"deformer":"eyes"},
 "m_eyes_angry":{"deformer":"eyes"},

@@ -118,6 +118,16 @@
    "opacity": 1.0
   },
   {
+   "name": "eyelash_lower",
+   "file": "layers/eyelash_lower.png",
+   "x": 394,
+   "y": 310,
+   "w": 176,
+   "h": 16,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "eyelash",
    "file": "layers/eyelash.png",
    "x": 366,

@@ -241,6 +241,9 @@
   "eyelash": {
    "deformer": "eyes"
   },
+  "eyelash_lower": {
+   "deformer": "eyes"
+  },
   "eye_close-r": {
    "deformer": "eyes"
   },
