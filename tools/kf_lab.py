@@ -71,8 +71,12 @@ def module_at(rev, relpath, name):
     else:
         txt = git("show", f"{rev}:{relpath}")
         if txt.returncode: raise SystemExit(f"{rev} に {relpath} が無い")
-        f = Path(tempfile.mkdtemp(prefix="kflab_mod_")) / f"{name}.py"; f.write_text(txt.stdout)
+        d = Path(tempfile.mkdtemp(prefix="kflab_mod_")); f = d / f"{name}.py"; f.write_text(txt.stdout)
         spec = importlib.util.spec_from_file_location(name, f)
+        m = importlib.util.module_from_spec(spec)
+        try: spec.loader.exec_module(m)
+        finally: shutil.rmtree(d, ignore_errors=True)
+        return m
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     return m
 
