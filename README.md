@@ -116,6 +116,7 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
 - `kf_report.py`: ① 9 方向とマウス追従の角 4 つ(rig.json の `auto.follow` の式どおりの angleZ・目線)を「見本 / 前 / 後 / 差」で ② `kf_tool.py check`(目印のずれ・折り返し)・`kf_qa.py` の numbers shape ratios gaps fareye diag outline lockgap mirror cheek maxref alive・`kf_neck_art.py check` を前と後で流して 1 つの表に ③ 前 → 後で動いた数字だけを大きい順に。物差し(道具のコード)はどちらも作業ツリーの今の物、設定と見本はそれぞれの版の物。`--only cheek,diag` で絞る。1 回 1 分くらい
 - `kf_golden.py`: `docs/findings/golden.json` に「どの台帳番号の・何の数字を・どの版で・どれだけの幅で守るか」を書く。測り方は 3 種類(既存の点検の表のセル / パペットの点の位置や動き / 設定ファイルの値。書き方は道具の先頭)。直しを入れる前後に `check` を流し、崩れた項目は台帳の `jun_ok` を見て、わざと変えたのか戻りなのかを決める。わざと変えてじゅんの OK をもらったら `record` し直す
 - `kf_eyes.py`: video = 目標の動画の全コマから黒目・瞳孔・ハイライト・まつ毛・眉・口・ほお紅を色で拾って数字だけ書く(3〜4 分。一時フォルダ)/ puppet = あいに同じ形の刺激(自動の目線の段・自動のまばたき・全部の表情の切り替え・黒目の中の効果)を入れて同じ数字と要所のコマ / report = 2 つを同じ物差し(まばたきの 90→10→90%・開いた後の行き過ぎ → ばねの hz と ζ・頭が止まった時の平均・表情の目印の 10→90%・途中の値を通るコマ・部品のずれ)で並べる。目標は数字とグラフだけ(模様の絵も残さない)
+- `kf_backhair_art.py`(F22): 首を振ると見えてくる、隠れていた後ろ髪の影を塗り直す(`measure` / `apply` / `check`)。塗るのは顔の横の帯だけ・色は隣の見えている髪からスポイト・筋の濃淡は残して底上げ・範囲は前の層の輪郭で切らない。`check` が塗りの上手さ(境目の差・段差・筋の残り・色の差・線の続き・正面の見た目の差)を数字で出す。設定は `keyforms.src.json` の `backHairArt`、元の絵は `layers/back_hair.orig.png`。首の絵は同じ考え方で `kf_neck_art.py`
 - `kf_motion.py`: 四角(0 コマ目の座標)ごとに点を追い、頭に対する 比・遅れ(秒)・行き過ぎ・止まった後の揺れ残り(秒)・かしげ(度)を出す。あいのパペットにも同じ振り方(頭の振れ ÷ 目と目の間 をそろえた往復 → 止める)をさせて同じ数字を出し、`pairs` の組で並べる。他の人のモデルの動画は数字だけ(コマの絵は保存しない)。四角の例: `docs/qa/motion/x_pink_twintail_regions.json`
 
 新しいキャラで最初に流す順番:
