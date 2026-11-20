@@ -33,7 +33,7 @@
   }
  },
  "breath": {
-  "px": 2.5,
+  "px": 6,
   "topY": 400,
   "bottomY": 960
  },
@@ -330,7 +330,6 @@
    "label": "にっこり",
    "show": [
     "eye_smile",
-    "mouth_laugh",
     "blush"
    ],
    "hide": [
@@ -338,9 +337,7 @@
     "irides",
     "eyelash",
     "eye_close-r",
-    "eye_close-l",
-    "mouth_close",
-    "mouth_open"
+    "eye_close-l"
    ]
   },
   "smile": {
