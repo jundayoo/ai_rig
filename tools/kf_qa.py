@@ -9,6 +9,7 @@
   compare: 上・下・左・右・正面を、見本 / 前(--before の版)/ 後 で並べた 1 枚
   ratios: 顔の中の比(目→口・口→あご・目→あご。閉じ口で測る)を前後で
   fareye: 奥の目が目の横の房(前髪)に隠れていないか(外の端の隠れ px。左右・斜め・追従の角・首を速く振った時)
+  diag: 斜めの目(見本 / 前 / 後 の絵・目の形の表・上下左右の目が --keep <版> と同じか)
   gaps: 前髪と後ろ髪の間の透け(空き)を、向き・かしげ・揺らした直後で数える(--out でいちばん透けた姿の拡大)
 
 使い方(ai_rig の中で):
@@ -438,6 +439,84 @@ async def fareye(args):
         sh.save(args.out); print("書いた:", args.out, sh.size)
 
 
+async def diag(args):
+    """斜めの目(F16)の確かめ。(1) 斜め 4 方向と追従の角 4 つの 見本 / 前 / 後 の絵、(2) 目の形の表(目の箱の幅・高さ、目の開きの高さ。正面との比)、
+    (3) 上下(0,±1)と左右(±1,0)の目の点が --keep の版と同じか(差 px)"""
+    import numpy as np
+    src = json.loads((MODEL / "keyforms.src.json").read_text())
+    T = json.loads((MODEL / "keyforms.targets.json").read_text())["landmarks"]
+    D = {"1,1": ("右上", 1, 1), "1,-1": ("右下", 1, -1), "-1,1": ("左上", -1, 1), "-1,-1": ("左下", -1, -1)}
+    eye_pts = {}
+    for l in T:
+        if l["key"] == "1,1" and l["name"].startswith("画面") and l["layer"] in ("eyelash", "eyewhite"): eye_pts.setdefault(l["name"], [l["layer"], l["p"][0], l["p"][1]])
+    names = sorted(eye_pts); items = [eye_pts[n] for n in names]
+    def shape(got):
+        P = dict(zip(names, got)); out = {}
+        for side in ("画面左の目", "画面右の目"):
+            out[side] = (P[f"{side} 右の端"][0] - P[f"{side} 左の端"][0], P[f"{side} 下の端"][1] - P[f"{side} 上の端"][1], P[f"{side} 下まぶた 50%"][1] - P[f"{side} 上まぶた 50%"][1])
+        return out
+    sys.path.insert(0, str(Path(__file__).parent))
+    import kf_tool
+    def ref_shape(key):
+        arr = kd.load_ref(ROOT / (src["refs"]["diag"][key] if key else src["refs"]["front"]), kd.ref_map(src["refs"], key)); d = kd.detect(arr); d["_img"] = arr
+        out = {}
+        for side, nm in (("L", "画面左の目"), ("R", "画面右の目")):
+            o = kf_tool._opening_ref(d, side); lp = kf_tool.lid_points(o)
+            out[nm] = (d[f"eye{side}"]["w"], d[f"eye{side}"]["h"], lp["下まぶた 50%"][1] - lp["上まぶた 50%"][1])
+        return out, arr, d
+    r0 = ref_shape(None)[0]
+    async with Page() as pg:
+        pups = ([("b", "前")] if args.before else []) + [("a", "後")]
+        if args.before: await pg.puppet("b", rev=args.before)
+        await pg.puppet("a")
+        f0 = {k: shape(await pg.points(k, items, {})) for k, _ in pups}
+        print("(1) 目の形(正面との比。幅 = 目の箱の幅、高さ = 目の箱の高さ、開き = 上まぶたと下まぶたの間(真ん中))\n")
+        print("| 向き | 目 | 見本 幅 / 高さ / 開き | " + " | ".join(f"あい {nm} 幅 / 高さ / 開き" for _, nm in pups) + " |\n|---|---|---|" + "---|" * len(pups))
+        tiles = []
+        for key, (name, ax, ay) in D.items():
+            rs, arr, det = ref_shape(key)
+            got = {k: shape(await pg.points(k, items, {"angleX": ax, "angleY": ay})) for k, _ in pups}
+            for side in ("画面左の目", "画面右の目"):
+                rr = [rs[side][i] / r0[side][i] for i in range(3)]
+                cells = [f"{rr[0]:.2f} / {rr[1]:.2f} / {rr[2]:.2f}"] + [" / ".join(f"{got[k][side][i] / f0[k][side][i]:.2f}" for i in range(3)) for k, _ in pups]
+                print(f"| {name} | {side} | " + " | ".join(cells) + " |")
+            # 絵: 見本 / 前 / 後(目のまわり)。その下の行に、追従の角(かしげ・目線つき)
+            mref = np.mean([det["eyeL"]["c"], det["eyeR"]["c"]], 0)
+            crop = lambda im, c: im.crop((int(c[0]) - 200, int(c[1]) - 190, int(c[0]) + 200, int(c[1]) + 170)).resize((390, 351), Image.LANCZOS)   # 前髪と横の房が入る広さ
+            for follow in (False, True):
+                row = [label(crop(Image.fromarray(arr), mref), f"見本 {name}", fill=(0, 90, 200))]
+                for k, nm in pups:
+                    params = {"angleX": ax, "angleY": ay}
+                    if follow: params.update({"angleZ": -0.25 * ax, "eyeX": ax, "eyeY": ay})
+                    cpt = np.mean((await pg.points(k, [eye_pts["画面左の目 中心"], eye_pts["画面右の目 中心"]], {q: v for q, v in params.items() if q.startswith("angle")})), 0)
+                    await pg.pose(k, params)
+                    row.append(label(crop((await pg.shot(k)).convert("RGB"), cpt), f"あい {nm} {name}" + ("(追従の角)" if follow else "")))
+                tiles.append(row)
+        # 斜めの見本から決めた目印(目・まぶた・鼻・口・あご)のずれ
+        print("\n(3) 斜めの見本から決めた目印(目の箱・まぶたの線・鼻・口・あごの先)の、目標とのずれ(px。平均 / 最大)\n")
+        print("| 向き | 目印の数 | " + " | ".join(f"あい {nm}" for _, nm in pups) + " |\n|---|---|" + "---|" * len(pups))
+        for key, (name, ax, ay) in D.items():
+            L = [l for l in T if l["key"] == key and l.get("fromRef")]
+            cells = []
+            for k, _ in pups:
+                gp = np.array(await pg.points(k, [[l["layer"], l["p"][0], l["p"][1]] for l in L], {"angleX": ax, "angleY": ay}))
+                e = np.hypot(*(gp - np.array([l["q"] for l in L])).T)
+                cells.append(f"{e.mean():.1f} / {e.max():.1f}")
+            print(f"| {name} | {len(L)} | " + " | ".join(cells) + " |")
+        if args.keep:
+            await pg.puppet("k", rev=args.keep)
+            print(f"\n(2) 上下・左右のキーの目の点({len(items)} 点: まつ毛の箱の中心と 4 辺・まぶたの線)が、{args.keep} と同じか(差の最大 px)\n")
+            for nm, v in (("上 (0, 1)", {"angleY": 1}), ("下 (0, -1)", {"angleY": -1}), ("右 (1, 0)", {"angleX": 1}), ("左 (-1, 0)", {"angleX": -1}), ("正面", {})):
+                a_ = np.array(await pg.points("a", items, v)); k_ = np.array(await pg.points("k", items, v))
+                print(f"- {nm}: {np.abs(a_ - k_).max():.3f}px")
+    if args.out != "out.png":
+        n = len(tiles[0])
+        sh = Image.new("RGB", (390 * n, 351 * len(tiles)), (40, 40, 40))
+        for r, row in enumerate(tiles):
+            for i, t in enumerate(row): sh.paste(t, (i * 390, r * 351))
+        sh.save(args.out); print("書いた:", args.out, sh.size)
+
+
 def _neck(img):
     """絵から首まわりを測る: あごの先・首の横のフードの上の縁・首の影の V の先(あごの下で濃い肌が明るい肌に変わる所)"""
     import numpy as np
@@ -580,15 +659,15 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag"])
     ap.add_argument("--before", help="shape / alive / compare / video: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
-    ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ")
+    ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
     a = ap.parse_args()
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
