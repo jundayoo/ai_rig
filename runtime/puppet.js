@@ -121,6 +121,21 @@ function kfEval(T, ax, ay, out, f = pchip3) {
   return out;
 }
 
+// 口パクの絵の「口の穴」の大きさ [幅, 高さ](絵の画素)。縁の肌(絵の端の色に近い明るい所)でない、赤い・暗い所の箱
+function mouthHole(img) {
+  const cv = document.createElement('canvas');
+  cv.width = img.width; cv.height = img.height;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, img.width, img.height).data;
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+    const i = (y * img.width + x) * 4;
+    if (d[i + 3] > 128 && (d[i] - d[i + 1] > 45 || d[i] + d[i + 1] + d[i + 2] < 420)) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  }
+  return x1 < 0 ? null : [x1 - x0 + 1, y1 - y0 + 1];
+}
+
 // 絵の不透明な所の箱 [x0, y0, x1, y1](絵の中の座標)。x の範囲を絞れる
 function alphaBox(img, xa = 0, xb = img.width) {
   const cv = document.createElement('canvas');
@@ -267,6 +282,15 @@ export class Puppet {
     // 眉を表情ごとに動かす(rig.json の brows)。口パクの母音(rig.json の visemes)
     this._browCfg = rig.brows ? this.byName[rig.brows.layer]?.cfg : null;
     this.vowel = 'a';
+    // 口パクの絵ごとの、口の穴の大きさ(モデルの px)。形の切り替えをなめらかにする時に、絵どうしの大きさをそろえるのに使う
+    this.visNat = {};
+    if (rig.visemes) {
+      model.layers.forEach((l, i) => {
+        if (!Object.values(rig.visemes.shapes).some((sh) => sh.layer === l.name)) return;
+        const h = mouthHole(images[i]), sx = l.w / images[i].width, sy = l.h / images[i].height;
+        this.visNat[l.name] = h ? [h[0] * sx, h[1] * sy] : [rig.visemes.area[2] * 2, rig.visemes.area[3] * 2];
+      });
+    }
     this.reset(opts.seed ?? 1);
   }
 
@@ -343,6 +367,28 @@ export class Puppet {
     this._exprShadow = { ...this.exprW };
   }
 
+  // ---- 口の形の切り替えをなめらかに(rig.json の visemes.smooth { tau, swap }) ----
+  // 開き(縦)と幅を 2 段の指数(1 段 tau 秒)で追わせ、母音が変わる時は「前の形 → 次の形」の大きさを途中を通って動かす。
+  // 絵は重ねない(二重に透けない): 途中の 1 点(swap)で、前の絵と次の絵を同じ大きさにそろえた瞬間に 1 回だけ入れ替える
+  _visKey(open, vowel) { const V = this.rig.visemes; return vowel === 'a' && open < V.fullAt ? 'aHalf' : vowel; }
+  _visGeom(key, open) {
+    const V = this.rig.visemes, sh = V.shapes[key], n = this.visNat[sh.layer];
+    return [n[0] * sh.width, n[1] * clamp(open / sh.ref, V.squash[0], V.squash[1])];
+  }
+  _mouthStep(dt) {
+    const V = this.rig.visemes, C = V && V.smooth;
+    if (!C || C.on === false) { this.mouthS = null; return; }
+    const raw = this.values.mouthOpen;
+    let M = this.mouthS;
+    if (!M) M = this.mouthS = { o1: raw, o2: raw, from: this._visKey(raw, this.vowel), to: this._visKey(raw, this.vowel), b1: 1, b2: 1 };
+    const k = 1 - Math.exp(-dt / C.tau);
+    M.o1 += (raw - M.o1) * k; M.o2 += (M.o1 - M.o2) * k;
+    const key = this._visKey(M.o2, this.vowel);
+    if (key !== M.to) { M.from = M.b2 >= (C.swap ?? 0.5) ? M.to : M.from; M.to = key; M.b1 = 0; M.b2 = 0; }
+    M.b1 += (1 - M.b1) * k; M.b2 += (M.b1 - M.b2) * k;
+    M.rawOpen = raw; M.rawVowel = this.vowel;
+  }
+
   // ---- 瞳孔・ハイライトの遅れ(rig.json の irisFx.lag { k: [横, 縦], hz, zeta, inner }) ----
   // 黒目の中(inner より内側)だけ、首の向きと逆へ 黒目の幅 × k × 向き だけずらし、そこへばねで遅れて寄る(頭を振って止めると、瞳孔が遅れて揺れる)
   _pupilTarget(v) {
@@ -415,6 +461,7 @@ export class Puppet {
     for (const n in this.rig.expressions || {}) this.exprW[n] = n === this.exprTarget ? 1 : 0;
     this._exprSnap();
     this.lid = { o: 1, v: 0, from: 1 };          // まぶたの開き(開く時の跳ねのばね)
+    this.mouthS = null;                            // 口の形のなめらかな切り替え(visemes.smooth)の状態
     this.pupilLag = { x: 0, y: 0, vx: 0, vy: 0 };   // 瞳孔・ハイライトの遅れ(目標からのずれ px)
   }
 
@@ -449,6 +496,7 @@ export class Puppet {
     this.time += dt;
     this._exprStep(dt);
     this._pupilStep(dt);
+    this._mouthStep(dt);
     for (const name in this.springs) {
       const s = this.springs[name], c = s.cfg;
       let idle = 0;
@@ -867,7 +915,16 @@ export class Puppet {
     // 口パク: 今の母音と開き具合で出す絵を 1 枚決める(閉じている時は null)
     const V = r.visemes;
     S.vis = null;
-    if (V && v.mouthOpen >= V.minOpen) {
+    const MS = this.mouthS;
+    if (V && MS && MS.rawOpen === v.mouthOpen && MS.rawVowel === this.vowel) {
+      // なめらかな切り替え(動いている間)。止まった姿(値を直接入れて描く時)は下の今までの式
+      if (MS.o2 >= V.minOpen) {
+        const a = this._visGeom(MS.from, MS.o2), b = this._visGeom(MS.to, MS.o2), t = MS.b2;
+        const W = lerp(a[0], b[0], t), H = lerp(a[1], b[1], t);
+        const key = t >= (V.smooth.swap ?? 0.5) ? MS.to : MS.from, n = this.visNat[V.shapes[key].layer];
+        S.vis = { layer: V.shapes[key].layer, squash: H / n[1], width: W / n[0] };
+      }
+    } else if (V && v.mouthOpen >= V.minOpen) {
       const key = this.vowel === 'a' && v.mouthOpen < V.fullAt ? 'aHalf' : this.vowel;
       const sh = V.shapes[key];
       S.vis = { layer: sh.layer, squash: clamp(v.mouthOpen / sh.ref, V.squash[0], V.squash[1]), width: sh.width };
