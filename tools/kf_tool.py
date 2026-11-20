@@ -30,6 +30,7 @@ keyforms.src.json(手で書く元。models/ai4/):
   mouth      { chinRatio: { キー: 比 } }(そのキーでの閉じ口の線の高さ = 口→あご ÷ 正面の口→あご)
   parts の body: true = 頭について行かない所(首より下)にもキーフォームを足す(垂れた後ろ髪)
   refs.shift { キー: [dx, dy] }(その見本だけ置く位置をずらす。上向きは襟の高さをあいにそろえる)
+  refs.mirror { "-1,0": "1,0", "-1,1": "1,1", "-1,-1": "1,-1" }(左右対称のキャラ: そのキーは解かず、元のキーの形を左右に裏返して作る。軸は refs.mirrorX か rig の head.center)
   refs.diag  { "1,1": 見本, ... }(斜めの見本。ある向きは、斜めのキーを見本から直接解く。上下・左右のキーは解き直さない)
   diag       { position: "ref"(頭の動く量も見本どおり)か "additive"(動く量は足し合わせのまま、形だけ見本), lidW: まぶたの線の目印の重み }
 """
@@ -806,8 +807,27 @@ async def build(args):
     for name, spec in src["deformers"].items():
         for k, v in spec.get("forms", {}).items():
             out["deformers"][name]["forms"][k] = v
+    # refs.mirror { 作るキー: 元のキー }: 左右対称のキャラは、片側の見本から解いた形を左右に裏返して反対側のキーにする(見本も手の目印も片側だけでよい)。
+    # じゅん「反転したほうが間違いない」「右上 右 右下を作れば左右は全部反転でいける」(F19)。裏返す軸は refs.mirrorX(省くと rig.json の head.center の x)。
+    # デフォーマの格子は軸について左右対称に置いておく(ずれている分だけ、裏返した形も横にずれる)
+    MIR = src["refs"].get("mirror", {}); cx = src["refs"].get("mirrorX", info.rig["head"]["center"][0]); all_l = lms + diag_lms
+    if MIR:
+        def mirror_form(o, f):
+            if o["type"] == "rotation": return {**f, "angle": -f.get("angle", 0), "dx": -f.get("dx", 0)}
+            F_ = np.array(f, float).reshape(o["rows"] + 1, o["cols"] + 1, 2)
+            return [round(float(v), 2) for v in (F_[:, ::-1] * [-1, 1]).ravel()]
+        mp = lambda q: [2 * cx - q[0], q[1]]
+        all_l = [l for l in all_l if l["key"] not in MIR]; add = []
+        for key, partner in MIR.items():
+            for name, o in out["deformers"].items():
+                if partner in o["forms"]: o["forms"][key] = mirror_form(o, o["forms"][partner])
+                else: o["forms"].pop(key, None)
+                if o["type"] != "rotation": print(f"反転 {KEY_NAME[key]} ← {KEY_NAME[partner]}: {name} の格子の真ん中 x = {(o['box'][0] + o['box'][2]) / 2:.0f}(軸 {cx})") if abs((o["box"][0] + o["box"][2]) / 2 - cx) > 3 else None
+            add += [{**l, "name": l["name"] + "(反転)", "key": key, "p": mp(l["p"]), "q": mp(l["q"]), **({"ref": mp(l["ref"])} if l.get("ref") else {})} for l in all_l if l["key"] == partner]
+            if partner in cres: cres[key] = cres[partner]
+        all_l += add
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")).replace('},"', '},\n"').replace('],"', '],\n"') + "\n")
-    (MODEL / "keyforms.targets.json").write_text(json.dumps({"landmarks": [{k: (v if not isinstance(v, np.ndarray) else v.tolist()) for k, v in l.items()} for l in lms + diag_lms],
+    (MODEL / "keyforms.targets.json").write_text(json.dumps({"landmarks": [{k: (v if not isinstance(v, np.ndarray) else v.tolist()) for k, v in l.items()} for l in all_l],
                                                              "contours": {key: [{"name": n, "mean": round(m, 2), "p95": round(p, 2), "used": round(u, 2)} for n, m, p, u in cres[key]] for key in cres}}, ensure_ascii=False, indent=1) + "\n")
     print("書いた:", OUT.relative_to(ROOT), f"({OUT.stat().st_size} bytes)")
     await check(args)

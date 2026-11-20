@@ -12,6 +12,7 @@
   diag: 斜めの目(見本 / 前 / 後 の絵・目の形の表・上下左右の目が --keep <版> と同じか)
   gaps: 前髪と後ろ髪の間の透け(空き)を、向き・かしげ・揺らした直後で数える(--out でいちばん透けた姿の拡大)
   outline: 髪の外の輪郭(行ごとの左右の端)の動きを見本と比べる(F18)。表と、--out で 見本 / 前(--before)/ 後 の 1 枚(青い点 = 見本どおりならここに来る線)
+  mirror: 左右の対(右↔左・右上↔左上・右下↔左下)と上・下で、動きが左右対称か(鏡に映した差 px)。--out で 対を並べた 見本 / 前(--before)/ 後 の 1 枚(F19)
   maxref: 向ける MAX は見本の向きまで(F17)。マウス追従の角で、見本に無い成分(かしげ angleZ・目線)がどれだけ足されているかの表。
           --out <mp4> で、角めぐりを「かしげ 今のまま / 半分 / 0」で並べた動画と、角 4 つの止め絵(同じ名前の .png)。値は変えない(動画の中だけ)
 
@@ -509,6 +510,56 @@ async def outline(args):
     sh.save(args.out); print("書いた:", args.out, sh.size, "(青い点 = あいの正面の輪郭に、見本の輪郭の動きを足した位置。輪郭がここに来れば見本どおり)")
 
 
+async def mirror(args):
+    """左右対称の点検(F19。じゅん「左右の斜めの動きが違うわ」「反転したほうが間違いない」)。
+    絵の上の点 P と、鏡に映した点 P'(軸 = rig の head.center の x)を取り、右向きのキーでの P の動きと、左向きのキーでの P' の動きを比べる(横は符号を逆に、縦はそのまま)。
+    差 0 = 左右対称。上・下は、同じキーの中で P と P' を比べる(上・下の見本が左右そろっているか)。パーツごとに 平均 / 最大 px"""
+    import numpy as np
+    rig = json.loads((MODEL / "rig.json").read_text()); src = json.loads((MODEL / "keyforms.src.json").read_text()); R = src["refs"]
+    cx = R.get("mirrorX", rig["head"]["center"][0])
+    meta = {l["name"]: l for l in json.loads((MODEL / "model.json").read_text())["layers"]}
+    parts = [("目", "eyelash", 12), ("顔", "face", 24), ("鼻", "nose", 3), ("口", "mouth_close", 5), ("耳", "ears", 16), ("前髪", "front hair", 24), ("頭のてっぺんの髪", "hair top", 24), ("後ろ髪", "back hair", 48), ("首", "neck", 16)]
+    pts = {}
+    for name, layer, step in parts:
+        m = meta[layer]; al = np.asarray(Image.open(MODEL / m["file"]).convert("RGBA").resize((m["w"], m["h"])))[..., 3] > 128
+        P = [[x, y] for y in range(m["y"] + step // 2, m["y"] + m["h"], step) for x in range(int(cx) + step // 2, m["x"] + m["w"], step)
+             if al[y - m["y"], x - m["x"]] or (0 <= int(2 * cx - x) - m["x"] < m["w"] and al[y - m["y"], int(2 * cx - x) - m["x"]])]
+        if P: pts[name] = (layer, P)
+    parts = [p_ for p_ in parts if p_[0] in pts]
+    pairs = [("右 ↔ 左", {"angleX": 1}, {"angleX": -1}), ("右上 ↔ 左上", {"angleX": 1, "angleY": 1}, {"angleX": -1, "angleY": 1}), ("右下 ↔ 左下", {"angleX": 1, "angleY": -1}, {"angleX": -1, "angleY": -1}),
+             ("上(1 枚の中で)", {"angleY": 1}, {"angleY": 1}), ("下(1 枚の中で)", {"angleY": -1}, {"angleY": -1})]
+    async with Page() as pg:
+        pup = ([("前", "mb", args.before)] if args.before else []) + [("後", "ma", None)]
+        for _, k, rev in pup: await pg.puppet(k, rev=rev)
+        res = {}
+        for nm, k, _ in pup:
+            for pname, va, vb in pairs:
+                for name, (layer, P) in pts.items():
+                    A = [[layer, x, y] for x, y in P]; B = [[layer, 2 * cx - x, y] for x, y in P]
+                    a = np.array(await pg.points(k, A, va))[:, :2] - np.array(await pg.points(k, A, {}))[:, :2]
+                    b = np.array(await pg.points(k, B, vb))[:, :2] - np.array(await pg.points(k, B, {}))[:, :2]
+                    d = np.hypot(a[:, 0] + b[:, 0], a[:, 1] - b[:, 1]); res[nm, pname, name] = (float(d.mean()), float(d.max()))
+        print(f"左右の対で、動きを鏡に映した差(px。平均 / 最大。軸 x = {cx})。0 = 左右対称\n")
+        for nm, _, _ in pup:
+            print(f"あい {nm}\n\n| 対 | " + " | ".join(n for n, _, _ in parts) + " |\n|---|" + "---|" * len(parts))
+            for pname, _, _ in pairs: print(f"| {pname} | " + " | ".join("{:.1f} / {:.1f}".format(*res[nm, pname, n]) for n, _, _ in parts) + " |")
+            print()
+        if args.out == "out.png": return
+        path = lambda key: ROOT / (R["keys"].get(key) or R.get("diag", {})[key])
+        box, tw, th = (180, 20, 780, 500), 330, 264; rows = []
+        for (ka, na, va), (kb, nb, vb) in ((("1,0", "右", {"angleX": 1}), ("-1,0", "左", {"angleX": -1})), (("1,1", "右上", {"angleX": 1, "angleY": 1}), ("-1,1", "左上", {"angleX": -1, "angleY": 1})),
+                                           (("1,-1", "右下", {"angleX": 1, "angleY": -1}), ("-1,-1", "左下", {"angleX": -1, "angleY": -1}))):
+            row = [(kd.load_ref(path(ka), kd.ref_map(R, ka)), f"見本 {na}", (0, 90, 200)), (kd.load_ref(path(kb), kd.ref_map(R, kb)), f"見本 {nb}", (0, 90, 200))]
+            for nm, k, _ in pup:
+                for n_, v_ in ((na, va), (nb, vb)):
+                    await pg.pose(k, v_); row.append((np.asarray((await pg.shot(k)).convert("RGB")), f"{nm} {n_}", (220, 0, 60) if nm == "後" else (90, 90, 90)))
+            rows.append(row)
+    sh = Image.new("RGB", (tw * len(rows[0]), th * len(rows)), (255, 255, 255))
+    for r, row in enumerate(rows):
+        for c, (img, text, col) in enumerate(row): sh.paste(label(Image.fromarray(img).crop(box).resize((tw, th), Image.LANCZOS), text, size=20, fill=col), (c * tw, r * th))
+    sh.save(args.out); print("書いた:", args.out, sh.size)
+
+
 async def maxref(args):
     """向ける MAX は見本の向きまで(F17。じゅん「まあシンプルに向けるレベルのMAXは見本にすればいいのか」)。
     見本があるのは angleX / angleY の ±1 と斜め(±1, ±1)。マウス追従の角(lookAt ±1, ±1)を自動モードで実際に回して値を読み、
@@ -787,7 +838,7 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror"])
     ap.add_argument("--before", help="shape / alive / compare / video / outline: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
@@ -795,7 +846,7 @@ if __name__ == "__main__":
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
