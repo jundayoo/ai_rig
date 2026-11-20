@@ -206,10 +206,24 @@ uniform vec4 uMaskRect;
 uniform vec2 uMaskOff;
 uniform vec4 uFadeRect[3];
 uniform float uFadeMul[3];
+uniform float uTone;
+uniform vec4 uToneP;
+uniform vec4 uToneQ;
+uniform vec3 uToneTo;
 varying vec2 vUV;
 varying vec2 vRest;
 void main() {
   vec4 c = texture2D(uTex, vUV, uBias);
+  if (uTone > 0.5 && c.a > 0.0) {
+    // 色の調整(rig.json の color。絵は書き換えず、描く時にかける)。uToneP = 明るく・彩度・影の持ち上げ・線にかける割合、uToneQ = 線の明るさの範囲 [lo, hi]・影を寄せる先の明るさ
+    vec3 k = c.rgb / c.a;
+    float l = dot(k, vec3(0.299, 0.587, 0.114));
+    float w = mix(uToneP.w, 1.0, smoothstep(uToneQ.x, uToneQ.y, l));
+    vec3 t = min(k * (1.0 + uToneP.z * max(uToneQ.z - l, 0.0) / max(l, 0.05)), vec3(1.0));   // 暗い所ほど持ち上げる(色の比は保つ = 濁らない)
+    t = mix(t, uToneTo, uToneP.x);                                                             // 全体を明るい色へ寄せる
+    t = mix(vec3(dot(t, vec3(0.299, 0.587, 0.114))), t, uToneP.y);                             // 彩度
+    c.rgb = clamp(mix(k, t, w), 0.0, 1.0) * c.a;
+  }
   float a = uAlpha;
   for (int i = 0; i < 3; i++) {
     vec4 r = uFadeRect[i];
@@ -279,6 +293,7 @@ export class Puppet {
     this._buildLayers(images);
     this._buildStickers(images);
     this._buildKf();
+    for (const g of Object.keys(rig.color || {})) this.setColor(g);
     // 眉を表情ごとに動かす(rig.json の brows)。口パクの母音(rig.json の visemes)
     this._browCfg = rig.brows ? this.byName[rig.brows.layer]?.cfg : null;
     this.vowel = 'a';
@@ -457,6 +472,16 @@ export class Puppet {
   // 表情(rig.json の expressions の名前)。null でふつうの顔。切り替えはふわっと(exprTau 秒。exprCurve があれば 2 段の曲線 + 部品ごとの遅れ)
   setExpression(name) { this.exprTarget = name && this.rig.expressions?.[name] ? name : null; }
   get expression() { return this.exprTarget; }
+
+  // 色の調整(rig.json の color.<組> = { layers, use, levels, lineAt, pivot, to })。絵は書き換えず、その組のレイヤーを描く時にだけかける。
+  // level = levels の名前 / 値そのもの { lighten, sat, shadowLift, line } / null(元の絵のまま)。省くと rig.json の use(無ければ元の絵のまま)
+  setColor(group, level = this.rig.color?.[group]?.use) {
+    const G = this.rig.color?.[group];
+    if (!G) return;
+    const lv = typeof level === 'string' ? G.levels?.[level] : level;
+    const T = lv ? { lighten: 0, sat: 1, shadowLift: 0, line: 1, lineAt: G.lineAt || [0, 0], pivot: G.pivot ?? 1, to: G.to || [1, 1, 1], ...lv } : null;
+    for (const n of G.layers || []) if (this.byName[n]) this.byName[n].tone = T;
+  }
 
   // 口パクの母音(a / i / u / e / o)。開き具合は mouthOpen。rig.json に visemes がある時だけ効く
   setVowel(v) { if (this.rig.visemes?.shapes[v]) this.vowel = v; }
@@ -649,6 +674,10 @@ export class Puppet {
       useMask: gl.getUniformLocation(p, 'uUseMask'),
       maskRect: gl.getUniformLocation(p, 'uMaskRect'),
       maskOff: gl.getUniformLocation(p, 'uMaskOff'),
+      tone: gl.getUniformLocation(p, 'uTone'),
+      toneP: gl.getUniformLocation(p, 'uToneP'),
+      toneQ: gl.getUniformLocation(p, 'uToneQ'),
+      toneTo: gl.getUniformLocation(p, 'uToneTo'),
     };
   }
 
@@ -1481,6 +1510,13 @@ export class Puppet {
       gl.activeTexture(gl.TEXTURE0);
     }
     gl.uniform1f(this.u.alpha, alpha);
+    const T = L.tone;
+    gl.uniform1f(this.u.tone, T ? 1 : 0);
+    if (T) {
+      gl.uniform4f(this.u.toneP, T.lighten, T.sat, T.shadowLift, T.line);
+      gl.uniform4f(this.u.toneQ, T.lineAt[0], T.lineAt[1], T.pivot, 0);
+      gl.uniform3fv(this.u.toneTo, T.to);
+    }
     const ec = this.rig.mouth.edgeCut;
     gl.uniform1f(this.u.edgeCut, L.cfg.mouth && ec ? 1 - smooth(ec[0], ec[1], v.mouthOpen) : 0);
     const rects = new Float32Array(12).fill(-1), muls = new Float32Array(3).fill(1);
