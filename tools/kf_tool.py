@@ -25,6 +25,7 @@ keyforms.src.json(手で書く元。models/ai4/):
   follow     { ratio, neckY, tipY, tip, spread }(頭についた髪が頭と一緒に動く量 = 目の中心の動きの平均 × ratio。
              pins の hang: true(垂れた後ろ髪)は neckY より下で減らして毛先 tipY で tip 倍。spread = 上を向くと内へ・下を向くと外へ寄せる割合)
   nose       { wrap }(鼻の横の動きのうち、目の真ん中の動きを超える分に掛ける倍率)
+  lock       { farMargin }(横を向いた時、奥の側の房の内側の線を、奥の目の外の端から 目の幅 × この比 だけ外へ置く)
   mouth      { chinRatio: { キー: 比 } }(そのキーでの閉じ口の線の高さ = 口→あご ÷ 正面の口→あご)
   parts の body: true = 頭について行かない所(首より下)にもキーフォームを足す(垂れた後ろ髪)
   refs.shift { キー: [dx, dy] }(その見本だけ置く位置をずらす。上向きは襟の高さをあいにそろえる)
@@ -492,6 +493,19 @@ async def build(args):
     S = follow_motion(src, lms)
     if src.get("follow"): print("頭についた髪の動き(目の動き ×", src["follow"]["ratio"], "):", {KEY_NAME[k]: [round(v, 1) for v in S[k]] for k in S})
     lms += hand_landmarks(src, S, info)
+    # lock.farMargin: 横を向いた時、奥の側の「房の内側の線」(目の横の房の、顔の側の線)を、奥の目の外の端からこの幅(目の箱の幅に対する比)だけ外へ置く。
+    # 房を顔と一緒に回して、奥の目と頬が房の下にもぐらないようにする(じゅん「横向くと目のよこの髪の毛に顔が隠れる」「物理的におかしい」)。手で d を書いた向きはそのまま
+    LK = src.get("lock")
+    if LK:
+        for key, far, endname, sg, eye in (("-1,0", "左の房の内側の線", "画面左の目 左の端", -1, "eyeL"), ("1,0", "右の房の内側の線", "画面右の目 右の端", 1, "eyeR")):
+            end = next((l for l in lms if l["key"] == key and l["name"] == endname), None)
+            base = next((x for x in src["landmarks"] if x["name"] == far + "(目の高さ)"), None)
+            if end is None or base is None: continue
+            dx = (end["q"][0] + sg * LK["farMargin"] * g[eye]["w"]) - base["p"][0]
+            dy = end["q"][1] - end["p"][1]
+            for lm in src["landmarks"]:
+                if lm["name"].startswith(far) and key not in lm.get("d", {}) and key not in lm.get("q", {}):
+                    lms.append({"name": lm["name"], "layer": lm["layer"], "p": lm["p"], "key": key, "q": [lm["p"][0] + dx, lm["p"][1] + dy], "w": lm.get("w", 1.0), "wx": 1, "wy": 1, "ref": None})
     lms = [l for l in lms if l["layer"] in src["parts"] and src["parts"][l["layer"]].get("deformer")]
     out = {"_doc": "tools/kf_tool.py build が keyforms.src.json と見本から解いて書く。手で直さない(直すのは keyforms.src.json)",
            "deformers": {}, "parts": src["parts"]}
