@@ -534,7 +534,7 @@ export class Puppet {
     S.puff = 0;
     for (const [n, e] of Object.entries(r.expressions || {})) {
       const w = this.exprW?.[n] || 0;
-      if (e.puff && w) { S.puff += e.puff.px * w; S.puffCfg = e.puff; }
+      if (e.puff && w) { S.puff += w; S.puffCfg = e.puff; }
     }
     return S;
   }
@@ -577,12 +577,16 @@ export class Puppet {
       const inward = (x - ctr[0]) * (R ? -1 : 1);
       y += inward * Math.tan(S.browTilt * Math.PI / 180) - S.browY;
     }
-    // ほっぺの膨らみ: 頬の高さ(y0〜peak〜y1)だけ、中心から離れた所ほど外へ押す(layers の puff: true の部品だけ)
+    // ほっぺの膨らみ: 行ごとに輪郭の幅を目標の幅へ(顔の中は横に伸ばし、外の耳は同じだけずらす。layers の puff: true の部品だけ)
     if (c.puff && S.puff) {
-      const P = S.puffCfg, [y0, yp, y1] = P.y;
-      const t = y < yp ? smooth(y0, yp, y) : 1 - smooth(yp, y1, y);
-      const dx = x - P.cx;
-      if (t > 0) x += Math.sign(dx) * S.puff * t * smooth(P.inner[0], P.inner[1], Math.abs(dx));
+      const R = S.puffCfg.rows;
+      if (y > R[0][0] && y < R[R.length - 1][0]) {
+        let i = 1; while (R[i][0] < y) i++;
+        const f = (y - R[i - 1][0]) / (R[i][0] - R[i - 1][0]), lerp = (k) => R[i - 1][k] + (R[i][k] - R[i - 1][k]) * f;
+        const cx = lerp(1), hw0 = lerp(2), hw1 = lerp(3), dx = x - cx, ad = Math.abs(dx);
+        const add = ad < hw0 ? ad * (hw1 / hw0 - 1) : hw1 - hw0;
+        x += Math.sign(dx) * add * S.puff;
+      }
     }
     // 体(呼吸)
     const bx = x, by = y + this._breathDy(y, S);
