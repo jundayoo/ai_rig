@@ -93,6 +93,18 @@ def detect(a):
             continue
         jaw.append((float(x), float(y + 1)))
     jaw = np.array(jaw)
+    # あごの先が「下が髪」の所にある時(斜め上: 奥の側のあごの下に後ろ髪が見える)は、外した列の中にあごの角がある。
+    # 拾えた線のいちばん低い点から、顔の下の端を 1 列ずつたどり、下がり続ける間(段差 2px まで)だけ線に足す(F21)。上がり始めたら止める(その先は房の縁かもしれない)
+    bottom = {int(x): int(np.nonzero(face[:, x])[0].max()) + 1 for x in cols}
+    have = set(jaw[:, 0].astype(int)); k = jaw[:, 1].argmax(); ext = []
+    for sg in (-1, 1):
+        x, y, run = int(jaw[k, 0]), jaw[k, 1], []
+        while x + sg in bottom and y - 1 <= bottom[x + sg] <= y + 2:
+            x += sg; y = max(y, bottom[x])
+            if x not in have: run.append((float(x), float(bottom[x])))
+        while run and run[-1][1] < y: run.pop()      # 終わりは、いちばん低い点まで
+        ext += run
+    if ext: jaw = np.array(sorted(jaw.tolist() + [list(p) for p in ext]))
     out["jaw"] = jaw
     k = jaw[:, 1].argmax()
     low = jaw[jaw[:, 1] >= jaw[k, 1] - 0.5]

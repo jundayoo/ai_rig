@@ -14,6 +14,7 @@
   outline: 髪の外の輪郭(行ごとの左右の端)の動きを見本と比べる(F18)。表と、--out で 見本 / 前(--before)/ 後 の 1 枚(青い点 = 見本どおりならここに来る線)
   lockgap: 手前の側の横の房(前髪の絵)の内側の線と、顔の縁の間のすき間(px)。正面より増えたら、房が顔から離れている(F18)。--out で 前(--before)/ 後 の絵
   mirror: 左右の対(右↔左・右上↔左上・右下↔左下)と上・下で、動きが左右対称か(鏡に映した差 px)。--out で 対を並べた 見本 / 前(--before)/ 後 の 1 枚(F19)
+  cheek: 奥の頬の幅(あごの先 → 奥の側の見えている肌の端)と、顔の面積・縦の長さを見本と比べる(F21)。--before で前後、--out で 見本 / 前 / 後 の 1 枚、--keep <版> で目の点が変わっていないか
   tilt: かしげの量を比べる動画と止め絵(F17。値は変えない)。マウスの的を 右 → 右上 → 左上 → 左 → 左下 → 右下 と動かし、かしげ = −angleX × 0.25 / 0.5 / 0.75 / 1.0 と、
         上向きの時だけ強くする案(−angleX × (0.25 + 0.5 × max(angleY, 0)))を横に並べる。--out <mp4>(同じ名前の .png に角 4 つと左右の止め絵)
   maxref: 向ける MAX は見本の向きまで(F17)。マウス追従の角で、見本に無い成分(かしげ angleZ・目線)がどれだけ足されているかの表。
@@ -617,6 +618,70 @@ async def mirror(args):
     sh.save(args.out); print("書いた:", args.out, sh.size)
 
 
+def _skin_edge(cls, y, x0, sg):
+    """行 y を x0 から外(sg = ±1)へ歩いて、髪か背景が 3px 続く手前の、最後の肌の点"""
+    x = int(x0); run = 0; last = x
+    while 0 < x < cls.shape[1] - 1:
+        c = cls[y - 1:y + 2, x]
+        run = run + 1 if np_.isin(c, (kd.HAIR, kd.BG)).sum() >= 2 else 0
+        if run == 0 and np_.isin(c, (kd.SKIN, kd.SHADE, kd.WHITE)).any(): last = x
+        if run >= 3: break
+        x += sg
+    return float(last + (1 if sg > 0 else 0))
+
+
+def _cheek_measure(arr):
+    d = kd.detect(arr); cls = d["_cls"]; em = np_.mean([d["eyeL"]["c"], d["eyeR"]["c"]], 0); ch = d["chin"]
+    y0 = int(max(d["eyeL"]["box"][3], d["eyeR"]["box"][3]) + 2); ym = int((y0 + ch[1]) / 2)
+    ws = [_skin_edge(cls, y, em[0], 1) - _skin_edge(cls, y, em[0], -1) for y in range(y0, int(ch[1]))]
+    l, r = _skin_edge(cls, ym, em[0], -1), _skin_edge(cls, ym, em[0], 1)
+    return {"chin": ch[0] - em[0], "far": r - ch[0], "near": ch[0] - l, "span": d["eyeR"]["box"][2] - d["eyeL"]["box"][0], "area": float(sum(ws)), "h": ch[1] - em[1], "ym": ym, "l": l, "r": r, "cx": ch[0], "cy": ch[1]}
+
+
+async def cheek(args):
+    """奥の頬のふくらみ(F21。じゅん「斜め上の向いた方向のほっぺがすごい膨らむ」「上を向くっていうより顔が膨らむ」)。
+    奥の頬の幅 = あごの先 → 奥の側(向いた側)の見えている肌の端(目の下の端とあごの先の真ん中の高さ)。両目の外の端の間で割った比を見本と比べる。
+    あごの先が向いた側へ寄らないと、奥の頬が広く見える(顔が回らずにふくらんで見える)。面積(目より下の肌)と 目の線 → あご も正面との比で並べる"""
+    global np_
+    import numpy as np_
+    src = json.loads((MODEL / "keyforms.src.json").read_text()); R = src["refs"]
+    ref = lambda key: kd.load_ref(ROOT / (R["front"] if key == "front" else {**R["keys"], **R.get("diag", {})}[key]), kd.ref_map(R, None if key == "front" else key))
+    poses = [("正面", "front", {}), ("上", "0,1", {"angleY": 1}), ("右", "1,0", {"angleX": 1}), ("右上", "1,1", {"angleX": 1, "angleY": 1}), ("右下", "1,-1", {"angleX": 1, "angleY": -1})]
+    T = json.loads((MODEL / "keyforms.targets.json").read_text())["landmarks"]
+    eye_pts = sorted({(l["layer"], l["p"][0], l["p"][1]) for l in T if l["layer"] in ("eyelash", "eyewhite") and "反転" not in l["name"]})
+    allkeys = [{"angleX": x, "angleY": y} for x in (-1, 0, 1) for y in (-1, 0, 1) if x or y]
+    async with Page() as pg:
+        pup = ([("前", "cb", args.before)] if args.before else []) + [("後", "ca", None)]
+        for _, k, rev in pup: await pg.puppet(k, rev=rev)
+        M, tiles = {}, []
+        for nm, key, v in poses:
+            ra = ref(key); M["見本", nm] = _cheek_measure(ra); row = [(ra, "見本", (0, 90, 200))]
+            for pn, k, _ in pup:
+                await pg.pose(k, v); a = np_.asarray((await pg.shot(k)).convert("RGB")); M[pn, nm] = _cheek_measure(a); row.append((a, pn, (220, 0, 60) if pn == "後" else (90, 90, 90)))
+            tiles.append((nm, row))
+        who = ["見本"] + [pn for pn, _, _ in pup]
+        print("奥の頬の幅 = あごの先 → 奥の側の見えている肌の端(目の下の端とあごの先の真ん中の高さ)。かっこ = ÷ 両目の外の端の間\n")
+        print("| 向き | 誰 | あごの先の横(目の真ん中から px) | 奥の頬 px(比) | 手前の頬 px(比) | 奥 ÷(奥 + 手前) | 目より下の肌の面積 ÷ 正面 | 目の線 → あご ÷ 正面 |\n|---|---|---|---|---|---|---|---|")
+        for nm, _, _ in poses:
+            for w in who:
+                m, f = M[w, nm], M[w, "正面"]
+                print(f"| {nm} | {w} | {m['chin']:+.0f} | {m['far']:.0f}({m['far'] / m['span']:.2f}) | {m['near']:.0f}({m['near'] / m['span']:.2f}) | {m['far'] / (m['far'] + m['near']):.2f} | {m['area'] / f['area']:.2f} | {m['h'] / f['h']:.2f} |")
+        if args.keep:
+            await pg.puppet("ck", rev=args.keep); items = [list(p) for p in eye_pts]; worst = 0
+            for v in allkeys:
+                a = np_.array(await pg.points("ca", items, v))[:, :2]; b = np_.array(await pg.points("ck", items, v))[:, :2]; worst = max(worst, float(np_.hypot(*(a - b).T).max()))
+            print(f"\n目の点({len(items)} 個)の、{args.keep} との差の最大(8 つのキー全部): {worst:.3f}px")
+    if args.out == "out.png": return
+    box, tw, th = (330, 170, 680, 450), 525, 420
+    sh = Image.new("RGB", (tw * len(who), th * (len(poses) - 1)), (255, 255, 255))
+    for r, (nm, row) in enumerate(tiles[1:]):
+        for c, (img, w, col) in enumerate(row):
+            p = Image.fromarray(img).convert("RGB"); dr = ImageDraw.Draw(p); m = M[w, nm]
+            dr.line([m["cx"], m["ym"], m["r"], m["ym"]], fill=(255, 0, 0), width=2); dr.line([m["l"], m["ym"] + 3, m["cx"], m["ym"] + 3], fill=(0, 80, 255), width=2); dr.line([m["cx"], m["ym"] - 8, m["cx"], m["cy"]], fill=(0, 160, 0), width=1)
+            sh.paste(label(p.crop(box).resize((tw, th), Image.LANCZOS), f"{w} {nm}\n奥の頬 {m['far']:.0f}px(赤)", size=20, fill=col), (c * tw, r * th))
+    sh.save(args.out); print("書いた:", args.out, sh.size)
+
+
 async def tilt(args):
     """かしげ(angleZ)の量の比べ(F17。じゅん「首かしげさせたら斜め上がめっちゃ良くなった！」)。rig や puppet.js の値は変えず、画面に出さないパペットに値を直接入れて撮る。
     マウス追従と同じ遅れ(auto.follow の tau・eyeTau)で首と目を寄せる。揺らぎは入れない(列の違いがかしげだけになるように)"""
@@ -930,7 +995,7 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "tilt"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "tilt", "cheek"])
     ap.add_argument("--before", help="shape / alive / compare / video / outline: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
@@ -938,7 +1003,7 @@ if __name__ == "__main__":
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "tilt": tilt}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "tilt": tilt, "cheek": cheek}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
