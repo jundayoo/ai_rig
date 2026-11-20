@@ -620,6 +620,12 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
             if sp is not None and fy:
                 Fy = np.array(fy, float).reshape(d.rows + 1, d.cols + 1, 2); wide = Fy[..., 0] - Fy[..., 0].mean(1, keepdims=True)
                 d.off[:, 0] += ((sp - ry) * wide).ravel()
+            # diag.spreadX { デフォーマ: { 斜めのキー: 倍率 } }: 横のキーの「左右への広げ」を、その斜めのキーでは rx 倍でなく この倍率で入れる
+            # (首: 斜め上は上向きの広げだけで見本の幅になるので、横向きの広げを重ねない = 0)
+            spx = DG.get("spreadX", {}).get(name, {}).get(key)
+            if spx is not None and fx:
+                Fx = np.array(fx, float).reshape(d.rows + 1, d.cols + 1, 2); wide = Fx[..., 0] - Fx[..., 0].mean(1, keepdims=True)
+                d.off[:, 0] += ((spx - rx) * wide).ravel()
             d.base = d.off.copy()
     # 目印: 横のキーの目印の一覧を型にして(名前・点・重み)、見本から決まる物は「見本の中での動き」を目標に、ほかは土台のまま
     tmpl = [l for l in lms if l["key"] == "1,0"]

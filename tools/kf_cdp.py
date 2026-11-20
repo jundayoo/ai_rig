@@ -25,7 +25,9 @@ def git_show(rev, path):
 class Page:
     async def __aenter__(self):
         tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))
-        t = [x for x in tabs if x["type"] == "page" and "index.html" in x["url"]][0]
+        # 作業ツリーを出しているサーバー(8791)のタブを使う。見る専用の画面(8793 など別の作業ツリー)のタブは使わない(そこで作業ツリーの形を読むと、別の版が出る)
+        pages = [x for x in tabs if x["type"] == "page" and "index.html" in x["url"]]
+        t = ([x for x in pages if ":8791/" in x["url"]] or pages)[0]
         self.ws = await websockets.connect(t["webSocketDebuggerUrl"], max_size=None)
         self.i = 0
         self.keys = []
