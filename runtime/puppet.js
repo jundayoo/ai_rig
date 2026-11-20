@@ -26,12 +26,12 @@ const ZERO2 = [0, 0];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
-// 揺れの上限: ばねで押し戻すと戻りが速くなる(跳ね返る)ので、大きく振れた所では空気の抵抗を強くして勢いを殺す。
-// 上限 L の 7 割から減衰が増え(L 以上で元の 2 倍)、L を超えた分だけ弱い押し戻し。髪や紐は大きく速く振れるほど空気に止められる
-const wallF = (q, v, L, K, D) => {
+// 揺れの上限: L を超えた分だけ弱く押し戻す(超えた量の 2 乗。壁のように跳ね返さない)。
+// 大きく振れた所で空気の抵抗を足す作りは、戻りがジワーっと遅くなるのでやめた(じゅん 2026-11-20「ジワーはいらん」)
+const wallF = (q, v, L, K) => {
   if (!(L > 0)) return 0;
-  const s = clamp((Math.abs(q) - 0.7 * L) / (0.3 * L), 0, 1), e = Math.abs(q) - L;
-  return -D * 1 * s * s * v - (e > 0 ? Math.sign(q) * K * 4 * e * e / L : 0);
+  const e = Math.abs(q) - L;
+  return e > 0 ? -Math.sign(q) * K * 4 * e * e / L : 0;
 };
 
 // 首振りの写し(擬似 3D)。Live2D のキーフォームと同じ考え方で、正面と「いっぱいに向いた時」の間を a(0..1)でつなぐ。
