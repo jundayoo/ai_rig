@@ -509,7 +509,7 @@ export class Puppet {
       v,
       cx: r.head.center[0], cy: r.head.center[1], hw: r.head.halfSize[0], hh: r.head.halfSize[1],
       ax: v.angleX, ay: v.angleY,
-      cos: Math.cos(ang), sin: Math.sin(ang),
+      cos: Math.cos(ang), sin: Math.sin(ang), ang,
       pivot: r.head.pivot,
       breathPx: r.breath.px * v.breath,
       eyeScaleL: eyeScale(v.eyeOpenL), eyeScaleR: eyeScale(v.eyeOpenR),
@@ -582,20 +582,25 @@ export class Puppet {
     const u = (x - S.cx) / S.hw, vv = (hy - S.cy) / S.hh;
     const f = c.edgeMin + (1 - c.edgeMin) * Math.sqrt(Math.max(0, 1 - u * u - vv * vv));
     const sh = c.shiftPx || ZERO2;
+    // headAxis { angleX, angleY, angleZ }: その部品が頭の向きにどれだけついて行くか(省くと 1。首は左右に振っても動かさない等)
+    const HA = c.headAxis;
+    const ax = HA ? S.ax * (HA.angleX ?? 1) : S.ax, ay = HA ? S.ay * (HA.angleY ?? 1) : S.ay;
+    const kz = HA ? HA.angleZ ?? 1 : 1;
+    const cos = kz === 1 ? S.cos : Math.cos(S.ang * kz), sin = kz === 1 ? S.sin : Math.sin(S.ang * kz);
     let px, py;
     if (H.turn) {
       // 擬似 3D の首振り: 肌・髪は網ごと写し、目・眉・鼻・口は形を保ったシールとして置く
       const tp = c._st ? this._stickerPoint(x, hy, c, S) : this._turnPoint(x, hy, c, S);
-      px = tp[0] + S.ax * (H.angleX.headPx + sh[0]);
-      py = tp[1] - S.ay * (H.angleY.headPx + sh[1]);
+      px = tp[0] + ax * (H.angleX.headPx + sh[0]);
+      py = tp[1] - ay * (H.angleY.headPx + sh[1]);
     } else {
-      px = x + S.ax * (H.angleX.headPx + H.angleX.parallaxPx * c.depth[0] * f + sh[0]);
-      py = hy - S.ay * (H.angleY.headPx + H.angleY.parallaxPx * c.depth[1] * f + sh[1]);
+      px = x + ax * (H.angleX.headPx + H.angleX.parallaxPx * c.depth[0] * f + sh[0]);
+      py = hy - ay * (H.angleY.headPx + H.angleY.parallaxPx * c.depth[1] * f + sh[1]);
     }
     // かしげ(首の支点まわり)
     const ox = px - S.pivot[0], oy = py - S.pivot[1];
-    const rx = S.pivot[0] + ox * S.cos - oy * S.sin;
-    const ry = S.pivot[1] + ox * S.sin + oy * S.cos;
+    const rx = S.pivot[0] + ox * cos - oy * sin;
+    const ry = S.pivot[1] + ox * sin + oy * cos;
     const headDy = this._breathDy(S.pivot[1], S);
     const hx = rx, hyy = ry + headDy + (y - hy);
     out[0] = lerp(bx, hx, w);

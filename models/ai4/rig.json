@@ -83,7 +83,11 @@
      469,
      0
     ]
-   ]
+   ],
+   "headAxis": {
+    "angleX": 0.1,
+    "angleZ": 0.5
+   }
   },
   "backHair": {
    "head": [

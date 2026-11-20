@@ -58,6 +58,7 @@ puppet.update(dt); puppet.render();
 - ai4 の angry(おこ)の目と眉は `tools/make_angry.py`(prep → Codex の image_gen で前髪なしの顔とマスクから描く → add)。眉 `m_brow_angry` は前髪の上に乗る(漫符のように前髪越しに見える)
 - ai4 の `m_*` のレイヤーは `python3 tools/import_mesh_expr.py` で mesh-avatar-studio の projects/ai から作る(元の絵と ai4 は同じ絵の 0.4231 倍。確認の絵は `docs/qa/mouth_expr/`)
 - `exprBlink`(ai4): 表情の時のまばたき。目の開き(eyeOpenL/R の平均)が `at` 未満の一瞬だけ、表情の目のレイヤー(`hide`)を消して閉じ目(`show`)に入れ替える(重ねない)。目を開いている時・表情でない時は前と同じ。閉じ目は angry・sad2・surprise2 が mesh の `m_eyes_closed`、古い表情(surprised・sad・half・shy)は `python3 tools/make_closed_eyes.py` が元の絵から目を肌で埋めて mesh の閉じ目の線を重ねた `closed_*`(眉は残る。確認の絵は `docs/qa/blink/`)
+- role の `headAxis` `{ angleX, angleY, angleZ }`: その部品が頭の向きにどれだけついて行くか(省くと 1 で前と同じ)。ai4 の首は `angleX: 0.1, angleZ: 0.5`(左右に振っても首はほぼ動かさず、あごだけが首の上を横へ動く。確認の絵は `docs/qa/neck/`)。`head.turn` の時は平行移動の分だけに効く
 - `springs`: 髪のばね。`hz` 揺れの速さ、`damping`、`gain` 首の動きへの反応、`maxPx` 最大の振れ、`pin` 服より下は止める、`idlePx` 自動の時のそよぎ
 - `auto`: 呼吸の周期・まばたきの間隔・首のゆらぎ・目線の予定・追従のなめらかさ
 
