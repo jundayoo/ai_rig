@@ -1379,7 +1379,7 @@
     "hair top",
     "front hair"
    ],
-   "use": null,
+   "use": "mid",
    "lineAt": [
     0.52,
     0.64
