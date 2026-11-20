@@ -269,6 +269,16 @@ const TRACK = {
   lipMin: 0.07,                                    // 閉じる子音は、最低この秒だけ閉じる(動画の 1 コマに写るように)
 };
 
+// やわらかさの段(読みがなで割り当てた時だけ効く。時刻の割り当ては変えない): 0 = 今まで / 1 = やわらか / 2 = もっとやわらか
+// cons = ま・ば・ぱ行以外の子音のすぼめ(次の母音の何割まで) / glide = や・わ行 / short = これより短い拍(秒)は子音ですぼめず前とつなぐ
+// even = 母音ごとの開きの差をならす割合 / sigma = 開きの山をなだらかにする幅(秒。前後対称なので時刻はずれない)
+// rampClose・rampOpen = 閉じる所(ま・ば・ぱ行・その前の ん・っ)へ向かって閉じていく秒・閉じた後に開いていく秒(閉じる方をゆっくり)
+export const SOFT = [
+  null,
+  { cons: 0.7, glide: 0.9, short: 0.08, even: 0.3, sigma: 0.022, rampClose: 0.06, rampOpen: 0.045 },
+  { cons: 0.85, glide: 1, short: 0.1, even: 0.5, sigma: 0.035, rampClose: 0.085, rampOpen: 0.06 },
+];
+
 // コマごとの特徴(10 ms ごと): 大きさ・無音・声帯・母音の確からしさ・大きさの谷
 function trackFeatures(samples, sampleRate, o) {
   const ls = new LipSync(sampleRate, o);
@@ -313,10 +323,26 @@ function trackFeatures(samples, sampleRate, o) {
 }
 
 // 開きの目標(コマごと)をならして、表の形にする
-function makeTrack(samples, sampleRate, o, F, lab, target, segments) {
-  const n = F.n, open = new Float32Array(n);
-  let cur = 0;
-  for (let i = 0; i < n; i++) { cur += (target[i] - cur) * (1 - Math.exp(-o.step / (target[i] > cur ? o.openAttack : o.openRelease))); open[i] = cur; }
+function makeTrack(samples, sampleRate, o, F, lab, target, segments, shut) {
+  const n = F.n, open = new Float32Array(n), S = segments && shut ? SOFT[o.soft || 0] : null;
+  if (S) {
+    // やわらか: 開きの目標を前後対称になだらかにして(時刻はずれない)、閉じる所だけは別に、ゆっくり閉じて少し速く開く形を掛ける(必ず閉じる)
+    const r = Math.ceil(3 * S.sigma / o.step), w = [];
+    for (let j = -r; j <= r; j++) w.push(Math.exp(-0.5 * (j * o.step / S.sigma) ** 2));
+    for (let i = 0; i < n; i++) {
+      let a = 0, b = 0;
+      for (let j = -r; j <= r; j++) { const k = i + j; if (k >= 0 && k < n) { a += w[j + r] * target[k]; b += w[j + r]; } }
+      open[i] = a / b;
+    }
+    const ahead = new Float32Array(n).fill(1e9), behind = new Float32Array(n).fill(1e9);
+    for (let i = n - 1, d = 1e9; i >= 0; i--) { d = shut[i] ? 0 : d + 1; ahead[i] = d; }
+    for (let i = 0, d = 1e9; i < n; i++) { d = shut[i] ? 0 : d + 1; behind[i] = d; }
+    const ss = (x) => (x >= 1 ? 1 : x <= 0 ? 0 : x * x * (3 - 2 * x));
+    for (let i = 0; i < n; i++) open[i] *= Math.min(ss(ahead[i] * o.step / S.rampClose), ss(behind[i] * o.step / S.rampOpen));
+  } else {
+    let cur = 0;
+    for (let i = 0; i < n; i++) { cur += (target[i] - cur) * (1 - Math.exp(-o.step / (target[i] > cur ? o.openAttack : o.openRelease))); open[i] = cur; }
+  }
   const L = Math.round(o.lead / o.step);
   const track = {
     duration: samples.length / sampleRate, step: o.step, lead: o.lead, scale: F.ls.scale, aligned: !!segments, segments: segments || null,
@@ -340,7 +366,7 @@ export function analyzeTrack(samples, sampleRate, opt = {}) {
   const F = trackFeatures(samples, sampleRate, o);
   if (o.text) {
     const al = alignMorae(F, kanaToMorae(o.text), o);
-    if (al) return makeTrack(samples, sampleRate, o, F, al.lab, al.target, al.segments);
+    if (al) return makeTrack(samples, sampleRate, o, F, al.lab, al.target, al.segments, al.shut);
   }
   const { n, ok, sc, silent, level, depth, vo } = F;
   // 確からしさを前後でならして、コマごとの母音(声帯が鳴っていない所は -1)
@@ -535,18 +561,25 @@ function alignMorae(F, morae, o) {
     return { type: s.t, a, b, m, v: s.t === 'V' ? m.v : null, c: s.t === 'C' ? m.c : null, open: 0 };
   });
   const loud = (x) => 0.6 + 0.4 * Math.min(1, x / 0.7);
-  for (const g of info) if (g.type === 'V') g.open = o.vowelOpen[g.v] * loud(meanLevel(g.a, g.b));
+  const S = SOFT[o.soft || 0];
+  const vOpen = (v) => (S ? o.vowelOpen[v] + (0.78 - o.vowelOpen[v]) * S.even : o.vowelOpen[v]);
+  const cOpen = (c) => (S && (c === 'voiced' || c === 'unvoiced') ? S.cons : S && c === 'glide' ? S.glide : o.consOpen[c]);
+  for (const g of info) if (g.type === 'V') g.open = vOpen(g.v) * loud(meanLevel(g.a, g.b));
   info.forEach((g, i) => {
     const nextV = info.slice(i + 1).find((x) => x.type === 'V' || x.type === 'SIL'), prevV = info.slice(0, i).reverse().find((x) => x.type === 'V' || x.type === 'SIL');
     const nv = nextV && nextV.type === 'V' ? nextV : null, pv = prevV && prevV.type === 'V' ? prevV : null;
     const nx = info[i + 1];
-    if (g.type === 'C') { g.open = (nv ? nv.open : 0.5) * o.consOpen[g.c]; g.v = nv ? nv.v : pv ? pv.v : 'a'; }
+    if (g.type === 'C') {
+      // 短い拍は、子音ですぼめずに前とつないで 1 つの山にする(やわらかの段だけ。閉じる子音は別)
+      const short = S && g.c !== 'lip' && nv && (nv.b - nv.a) * o.step < S.short;
+      g.open = (nv ? nv.open : 0.5) * (short ? 1 : cOpen(g.c)); g.v = nv ? nv.v : pv ? pv.v : 'a';
+    }
     else if (g.type === 'N') { g.open = nx && nx.type === 'C' && nx.c === 'lip' ? 0 : o.nasalOpen * (pv ? pv.open : 0.6); g.v = pv ? pv.v : nv ? nv.v : 'u'; }
     else if (g.type === 'Q') { g.open = 0; g.v = pv ? pv.v : nv ? nv.v : 'a'; }
     else if (g.type === 'SIL') {
       // 言葉の途中の短い無音 = つまる音(か・た行など)の閉じ。息つぎではないので、子音と同じにすぼめるだけ(次が ま・ば・ぱ行なら閉じる)
       const inner = i > 0 && nx && nx.m && !nx.m.pause && (g.b - g.a) * o.step < o.innerSil;
-      g.open = inner && nv && !(nx.type === 'C' && nx.c === 'lip') ? nv.open * o.consOpen.unvoiced : 0;
+      g.open = inner && nv && !(nx.type === 'C' && nx.c === 'lip') ? nv.open * cOpen('unvoiced') : 0;
       g.v = nv ? nv.v : pv ? pv.v : 'a'; g.inner = inner;
     }
   });
@@ -557,11 +590,13 @@ function alignMorae(F, morae, o) {
   }
   // 閉じる子音(ま・ば・ぱ行・っ)は、最低 lipMin 秒は閉じる(短すぎると動画のコマに写らない): 前の区間の終わりを削る
   // ほかの子音も、すぼめる時間が consMin 秒より短ければ同じように前へ伸ばす(拍ごとの開け閉めが見えるように)
+  const shutAt = new Uint8Array(n);
   for (const g of info) {
     const shut = g.type !== 'SIL' && g.open === 0, cons = g.type === 'C' || (g.type === 'SIL' && g.inner);
     if (!shut && !cons) continue;
     const minN = Math.round((shut ? o.lipMin : o.consMin) / o.step);
     for (let i = Math.max(0, g.b - minN); i < g.a; i++) target[i] = Math.min(target[i], g.open);
+    if (shut) for (let i = Math.max(0, Math.min(g.a, g.b - minN)); i < g.b; i++) shutAt[i] = 1;
   }
-  return { lab, target, segments };
+  return { lab, target, segments, shut: shutAt };
 }

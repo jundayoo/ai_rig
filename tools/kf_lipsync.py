@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SR = 48000
 VOW = "aiueo"
 
+SOFT_NAME = ["今(97087d4)", "やわらか", "もっとやわらか"]
 OPT = {}    # --opt で runtime/lipsync.js の設定を上書きして試す(例: --opt '{"minHold":0.1}')
 
 NODE = r"""
@@ -74,7 +75,7 @@ def lib_of(rev, tmp):
     return f
 
 
-def analyze(audio, mode="track", fps=30, tmp=None, text=None, rev=None, meta=False):
+def analyze(audio, mode="track", fps=30, tmp=None, text=None, rev=None, meta=False, opt=None):
     """音声 → [{t, vowel, open, silent, ...}](runtime/lipsync.js を node で動かす)。text = 読みがな(強制アラインメント)。meta=True で (表, 区間など) を返す"""
     own = tmp is None
     tmp = Path(tmp or tempfile.mkdtemp(prefix="kflip_"))
@@ -83,7 +84,7 @@ def analyze(audio, mode="track", fps=30, tmp=None, text=None, rev=None, meta=Fal
         decode(audio, raw)
         js = tmp / "run.mjs"
         js.write_text(NODE % {"lib": json.dumps(lib_of(rev, tmp).as_uri()), "sr": SR})
-        r = subprocess.run(["node", str(js), str(raw), mode, str(fps), json.dumps({**OPT, **({"text": text} if text else {})}, ensure_ascii=False)], capture_output=True, text=True)
+        r = subprocess.run(["node", str(js), str(raw), mode, str(fps), json.dumps({**OPT, **(opt or {}), **({"text": text} if text else {})}, ensure_ascii=False)], capture_output=True, text=True)
         if r.returncode:
             sys.exit(r.stderr)
         j = json.loads(r.stdout)
@@ -309,6 +310,7 @@ def cmd_graph(args):
     tmp = Path(tempfile.mkdtemp(prefix="kflip_"))
     try:
         _, new = analyze(args.audio, "track", 100, tmp, text=text, meta=True)
+        extra = [(int(lv), analyze(args.audio, "track", 100, tmp, text=text, meta=True, opt={"soft": int(lv)})[1]) for lv in (args.softs.split(",") if args.softs else []) if int(lv)]
         old = analyze(args.audio, "track", 100, tmp, rev=args.before, meta=True)[1] if args.before else None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -320,6 +322,8 @@ def cmd_graph(args):
         font = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", 19); small = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", 15)
     except OSError:
         font = small = ImageFont.load_default()
+    if extra:
+        d.text((M, 28), "やわらかさの段: 赤 = 今  緑 = やわらか  青 = もっとやわらか", fill=(40, 40, 40), font=small)
     d.text((M, 8), f"灰 = 声の大きさ  赤 = 口の開き(今{'・読みがなで割り当て' if new.get('aligned') else ''})  青 = 口の開き({args.before or '-'})  字 = 拍(緑の帯 = 閉じる所)。時刻は声のまま(動画ではここから {lead * 1000:.0f} ms 早めて口に入れる)", fill=(40, 40, 40), font=small)
     X = lambda t, r: M + (t - r * per) / per * (W - 2 * M)
     for r in range(rows):
@@ -342,7 +346,9 @@ def cmd_graph(args):
             d.polygon([(pts[0][0], y1)] + pts + [(pts[-1][0], y1)], fill=(215, 215, 215))
         if old and old.get("open"):
             d.line([(X(i * step, r), Y(old["open"][max(0, min(len(old["open"]) - 1, i))])) for i in range(i0, i1)], fill=(60, 110, 230), width=2)
-        d.line([(X(i * step, r), Y(new["open"][i])) for i in range(i0, i1)], fill=(225, 40, 40), width=3)
+        d.line([(X(i * step, r), Y(new["open"][i])) for i in range(i0, i1)], fill=(225, 40, 40), width=3 if not extra else 2)
+        for lv, mt in extra:
+            d.line([(X(i * step, r), Y(mt["open"][i])) for i in range(i0, i1)], fill=[(0, 0, 0), (20, 150, 60), (40, 90, 230)][lv], width=3)
         d.line([M, y1, W - M, y1], fill=(0, 0, 0))
         for k in range(int(per * 2) + 1):
             t = r * per + k * 0.5
@@ -484,24 +490,30 @@ def cmd_render(args):
             old = analyze(args.audio, "track", args.fps * SUB, tmp, rev=args.compare)
             before_name = f"前: {args.compare}(声からあいうえお)"
         cols = {"old": old, "new": new} if args.compare else ({"new": new} if args.mode == "vowel" else {"old": old})
+        name = {"old": before_name, "new": "後: 読みがなで割り当て + 拍ごとの開け閉め" if meta.get("aligned") else "後: 声からあいうえお + 拍ごとの開け閉め"}
+        metas = {"new": meta}
+        if args.softs:                                # やわらかさの段を横に並べる(時刻の割り当ては同じ)
+            cols, metas = {}, {}
+            for lv in args.softs.split(","):
+                cols[f"s{lv}"], metas[f"s{lv}"] = analyze(args.audio, "track", args.fps * SUB, tmp, text=text, meta=True, opt={"soft": int(lv)})
+                name[f"s{lv}"] = SOFT_NAME[int(lv)]
         n, geom = asyncio.run(shoot(cols, args.fps, args.size, args.bg, tmp, args.seed, args.rev, not args.no_smooth))
         out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
-        if args.compare:
+        if len(cols) > 1:
             try:
                 font = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", max(16, args.size // 26))
             except OSError:
                 font = ImageFont.load_default()
-            name = {"old": before_name, "new": "後: 読みがなで割り当て + 拍ごとの開け閉め" if meta.get("aligned") else "後: 声からあいうえお + 拍ごとの開け閉め"}
             segs = meta.get("segments") or []
             for k in range(n):
-                fr = Image.new("RGB", (args.size * 2, args.size), hex_rgb(args.bg))
+                fr = Image.new("RGB", (args.size * len(cols), args.size), hex_rgb(args.bg))
                 for c, key in enumerate(cols):
                     fr.paste(Image.open(tmp / f"{key}_{k:05d}.jpg"), (c * args.size, 0))
                     row = cols[key][min(len(cols[key]) - 1, k * SUB)]
                     d = ImageDraw.Draw(fr)
                     d.text((c * args.size + 14, 10), name[key], fill=(20, 20, 20), font=font)
-                    kana = next((g["kana"] for g in segs if g["t0"] <= k / args.fps < g["t1"]), "") if key == "new" else ""
-                    d.text((c * args.size + 14, args.size - font.size - 16), ("・" if row["open"] < 0.16 else "あいうえお"[VOW.index(row["vowel"])]) + f"  開き {row['open']:.2f}" + (f"   今の拍: {kana or '(間)'}" if segs and key == "new" else ""), fill=(20, 20, 20), font=font)
+                    kana = next((g["kana"] for g in segs if g["t0"] <= k / args.fps < g["t1"]), "") if key != "old" else ""
+                    d.text((c * args.size + 14, args.size - font.size - 16), ("・" if row["open"] < 0.16 else "あいうえお"[VOW.index(row["vowel"])]) + f"  開き {row['open']:.2f}" + (f"   今の拍: {kana or '(間)'}" if segs and key != "old" else ""), fill=(20, 20, 20), font=font)
                 fr.save(tmp / f"cmp_{k:05d}.jpg", quality=95)
             pat = "cmp_%05d.jpg"
         else:
@@ -509,17 +521,23 @@ def cmd_render(args):
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(args.fps), "-i", str(tmp / pat), "-i", str(args.audio),
                         "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "17", "-c:a", "aac", "-b:a", "160k",
                         "-r", str(args.fps), str(out)], check=True)
-        if meta.get("segments") and "new" in geom:
+        for key, mt in metas.items():
+            if not mt.get("segments") or key not in geom:
+                continue
             # 書き出したコマで確かめる: 閉じるべき所(ま・ば・ぱ行の子音・その前の ん・っ)に口が閉じたコマがあるか / 拍の母音の所に口が開いたコマがあるか
-            g, lead, fps = geom["new"], OPT["lead"], args.fps
+            g, lead, fps = geom[key], OPT["lead"], args.fps
             fr = lambda t0, t1: range(max(0, math.floor((t0 - lead) * fps)), min(len(g), math.ceil((t1 - lead) * fps) + 2))
-            shut = [x for x in meta["segments"] if x.get("closed")]
-            vs = [x for x in meta["segments"] if x["type"] == "V"]
-            print(f"書き出したコマ: 閉じるべき所で口が閉じた {sum(any(not g[k][0] for k in fr(x['t0'], x['t1'])) for x in shut)}/{len(shut)}・"
-                  f"拍の母音で口が開いた {sum(any(g[k][0] for k in fr(x['t0'], x['t1'])) for x in vs)}/{len(vs)}")
+            shut = [x for x in mt["segments"] if x.get("closed")]
+            vs = [x for x in mt["segments"] if x["type"] == "V"]
+            mm = mora_metrics(mt, mt["open"], mt["step"], 0)
+            fo = [r["open"] for r in cols[key]][::SUB]
+            print(f"[{name[key]}] 開け閉め {mm['opens'] / mm['speech']:.1f} 回/秒(拍 {mm['mora_rate']:.1f}/秒)・閉じるべき所で開きが 0.16 より下がった {mm['shut_ok']}/{mm['shut']}・"
+                  f"書き出したコマで口が閉じた {sum(any(not g[k][0] for k in fr(x['t0'], x['t1'])) for x in shut)}/{len(shut)}・拍の母音で口が開いた {sum(any(g[k][0] for k in fr(x['t0'], x['t1'])) for x in vs)}/{len(vs)}・"
+                  f"1 コマの開きの変化 最大 {max(abs(b - a) for a, b in zip(fo, fo[1:])):.2f}・95% {sorted(abs(b - a) for a, b in zip(fo, fo[1:]))[int(len(fo) * 0.95)]:.2f}")
         # 確かめ: 絵のコマと口の値のずれ・音声と絵の始まりと長さ
-        key = "new" if "new" in cols else "old"
-        crop = f"iw/2:ih*0.9:{'iw/2' if key == 'new' else 0}:ih*0.06" if args.compare else None
+        key = list(cols)[-1]
+        N = len(cols)
+        crop = f"iw/{N}:ih*0.9:{N - 1}*iw/{N}:ih*0.06" if N > 1 else None
         lag, table, nf = check_sync(out, [r["open"] for r in cols[key]][::SUB], args.fps, tmp, crop)
         pr = probe(out)
         dv, da = float(pr["video"]["duration"]), float(pr["audio"]["duration"])
@@ -527,7 +545,7 @@ def cmd_render(args):
         lead = OPT["lead"]
         print(f"{out}  {n} コマ・{args.fps} fps")
         for k, g in geom.items():
-            print(f"口の絵({'前の作り' if k == 'old' else '声からあいうえお'}): " + mouth_jumps(g, args.fps))
+            print(f"口の絵({name.get(k, k)}): " + mouth_jumps(g, args.fps))
         print(f"絵が、入れた口の値より遅れているコマ数: {lag:+.2f} コマ(口のなめらかな切り替えの分。相関 " + " ".join(f"{k:+d}:{v:.2f}" for k, v in table.items()) + ")")
         print(f"始まり: 絵 {sv:.3f} 秒・音声 {sa:.3f} 秒(差 {abs(sv - sa) * args.fps:.2f} コマ)/ 長さ: 絵 {dv:.3f} 秒・音声 {da:.3f} 秒")
         net = lag - lead * args.fps
@@ -554,11 +572,13 @@ def main():
     r.add_argument("--compare", nargs="?", const="level", help="左に前・右に後を並べる。値なし = 前は声の大きさだけ / <git の rev> = 前はその版の lipsync.js")
     r.add_argument("--text", help="読みがな(ひらがな・カタカナ。長音は ー、息つぎは 、。)かそのファイル。あると強制アラインメント(拍ごとに時刻を割り当てる)")
     r.add_argument("--cases", help="読みがなの表(docs/qa/lipsync/cases_ai.json の形)。--audio と同じファイルの kana を使う")
+    r.add_argument("--softs", help="やわらかさの段を横に並べて比べる(例: 0,1,2。0 = 今まで / 1 = やわらか / 2 = もっとやわらか。--text が要る)")
     r.add_argument("--seed", type=int, default=7)
     r.add_argument("--lead", type=float, default=0.03, help="口の値を声より何秒早く入れるか(口のなめらかな切り替えで遅れる分 + 人の口が音より先に動く分)")
     r.add_argument("--no-smooth", action="store_true", help="口のなめらかな切り替え(visemes.smooth)を切って撮る(比べる用)")
     r.add_argument("--rev", help="パペットをこの版(git の rev)の puppet.js・rig.json で作る(前の版と比べる時)")
     g = sub.add_parser("graph"); g.add_argument("--audio", required=True); g.add_argument("--out", required=True); g.add_argument("--text")
+    g.add_argument("--softs", help="やわらかさの段を重ねる(例: 0,1,2)")
     g.add_argument("--before", help="前の版(git の rev)の開きも青で重ねる"); g.add_argument("--row", type=float, default=5.5, help="1 段に描く秒")
     for q in (a, s, r, g):
         q.add_argument("--opt", default="{}")
