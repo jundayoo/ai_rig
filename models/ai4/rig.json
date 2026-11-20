@@ -751,9 +751,9 @@
     300
    ],
    "hz": 1.05,
-   "damping": 0.7,
-   "gain": 0.9,
-   "maxPx": 25,
+   "damping": 0.35,
+   "gain": 2,
+   "maxPx": 60,
    "exp": 1.5,
    "idlePx": 0.8
   },
@@ -767,9 +767,9 @@
     300
    ],
    "hz": 0.92,
-   "damping": 0.7,
-   "gain": 0.9,
-   "maxPx": 25,
+   "damping": 0.35,
+   "gain": 2,
+   "maxPx": 60,
    "exp": 1.5,
    "idlePx": 0.8
   },
