@@ -36,6 +36,7 @@ keyforms.src.json(手で書く元。models/ai4/):
   refs.mirror { "-1,0": "1,0", "-1,1": "1,1", "-1,-1": "1,-1" }(左右対称のキャラ: そのキーは解かず、元のキーの形を左右に裏返して作る。軸は refs.mirrorX か rig の head.center)
   pins の field: "wrap"(頭の後ろにある髪 = 後ろ髪): 外の輪郭は見本の輪郭どおり、中へ入るほど親(頭のデフォーマ)と一緒に回り込む(follow.wrap { r, head, rim }。wrap_t / wrap_q)。
              grid { step } = 止める点をデフォーマの箱に step px おきに自動で置く、rim { step, w } = 絵の外の輪郭の上にも置く(重み w)
+  pins の field: "as:<層>": その層(先に解けるデフォーマの部品)の同じ点と同じ位置にする(頭のてっぺんの髪の左右の端・毛先 → 後ろ髪の同じ所。線を切らない)
   treeAllow  { デフォーマ: 理由 }(頭について行く部品なのに、わざと頭のデフォーマの子にしない物。点検は kf_tool.py tree)
   refs.diag  { "1,1": 見本, ... }(斜めの見本。ある向きは、斜めのキーを見本から直接解く。上下・左右のキーは解き直さない)
   diag       { position: "ref"(頭の動く量も見本どおり)か "additive"(動く量は足し合わせのまま、形だけ見本), lidW: まぶたの線の目印の重み }
@@ -373,7 +374,14 @@ def wrap_t(src, info, layer):
         xs = np.nonzero(a[int(F.get("vertical", {}).get("fromY", 290))])[0]; R = W.get("r", 1.0) * (xs.max() - xs.min()) / 2
         d = ndi.distance_transform_edt(np.pad(a, 1))[1:-1, 1:-1]
         # rim px までは 0(外の輪郭の線そのものは見本どおりに置く。縁で急に立ち上がる形は格子で表せず、輪郭がずれる)
-        _WRAP[layer] = (np.sqrt(1 - (1 - np.clip((d - W.get("rim", 0)) / R, 0, 1)) ** 2), float(R))
+        t = np.sqrt(1 - (1 - np.clip((d - W.get("rim", 0)) / R, 0, 1)) ** 2)
+        if W.get("pole", True):
+            # 頭頂(回転の軸の真上)へ行くほど、横の動きは小さい: 丸い頭を縦の軸で回すと、面の上の点の横の動きは、その高さの輪切りの半径に比例する。
+            # 目の高さより上の行は、その行の絵の幅の半分 ÷ R を掛ける(頭頂で 0 に近づく。じゅん「真ん中だから基本ほぼ動かないはず　向きが変わるくらい」F31)
+            yy = int(F.get("vertical", {}).get("fromY", 290)); half = np.array([(np.nonzero(r)[0].max() - np.nonzero(r)[0].min()) / 2 if r.any() else 0.0 for r in a])
+            k = np.ones(len(half)); k[:yy] = np.clip(half[:yy] / R, 0, 1); pole = ndi.gaussian_filter1d(k, 4)
+        else: pole = np.ones(a.shape[0])
+        _WRAP[layer] = (t, float(R), pole)
     return _WRAP[layer]
 
 
@@ -382,9 +390,10 @@ def wrap_q(src, S, info, it, key, parent):
     動き = 見本の外の輪郭から測った場 ×(1 − t)+ 親(頭)がその点を動かす量 × t(t = wrap_t。輪郭では見本どおり、中へ入るほど頭と一緒に回り込む)。
     首の高さ follow.neckY より下の点は、真上の首の高さの点の動きを元にする(垂れた髪は根元の動きについて行く)。そこから先(毛先へ減らす・上下で寄せる)は hang_q と同じ"""
     F = src["follow"]; p = it["p"]; pp = [float(np.clip(p[0], 0, 959)), float(min(p[1], F.get("neckY", 440)))]
-    t = float(wrap_t(src, info, it["layer"])[0][int(pp[1]), int(pp[0])]) * F["wrap"].get("head", 1.0)
+    Wt = wrap_t(src, info, it["layer"]); t = float(Wt[0][int(pp[1]), int(pp[0])]) * F["wrap"].get("head", 1.0)
+    tv = np.array([t * float(Wt[2][int(pp[1])]), t])          # 横だけ、頭頂へ行くほど小さく(縦は今までどおり)
     o = np.array(S[key](pp, "outline")); h = chain(parent, np.array([pp], float))[0] - pp
-    return hang_q(src, S, info, p, key, it["layer"], "outline", s=(1 - t) * o + t * h)
+    return hang_q(src, S, info, p, key, it["layer"], "outline", s=(1 - tv) * o + tv * h)
 
 
 def def_targets(src, info, items, ax):
@@ -480,6 +489,9 @@ def solve_key(src, info, key, lms, contours, refs, log, S=None):
                 d.off[:] = 0; continue
             for i in mine:
                 if i.get("pin") and i.get("field") == "wrap": i["q"] = wrap_q(src, S, info, i, key, d.parent)
+                # field "as:<層>": その層(先に解けるデフォーマの部品)の同じ点と同じ位置に。頭のてっぺんの髪の左右の端・毛先を、後ろ髪の同じ所につなげて、線を切らない(F31)
+                if i.get("pin") and str(i.get("field", "")).startswith("as:"):
+                    i["q"] = chain(defs[part_def(i["field"][3:])], np.array([i["p"]], float))[0].tolist()
             P, Q, w = targets(mine)
             d.solve(P, inv_chain(d.parent, Q), w)
 
@@ -769,6 +781,9 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
             mine = [i for i in items + extra if part_def(i["layer"]) == name]
             if not mine: continue
             # 頭の後ろにある髪(field: "wrap")は、親(頭)が解けた後に、斜めの見本の輪郭と親の動きから目標を決める(上下左右のキーと同じ決まり)
+            for i in mine:
+                if i.get("pin") and str(i.get("field", "")).startswith("as:"):
+                    i["q"] = chain(defs[part_def(i["field"][3:])], np.array([i["p"]], float))[0].tolist()
             wr = [i for i in mine if i.get("pin") and i.get("field") == "wrap"]
             for i in wr: i["q"] = wrap_q(src, S, info, i, key, d.parent); i["fromOutline"] = True
             if wr:

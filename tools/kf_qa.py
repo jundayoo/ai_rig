@@ -613,18 +613,28 @@ async def lockfollow(args):
 async def crown(args):
     """頭頂(頭の回転の中心の真上)の部品が動きすぎていないかの点検(F31。じゅん「デフォーマがおかしいんだ」「シンプルに動きすぎ」「真ん中だから基本ほぼ動かないはず　向きが変わるくらい」)。
     頭のてっぺんの髪(hair top。あれば)と後ろ髪の頭頂の点の横の動きを、全部のキー(上下左右・斜め)で、顔の真ん中(目の高さ)の横の動きと比べる。
-    決まり: |頭頂の横の動き| ÷ |顔の真ん中の横の動き| が crown.ratio(0.2)以下(顔が 5px 以上横に動くキーで)・頭のてっぺんの髪と後ろ髪の頭頂のずれが crown.gap(8px)以下。外れ = 終了コード 1"""
+    決まり: |頭頂の横の動き| ÷ |顔の真ん中の横の動き| が crown.ratio(0.2)以下(顔が 5px 以上横に動くキーで。同じ点で比べる)・
+    頭のてっぺんの髪と後ろ髪の線のつながり(重なっている所の点の横のずれ)が、横に向くキーで crown.join(3px)以下。外れ = 終了コード 1"""
     import numpy as np
     src = json.loads((MODEL / "keyforms.src.json").read_text()); Q = {"ratio": 0.2, "gap": 8, **src.get("crown", {})}
     model = json.loads((MODEL / "model.json").read_text()); names = [l["name"] for l in model["layers"]]; bh = next(l for l in model["layers"] if l["name"] == "back hair")
-    cx = 482; a = np.asarray(Image.open(MODEL / bh["file"]).convert("RGBA"))[..., 3] > 128; top = bh["y"] + int(np.nonzero(a[:, cx - bh["x"]])[0].min())
-    pts = [("後ろ髪の頭頂", "back hair", cx, top + 10)] + ([("頭のてっぺんの髪", "hair top", cx, top + 28)] if "hair top" in names else []) + [("顔の真ん中", "face", cx, 290)]
+    cx = 482; a = np.asarray(Image.open(MODEL / bh["file"]).convert("RGBA"))[..., 3] > 128; top = bh["y"] + int(np.nonzero(a[:, cx - bh["x"]])[0].min()); join = []
+    if "hair top" in names:
+        ht = next(l for l in model["layers"] if l["name"] == "hair top"); ha = np.asarray(Image.open(MODEL / ht["file"]).convert("RGBA"))[..., 3] > 128
+        top = max(top, ht["y"] + int(np.nonzero(ha[:, cx - ht["x"]])[0].min()))            # 2 つの部品の同じ点で比べる
+        join = [[float(ht["x"] + x), float(ht["y"] + y)] for y in range(4, ha.shape[0], 16) for x in range(4, ha.shape[1], 16) if ha[y, x]
+                and 0 <= ht["y"] + y - bh["y"] < a.shape[0] and a[ht["y"] + y - bh["y"], ht["x"] + x - bh["x"]]]      # 頭のてっぺんの髪と後ろ髪が重なっている所の点(16px おき)
+    pts = [("後ろ髪の頭頂", "back hair", cx, top + 8)] + ([("頭のてっぺんの髪", "hair top", cx, top + 8)] if "hair top" in names else []) + [("顔の真ん中", "face", cx, 290)]
     keys = [("右", 1, 0), ("左", -1, 0), ("上", 0, 1), ("下", 0, -1), ("右上", 1, 1), ("右下", 1, -1), ("左上", -1, 1), ("左下", -1, -1)]
     async with Page() as pg:
         pup = ([("前", "cb", args.before)] if args.before else []) + [("後", "ca", None)]; res = {}
         for nm, k, rev in pup:
             await pg.puppet(k, rev=rev); items = [[l, x, y] for _, l, x, y in pts]; r0 = np.array(await pg.points(k, items, {}))
-            for kn, ax, ay in keys: res[nm, kn] = np.array(await pg.points(k, items, {"angleX": ax, "angleY": ay})) - r0
+            for kn, ax, ay in keys:
+                res[nm, kn] = np.array(await pg.points(k, items, {"angleX": ax, "angleY": ay})) - r0
+                if join:
+                    v = {"angleX": ax, "angleY": ay}; d = np.array(await pg.points(k, [["hair top", *q] for q in join], v)) - np.array(await pg.points(k, [["back hair", *q] for q in join], v))
+                    res[nm, kn, "join"] = (float(np.abs(d[:, 0]).mean()), float(np.abs(d[:, 0]).max()))
     print("頭頂の点の動き(px。横, 縦)。かっこ = 横の動き ÷ 顔の真ん中の横の動き\n")
     print("| 向き | " + " | ".join(f"{nm}: " + "・".join(n for n, *_ in pts[:-1]) + "・顔の真ん中" for nm, _, _ in pup) + " |\n|---|" + "---|" * len(pup)); bad = 0
     for kn, ax, ay in keys:
@@ -634,10 +644,16 @@ async def crown(args):
             for i in range(len(pts) - 1):
                 r = abs(m[i, 0]) / abs(f) if abs(f) >= 5 else None; cs.append("({:+.1f}, {:+.1f})".format(*m[i]) + (f"({r:.2f})" if r is not None else ""))
                 if nm == "後" and r is not None and r > Q["ratio"]: bad += 1
-            if nm == "後" and len(pts) == 3 and np.hypot(*(m[0] - m[1])) > Q["gap"]: bad += 1
             cells.append("・".join(cs) + "・({:+.1f}, {:+.1f})".format(*m[-1]))
         print(f"| {kn} | " + " | ".join(cells) + " |")
-    print(f"\n後: 決まり(比 {Q['ratio']} 以下・2 つの頭頂のずれ {Q['gap']}px 以下)から外れた所 = {bad} 個")
+    if join:
+        # 線のつながり: 頭のてっぺんの髪の点 − 同じ場所の後ろ髪の点(横)。横に向くキー(左右・斜め)で join px 以下(じゅん「毛先のほうは後ろ髪の線に繋げて切れないように」)
+        print(f"\n頭のてっぺんの髪と後ろ髪の線のつながり(重なっている所の {len(join)} 点。頭のてっぺんの髪の点 − 同じ場所の後ろ髪の点 の横のずれ px。平均 / 最大)\n\n| 向き | " + " | ".join(nm for nm, _, _ in pup) + f" | 決まり |\n|---|" + "---|" * (len(pup) + 1))
+        for kn, ax, ay in keys:
+            lim = Q.get("join", 3) if ax else None
+            print(f"| {kn} | " + " | ".join("{:.1f} / {:.1f}".format(*res[nm, kn, "join"]) for nm, _, _ in pup) + f" | {'最大 ' + str(lim) + 'px 以下' if lim else '(上下は見るだけ)'} |")
+            if lim and res["後", kn, "join"][1] > lim: bad += 1
+    print(f"\n後: 決まり(比 {Q['ratio']} 以下・線のつながり {Q.get('join', 3)}px 以下)から外れた所 = {bad} 個")
     if bad: sys.exit(1)
 
 
