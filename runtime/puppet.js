@@ -19,6 +19,7 @@ export const PARAMS = {
   pupilSize:{ min: 0.3, max: 2, def: 1 },
   irisWobble:{ min: 0, max: 1, def: 0 },
   irisSwirl:{ min: 0, max: 1, def: 0 },
+  irisPulse:{ min: 0, max: 1, def: 0 },
 };
 
 const ZERO2 = [0, 0];
@@ -543,11 +544,19 @@ export class Puppet {
     }
     // 黒目の変形: スライダーの値に、表情の iris(size / pupil は倍率、wobble / swirl は足す)を重みで混ぜる
     const I = { size: v.irisSize, pupil: v.pupilSize, wobble: v.irisWobble, swirl: v.irisSwirl, t: this.time };
+    let pulse = v.irisPulse;
     for (const [n, e] of Object.entries(r.expressions || {})) {
       const w = this.exprW?.[n] || 0, ei = e.iris;
       if (!ei || !w) continue;
       I.size *= lerp(1, ei.size ?? 1, w); I.pupil *= lerp(1, ei.pupil ?? 1, w);
-      I.wobble += (ei.wobble || 0) * w; I.swirl += (ei.swirl || 0) * w;
+      I.wobble += (ei.wobble || 0) * w; I.swirl += (ei.swirl || 0) * w; pulse += (ei.pulse || 0) * w;
+    }
+    // ドキドキ: 心臓の「ドクン・ドクン」(2 つ打ち)に合わせて瞳孔(と黒目を少し)が開く
+    const PU = r.irisFx?.pulse;
+    if (PU && pulse > 0) {
+      const ph = (this.time * PU.bpm / 60) % 1, g = (c, s) => Math.exp(-(((ph - c) / s) ** 2));
+      const beat = g(0.05, 0.06) + 0.6 * g(0.3, 0.06);
+      I.pupil *= 1 + Math.min(pulse, 1) * PU.amp * beat; I.size *= 1 + Math.min(pulse, 1) * PU.size * beat;
     }
     S.iris = I;
     return S;
@@ -591,6 +600,11 @@ export class Puppet {
         }
       }
       if (I.size !== 1) { x = cx + (x - cx) * I.size; y = cy + (y - cy) * I.size; }
+      // 横向き: 黒目を横に細く(向いた先の奥の目ほど細い)
+      if (F.turn && S.ax) {
+        const far = S.ax > 0 ? side === 1 : side === 0;
+        x = cx + (x - cx) * (1 - Math.abs(S.ax) * (far ? F.turn.far : F.turn.near));
+      }
       if (I.wobble) {
         // 水面のゆらぎ(涙でうるうる)。黒目の縁は動かさず、中だけ揺らす
         const W = F.wobble, t = I.t * W.speed, ox = x;

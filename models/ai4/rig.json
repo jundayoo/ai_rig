@@ -747,6 +747,17 @@
    "iris": {
     "swirl": 1
    }
+  },
+  "doki": {
+   "label": "ドキドキ",
+   "show": [
+    "blush"
+   ],
+   "hide": [],
+   "iris": {
+    "pulse": 1,
+    "size": 1.04
+   }
   }
  },
  "reviewParents": {},
@@ -1073,7 +1084,16 @@
     0.85
    ]
   },
-  "swirlSpin": -240
+  "swirlSpin": -240,
+  "pulse": {
+   "bpm": 80,
+   "amp": 0.35,
+   "size": 0.03
+  },
+  "turn": {
+   "near": 0.06,
+   "far": 0.14
+  }
  },
- "_irisFxDoc": "黒目の変形。centers/r = 黒目の楕円(左右)、pupil = 瞳孔の楕円と、拡大が元に戻る距離(瞳孔の半径の倍数)。swirlDeg = ぐるぐる 1 の時に真ん中が回る角度、swirlSpin = 渦が回り続ける速さ(度/秒)、wobble = うるうるの揺れ(px・速さ・波の細かさ)。表情の iris: {size, pupil, wobble, swirl} で表情ごとにも足せる"
+ "_irisFxDoc": "黒目の変形。centers/r = 黒目の楕円(左右)、pupil = 瞳孔の楕円と、拡大が元に戻る距離(瞳孔の半径の倍数)。swirlDeg = ぐるぐる 1 の時に真ん中が回る角度、swirlSpin = 渦が回り続ける速さ(度/秒)、wobble = うるうるの揺れ(px・速さ・波の細かさ)。表情の iris: {size, pupil, wobble, swirl} で表情ごとにも足せる。pulse = ドキドキ(心拍 bpm・瞳孔の開き amp・黒目の開き size)、turn = 横を向いた時に黒目を横に細くする割合(手前の目 near・奥の目 far、angleX ±1 の時)"
 }

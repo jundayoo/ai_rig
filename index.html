@@ -93,7 +93,7 @@ fit();
 addEventListener('resize', () => { fit(); puppet.render(); });
 
 // ---- UI ----
-const LABEL = { breath: '呼吸', angleX: '首 左右', angleY: '首 上下', angleZ: 'かしげ', eyeOpenL: '目 右側', eyeOpenR: '目 左側', eyeX: '目線 左右', eyeY: '目線 上下', mouthOpen: '口', irisSize: '黒目の大きさ', pupilSize: '瞳孔', irisWobble: 'うるうる', irisSwirl: 'ぐるぐる' };
+const LABEL = { breath: '呼吸', angleX: '首 左右', angleY: '首 上下', angleZ: 'かしげ', eyeOpenL: '目 右側', eyeOpenR: '目 左側', eyeX: '目線 左右', eyeY: '目線 上下', mouthOpen: '口', irisSize: '黒目の大きさ', pupilSize: '瞳孔', irisWobble: 'うるうる', irisSwirl: 'ぐるぐる', irisPulse: 'ドキドキ' };
 const rows = {};
 const sl = document.getElementById('sliders');
 for (const [k, p] of Object.entries(PARAMS)) {
