@@ -919,10 +919,10 @@
   "sideL": {
    "rootY": 158,
    "tipY": 553,
-   "rootX": 359,
+   "rootX": 326,
    "hz": 1.0,
-   "damping": 0.35,
-   "gain": 1,
+   "damping": 0.2,
+   "gain": 0.85,
    "maxPx": 60,
    "exp": 1.6,
    "idlePx": 1.4,
@@ -933,16 +933,17 @@
      482,
      290
     ],
-    "mix": 0.6
-   }
+    "mix": 0
+   },
+   "_doc": "F30(じゅん「まだ逆やで」「毛先の方がね」2026-11-21): 横の房は headDrive.mix 0(頭の動きを混ぜない)・gain 0.85・damping 0.2・rootX は房の外の縁の列(630 / 326 = 房でいちばん動かない所)。前は mix 0.6・gain 1・damping 0.35・rootX 604 / 359 で、首を振り始めた時に、頭より動かない毛先が頭と逆へ蹴られていた(正面 → 右で向いている側の毛先 −8.5px・左 → 右で手前の毛先 −19.6px。蹴り ≈ gain × mix ×(頭 − 自分の動き))。後ろ髪 tailL / tailR はそのまま。測り方は tools/kf_lockflow.py sway"
   },
   "sideR": {
    "rootY": 158,
    "tipY": 553,
-   "rootX": 604,
+   "rootX": 630,
    "hz": 1.0,
-   "damping": 0.35,
-   "gain": 1,
+   "damping": 0.2,
+   "gain": 0.85,
    "maxPx": 60,
    "exp": 1.6,
    "idlePx": 1.4,
@@ -953,8 +954,9 @@
      482,
      290
     ],
-    "mix": 0.6
-   }
+    "mix": 0
+   },
+   "_doc": "sideL の _doc"
   },
   "tailL": {
    "rootY": 231,
