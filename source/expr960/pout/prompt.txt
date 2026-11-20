@@ -1,0 +1,13 @@
+Edit the FIRST attached image using ONLY your built-in image_gen tool. Make ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+Three images are attached. The FIRST is a 1024x1024 crop of an anime girl's angry face (her front bangs are hidden on purpose). The SECOND is a mask of the same size: WHITE = the only areas you may change (her mouth and her two cheeks), BLACK = must stay pixel-identical to the first image. The THIRD is a REFERENCE from a different artist showing the expression to copy: a pouty angry girl puffing out her cheeks. Copy only the SHAPES of the mouth and the cheek blush from the reference, NOT its colors or drawing style.
+
+EDIT: make her look like she is puffing her cheeks out in a cute pout (angry, cheeks full of air).
+- Mouth: replace her mouth with one short, THIN closed line, the same width as her current mouth: the middle of the line has a small sharp peak pointing UP (like a tiny upside-down V), and both ends flick slightly UP. Like the reference mouth. Closed mouth: no teeth, no opening, no inside of the mouth. Same thin dark-brown line color as her current mouth line.
+- Cheeks: on both cheeks, stronger and rounder pink blush ovals (cheeks full of air), soft edges, with a few very faint short diagonal hatch lines in the blush, like the reference. Use a pink that fits her skin (like her current faint blush, just stronger).
+
+KEEP: the same girl, same art style, same colors and thin brown line art. Everything outside the white mask stays pixel-identical: the exact same square framing, scale and position, eyes, eyebrows, nose, face outline, skin, ears, hair, hoodie, background. No anger marks, no tears, no sweat, no bangs, no text.
+
+When finished, print done.

@@ -184,10 +184,15 @@
    "role": "ear"
   },
   "face": {
-   "role": "face"
+   "role": "face",
+   "puff": true
   },
   "blush": {
    "role": "face"
+  },
+  "m_blush_angry": {
+   "role": "face",
+   "puff": true
   },
   "eyewhite": {
    "role": "feature",
@@ -437,7 +442,8 @@
    "show": [
     "m_eyes_angry",
     "m_brow_angry",
-    "m_mouth_angry"
+    "m_mouth_angry",
+    "m_blush_angry"
    ],
    "hide": [
     "eyewhite",
@@ -447,7 +453,20 @@
     "eye_close-l",
     "eyebrow",
     "mouth_close"
-   ]
+   ],
+   "puff": {
+    "px": 7,
+    "y": [
+     328,
+     372,
+     410
+    ],
+    "cx": 482,
+    "inner": [
+     30,
+     75
+    ]
+   }
   },
   "sad2": {
    "label": "しょんぼり2",
@@ -761,5 +780,6 @@
     ]
    }
   }
- }
+ },
+ "_puffDoc": "expressions.<名前>.puff: ほっぺの膨らみ。layers の puff: true の部品(顔・頬の赤み)を、頬の高さ y=[始め, 一番, 終わり] で中心 cx から離れた所ほど(inner=[動き始め, 全部] の横の距離)外へ px 押す。表情の重みで混ぜる"
 }

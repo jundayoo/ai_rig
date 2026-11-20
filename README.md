@@ -56,6 +56,7 @@ puppet.update(dt); puppet.render();
 - `visemes`(ai4): 口パクの絵(mesh-avatar-studio で描いた あ・半開きのあ・い・お)。mouthOpen が `minOpen` 未満は閉じ口、上は母音の絵 1 枚に重ねずに入れ替える。母音は `puppet.setVowel('a'|'i'|'u'|'e'|'o')`(u は お を細く、e は 半開きのあ を広く)。画面では母音のボタンと a/i/u/e/o のキー
 - `brows`(ai4): 表情の `brow: { y, tilt }` で眉のレイヤーを上下・傾ける(+tilt で眉頭が下がる)
 - ai4 の angry(おこ)の目と眉は `tools/make_angry.py`(prep → Codex の image_gen で前髪なしの顔とマスクから描く → add)。眉 `m_brow_angry` は前髪の上に乗る(漫符のように前髪越しに見える)
+- ai4 の angry の口とほっぺは `tools/make_angry_mouth.py`(prep → Codex の image_gen で目標の動画の見本どおりのむくれ口・強い頬の赤み → add)。口 `m_mouth_angry` は差し替え、赤み `m_blush_angry` は顔と一緒に動く膜。ほっぺの輪郭のふくらみはメッシュで `expressions.angry.puff`(layers の `puff: true` の部品を頬の高さだけ外へ押す)。確認の絵 `docs/qa/mouth_expr/angry2.png`
 - ai4 の `m_*` のレイヤーは `python3 tools/import_mesh_expr.py` で mesh-avatar-studio の projects/ai から作る(元の絵と ai4 は同じ絵の 0.4231 倍。確認の絵は `docs/qa/mouth_expr/`)
 - `exprBlink`(ai4): 表情の時のまばたき。目の開き(eyeOpenL/R の平均)が `at` 未満の一瞬だけ、表情の目のレイヤー(`hide`)を消して閉じ目(`show`)に入れ替える(重ねない)。目を開いている時・表情でない時は前と同じ。閉じ目は angry・sad2・surprise2 が mesh の `m_eyes_closed`、古い表情(surprised・sad・half・shy)は `tools/redraw_closed_eyes.py`(prep → Codex の image_gen でその表情のまま目を閉じた絵 → add)で描いた閉じ目の線だけを取り込み、目の所の肌は周りの肌からなめらかに埋めた `closed_*`(眉は残る。確認の絵は `docs/qa/blink/`。前の作り方 `make_closed_eyes.py` は目の範囲を出すのに使う)
 - role の `headAxis` `{ angleX, angleY, angleZ }`: その部品が頭の向きにどれだけついて行くか(省くと 1 で前と同じ)。ai4 の首は `angleX: 0.1, angleZ: 0.5`(左右に振っても首はほぼ動かさず、あごだけが首の上を横へ動く。確認の絵は `docs/qa/neck/`)。`head.turn` の時は平行移動の分だけに効く

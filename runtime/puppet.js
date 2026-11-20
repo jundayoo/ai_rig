@@ -530,6 +530,12 @@ export class Puppet {
       const w = this.exprW?.[n] || 0;
       if (e.brow && w) { S.browY += (e.brow.y || 0) * w; S.browTilt += (e.brow.tilt || 0) * w; }
     }
+    // ほっぺの膨らみ(expressions.<名前>.puff): 表情の重みで混ぜる
+    S.puff = 0;
+    for (const [n, e] of Object.entries(r.expressions || {})) {
+      const w = this.exprW?.[n] || 0;
+      if (e.puff && w) { S.puff += e.puff.px * w; S.puffCfg = e.puff; }
+    }
     return S;
   }
 
@@ -570,6 +576,13 @@ export class Puppet {
       const B = r.brows, R = x >= B.splitX, ctr = B.centers[R ? 1 : 0];
       const inward = (x - ctr[0]) * (R ? -1 : 1);
       y += inward * Math.tan(S.browTilt * Math.PI / 180) - S.browY;
+    }
+    // ほっぺの膨らみ: 頬の高さ(y0〜peak〜y1)だけ、中心から離れた所ほど外へ押す(layers の puff: true の部品だけ)
+    if (c.puff && S.puff) {
+      const P = S.puffCfg, [y0, yp, y1] = P.y;
+      const t = y < yp ? smooth(y0, yp, y) : 1 - smooth(yp, y1, y);
+      const dx = x - P.cx;
+      if (t > 0) x += Math.sign(dx) * S.puff * t * smooth(P.inner[0], P.inner[1], Math.abs(dx));
     }
     // 体(呼吸)
     const bx = x, by = y + this._breathDy(y, S);

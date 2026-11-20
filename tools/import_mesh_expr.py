@@ -17,8 +17,9 @@ S, TX, TY = 0.42309988, 216.9138191, 67.04892035   # 1254 → 960(瞳 2 つ・�
 # mesh の名前 → ai4 のレイヤー名。_0/_1 の目は 1 枚にまとめる
 # 半目(eyes_half)は使わない: 怒りは make_angry.py で描き直した(半目は眠そうに見えた)
 EYES = {"m_eyes_sad": "eyes_sad", "m_eyes_surprise": "eyes_surprise", "m_eyes_closed": "eyes_closed"}   # 閉じ目は表情の時のまばたき用
+# 怒りの口(m_mouth_angry)は make_angry_mouth.py で描き直した(むくれ口)ので作らない
 MOUTHS = {"m_mouth_a": "mouth_a", "m_mouth_a_half": "mouth_a_half", "m_mouth_i": "mouth_i",
-          "m_mouth_o": "mouth_o", "m_mouth_angry": "mouth_angry", "m_mouth_sad": "mouth_sad"}
+          "m_mouth_o": "mouth_o", "m_mouth_sad": "mouth_sad"}
 
 
 def compose_ai4():
