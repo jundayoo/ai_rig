@@ -343,7 +343,13 @@ def follow_motion(src, lms, refs=None):
 def hang_q(src, S, info, p, key, layer, mode="outline"):
     """垂れた髪の点(止める点の hang: true)が、その向きで描かれる位置。follow.neckY より上は頭についた髪の動きそのまま、そこから follow.tipY(毛先)で follow.tip 倍まで減らす。
     上を向くと内へ・下を向くと外へ、真ん中からの離れ × follow.spread だけ寄せる。首より下の動きの元は、首の高さでの頭についた髪の動き(場は下の端で止まる)"""
-    F = src.get("follow", {}); ay = int(key.split(",")[1]); s = S[key](p, mode)
+    F = src.get("follow", {}); ay = int(key.split(",")[1]); s = list(S[key](p, mode))
+    # follow.vertical: 垂れた髪の縦の動きは、fromY(目の高さ)から toY(首の高さ)にかけて、見本の輪郭から測った場 → 頭と一緒(目の動き × follow.ratio)へ切り替える。
+    # 輪郭の場は、横の輪郭に沿った向き(縦)を測れないので、上向きで首の高さの縦の動きが 0 になり、垂れた髪が上下で動かなくなる(F08 の戻り)
+    V = F.get("vertical")
+    if V:
+        b = float(np.clip((p[1] - V["fromY"]) / (V.get("toY", F.get("neckY", 440)) - V["fromY"]), 0, 1)); b = b * b * (3 - 2 * b)
+        s[1] += (S[key](p, "head")[1] - s[1]) * b
     f = float(np.interp(p[1], [F.get("neckY", 440), F.get("tipY", 918)], [1, F.get("tip", 0.25)]))
     t = float(np.clip((p[1] - F.get("neckY", 440)) / (F.get("tipY", 918) - F.get("neckY", 440)), 0, 1))
     spread = -ay * F.get("spread", 0) * t * (p[0] - F.get("centerX", 482))
