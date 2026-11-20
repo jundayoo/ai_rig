@@ -21,7 +21,9 @@ keyforms.src.json(手で書く元。models/ai4/):
   parts      { レイヤー名: { deformer, alpha, order } }(そのまま cubism.json に写す)
   landmarks  [{ name, layer, p: [x, y], q: { "1,0": [x, y] } か d: { "1,0": [dx, dy] }, w }](手で読んだ目印)
   adjust     [{ name, key, dq: [dx, dy], why }](自動の目印の目標を手で少し直す)
-  pins       [{ layer, points: [[x, y], ...], keys: [...] }](そのキーで動かさない点)
+  pins       [{ layer, points: [[x, y], ...], keys: [...], follow: f }](そのキーで動かさない点。follow があると「頭と一緒に動く点」)
+  follow     { ratio }(頭についた髪が頭と一緒に動く量 = 目の中心の動きの平均 × ratio)
+  refs.shift { キー: [dx, dy] }(その見本だけ置く位置をずらす。上向きは襟の高さをあいにそろえる)
 """
 import argparse, asyncio, json, sys
 from pathlib import Path
@@ -231,18 +233,32 @@ def auto_landmarks(src, g, refs):
     return lms, contours
 
 
-def hand_landmarks(src):
+def follow_motion(src, lms):
+    """頭についた髪(後ろ髪の上の方・前髪の外の線・頭のてっぺんの髪)が頭と一緒に動く量 = 目の中心の動きの平均 × follow.ratio"""
+    F = src.get("follow")
+    S = {key: [0.0, 0.0] for key in KEYS}
+    if F:
+        for key in KEYS:
+            eyes = [l for l in lms if l["key"] == key and l["name"] in ("画面左の目 中心", "画面右の目 中心")]
+            S[key] = (np.mean([[l["q"][0] - l["p"][0], l["q"][1] - l["p"][1]] for l in eyes], 0) * F["ratio"]).tolist()
+    return S
+
+
+def hand_landmarks(src, S):
+    """手の目印。follow: f があると、頭についた髪の動き S × f を足す(止める点は「頭と一緒に動く点」になる)"""
     out = []
     for lm in src.get("landmarks", []):
+        f = lm.get("follow", 0)
         for key in KEYS:
             if key in lm.get("q", {}): q = lm["q"][key]
-            elif key in lm.get("d", {}): q = [lm["p"][0] + lm["d"][key][0], lm["p"][1] + lm["d"][key][1]]
+            elif key in lm.get("d", {}): q = [lm["p"][0] + lm["d"][key][0] + f * S[key][0], lm["p"][1] + lm["d"][key][1] + f * S[key][1]]
             else: continue
             out.append({"name": lm["name"], "layer": lm["layer"], "p": lm["p"], "key": key, "q": q, "w": lm.get("w", 1.0), "wx": lm.get("wx", 1), "wy": lm.get("wy", 1), "ref": lm.get("ref", {}).get(key)})
     for pin in src.get("pins", []):
+        f = pin.get("follow", 0)
         for key in pin.get("keys", list(KEYS)):
             for i, p in enumerate(pin["points"]):
-                out.append({"name": f"止める点 {pin['layer']} {i}", "layer": pin["layer"], "p": p, "key": key, "q": p, "w": pin.get("w", 1.0), "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True})
+                out.append({"name": f"止める点 {pin['layer']} {i}", "layer": pin["layer"], "p": p, "key": key, "q": [p[0] + f * S[key][0], p[1] + f * S[key][1]], "w": pin.get("w", 1.0), "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True})
     return out
 
 
@@ -336,9 +352,9 @@ def solve_key(src, info, key, lms, contours, refs, log):
 async def build(args):
     src = json.loads(SRC.read_text())
     info = RigInfo()
-    refs = {"front": kd.detect(kd.load_ref(ROOT / src["refs"]["front"], src["refs"]["map"]))}
+    refs = {"front": kd.detect(kd.load_ref(ROOT / src["refs"]["front"], kd.ref_map(src["refs"])))}
     for key, f in src["refs"]["keys"].items():
-        refs[key] = kd.detect(kd.load_ref(ROOT / f, src["refs"]["map"]))
+        refs[key] = kd.detect(kd.load_ref(ROOT / f, kd.ref_map(src["refs"], key)))
         refs[key].update(src["refs"].get("manual", {}).get(key, {}))
     async with Page() as pg:
         g = await rig_rest(pg, info)
@@ -348,7 +364,9 @@ async def build(args):
         hit = [l for l in lms if l["name"] == adj["name"] and l["key"] == adj["key"]]
         assert hit, f"adjust の相手が無い: {adj['name']} {adj['key']}"
         for l in hit: l["q"] = [l["q"][0] + adj["dq"][0], l["q"][1] + adj["dq"][1]]
-    lms += hand_landmarks(src)
+    S = follow_motion(src, lms)
+    if src.get("follow"): print("頭についた髪の動き(目の動き ×", src["follow"]["ratio"], "):", {KEY_NAME[k]: [round(v, 1) for v in S[k]] for k in S})
+    lms += hand_landmarks(src, S)
     lms = [l for l in lms if l["layer"] in src["parts"] and src["parts"][l["layer"]].get("deformer")]
     out = {"_doc": "tools/kf_tool.py build が keyforms.src.json と見本から解いて書く。手で直さない(直すのは keyforms.src.json)",
            "deformers": {}, "parts": src["parts"]}
@@ -361,7 +379,7 @@ async def build(args):
         forms, cres[key], dbg = solve_key(src, info, key, lms, contours, refs, log)
         if args.debug:
             from PIL import ImageDraw
-            im = Image.fromarray(kd.load_ref(ROOT / src["refs"]["keys"][key], src["refs"]["map"])).convert("RGB")
+            im = Image.fromarray(kd.load_ref(ROOT / src["refs"]["keys"][key], kd.ref_map(src["refs"], key))).convert("RGB")
             im = Image.blend(im, Image.new("RGB", im.size, (255, 255, 255)), 0.5); dr = ImageDraw.Draw(im)
             for name, cur, ref in dbg:
                 for x, y in ref: dr.point((x, y), fill=(255, 0, 0))
@@ -463,7 +481,7 @@ async def match(args):
     async with Page() as pg:
         await pg.puppet("kf")
         for key, (ax, ay) in KEYS.items():
-            ref = kd.load_ref(ROOT / src["refs"]["keys"][key], src["refs"]["map"])
+            ref = kd.load_ref(ROOT / src["refs"]["keys"][key], kd.ref_map(src["refs"], key))
             await pg.pose("kf", {"angleX": ax, "angleY": ay, "mouthOpen": 1})
             rig = np.asarray((await pg.shot("kf")).convert("RGB"))
             ca, cb = kd.classify(ref), kd.classify(rig)

@@ -11,6 +11,16 @@ BG, HAIR, SKIN, SHADE, BLUE, DARK, WHITE, OTHER = range(8)
 PALETTE = np.array([[255, 255, 255], [240, 200, 60], [255, 225, 215], [235, 140, 130], [30, 90, 220], [20, 20, 20], [200, 255, 255], [150, 150, 150]], np.uint8)
 
 
+def ref_map(refs, key=None):
+    """見本を ai4 の座標へ写す [横倍率, 縦倍率, 横ずれ, 縦ずれ]。refs.shift[キー] があれば、その見本だけ置く位置をずらす
+    (上向きの見本は、襟の高さをあいの襟にそろえて置く、など)"""
+    m = list(refs["map"])
+    sh = (refs.get("shift") or {}).get(key)
+    if sh:
+        m[2] += sh[0]; m[3] += sh[1]
+    return m
+
+
 def load_ref(path, m, size=960):
     """見本を ai4 の座標へ写す。m = [横倍率, 縦倍率, 横ずれ, 縦ずれ](ai4 = 見本 × 倍率 + ずれ)"""
     sx, sy, ox, oy = m

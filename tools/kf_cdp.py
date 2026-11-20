@@ -50,7 +50,7 @@ class Page:
 
     async def puppet(self, key, rev=None, seed=7, cubism=True):
         """画面に出さないパペットを作って window.__kfq[key] に置く。rev を渡すとその版の puppet.js / rig.json / model.json で作る"""
-        make = ("window.__kfq=window.__kfq||{};const old=window.__kfq[KEY];if(old){try{old.gl.getExtension('WEBGL_lose_context').loseContext()}catch(e){}}"
+        make = ("window.__kfq=window.__kfq||{};const old=window.__kfq[__KFQ_KEY__];if(old){try{old.gl.getExtension('WEBGL_lose_context').loseContext()}catch(e){}}"
                 "const cv=document.createElement('canvas');cv.width=cv.height=960;")
         if rev is None:
             # 作業ツリーの今のファイル。cubism.json は rig.json に書いていなくても読む(作りかけを、見えている画面に出さずに試すため)
@@ -58,7 +58,7 @@ class Page:
                   "const j=(f)=>fetch(B+f,{cache:'no-store'}).then(r=>r.json());const [model,rig]=await Promise.all([j('model.json'),j('rig.json')]);"
                   f"if({json.dumps(bool(cubism))}){{rig.cubism=await j(typeof rig.cubism==='string'?rig.cubism:'cubism.json')}}else delete rig.cubism;"
                   "const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=B+l.file+'?v='+Date.now()})));"
-                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[KEY]=p;return p.layers.length}})()")
+                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
         else:
             src, rig, model = git_show(rev, "runtime/puppet.js"), json.loads(git_show(rev, MODEL + "rig.json")), json.loads(git_show(rev, MODEL + "model.json"))
             if isinstance(rig.get("cubism"), str):
@@ -66,8 +66,8 @@ class Page:
             js = ("(async()=>{" + make + f"const u=URL.createObjectURL(new Blob([{json.dumps(src)}],{{type:'text/javascript'}}));const m=await import(u);"
                   f"const model={json.dumps(model)},rig={json.dumps(rig)};"
                   f"const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src={json.dumps(MODEL)}+l.file+'?v='+Date.now()}})));"
-                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[KEY]=p;return p.layers.length}})()")
-        n = await self.ev(js.replace("KEY", json.dumps(key)))
+                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
+        n = await self.ev(js.replace("__KFQ_KEY__", json.dumps(key)))
         if key not in self.keys:
             self.keys.append(key)
         return n

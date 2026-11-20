@@ -70,7 +70,7 @@ async def prep(work):
     paint = ndi.binary_dilation(reveal, iterations=5)
     a = img.copy(); a[paint] = (255, 0, 255)
     Image.fromarray(a).crop(BOX).resize((1024, 1024), Image.LANCZOS).save(work / "input.png")
-    ref = kd.load_ref(ROOT / src["refs"]["keys"]["0,-1"], src["refs"]["map"])
+    ref = kd.load_ref(ROOT / src["refs"]["keys"]["0,-1"], kd.ref_map(src["refs"], "0,-1"))
     Image.fromarray(ref).crop(BOX).resize((1024, 1024), Image.LANCZOS).save(work / "ref.png")
     (work / "prompt.txt").write_text(PROMPT)
     print("空く所", int(reveal.sum()), "px / レイヤーにする所", int(layer.sum()), "px →", work / "input.png")

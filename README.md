@@ -76,13 +76,15 @@ ai4 の首振り(angleX / angleY)は、Cubism と同じ考え方の「パーツ�
 - 形は手でいじらず、見本 4 枚(`source/angle_refs`)から解く: `tools/kf_tool.py build`
   - 見本と正面の見本から、目の箱・鼻・口・あごの先・あごの線・髪と肌の境目を自動で拾う(`tools/kf_detect.py`。色のクラス分け)
   - 手で読んだ目印・止める点・デフォーマの並びは `models/ai4/keyforms.src.json`(これが元。`cubism.json` は作られる物)
+  - `follow.ratio`(今 0.45): 頭についた髪(後ろ髪の上の方・前髪の外の線とてっぺん・頭のてっぺんの髪・顔の隠れた上の縁)が頭と一緒に動く量 = 目の動き × ratio。垂れた所は role の `head` の決まり(y 400〜498)で 0 へ薄れる。見本の後ろ髪の輪郭は向きでほとんど動かないので、大きくするほど見本の輪郭からは離れる(0 で動かない)
+  - `refs.shift`: その見本だけ置く位置をずらす。上向きの見本は襟の高さをあいの襟にそろえて置く(+12px)。そろえないと、あごが襟の上に出すぎて首が長く見える
   - パーツごとの格子を最小二乗で解く(目印を通り、間はなめらか)。あごの線と髪の境目は、近い点どうしを合わせ直しながらくり返す
   - `check` = 本物のパペットで目印のずれ(px)の表と、折り返し(網の裏返り・つぶれ)の点検。`match` = 見本とあいを色のクラス分けの絵で並べる
   - 奥の横の房のように絵が細く縮む所で線が点々にならないよう、`cubism` のあるモデルは WebGL2 の時だけミップマップ+異方性フィルタで描く(LOD を -0.75 寄せて、全体を 0.6 倍くらいまで縮めて映すだけなら前と同じ元の絵のまま)
   - `tools/kf_tool.py build --symmetric`: 左右の形を「横 a と、裏返した横 b の真ん中」にそろえる(見本 2 枚は向きの大きさが違う。既定はそろえず、見本ごとに合わせる)
 - 描き足し: `tools/kf_hidden.py`(下を向いて前髪が下がった時に空く所 = 頭のてっぺんの髪 `hair top`。Codex の image_gen で描き、前髪のすぐ下の層に入れる。正面では前髪の下に全部隠れる。描かせた時の絵と文は `source/hidden/hair_top/`)
 - 表情の目の絵の外の端の髪の切れ端は `tools/kf_trim_eye_patches.py` で消してある(`import_mesh_expr.py` で作り直したら流し直す)
-- 確認: `tools/kf_qa.py video / sheet / alive / numbers` → `docs/qa/cubism/`(前後の動画・要所のコマ・振り子とまばたきの点検・報告用の数字の表)。撮る・測るのは画面に出さないパペット(`tools/kf_cdp.py`)なので、開いている画面は変わらない
+- 確認: `tools/kf_qa.py video / sheet / alive / numbers / shape / compare` → `docs/qa/cubism/`(前後の動画・要所のコマ・振り子とまばたきの点検・報告用の数字の表・首の長さと後ろ髪の輪郭の表・上下左右の前後の絵)。`--before <git の版>` で前の版と並べる。撮る・測るのは画面に出さないパペット(`tools/kf_cdp.py`)なので、開いている画面は変わらない
 
 ```
 uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py build
