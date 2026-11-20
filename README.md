@@ -106,6 +106,7 @@ $R tools/kf_detectsheet.py [--rev <版>] [--model ai4]          # 見本 9 枚�
 $R tools/kf_report.py --before <版> [--after <版>]             # 健診 → docs/qa/report/<日付>_<前>_<後>/index.md(絵・全部の数字・動いた所の要約)
 $R tools/kf_golden.py check --rev <版>                          # じゅんが OK した所の数字が崩れていないか(崩れ = 終了コード 1)
 $R tools/kf_golden.py record --from <版> [--only <項目>]         # 記録し直す(じゅんの OK をもらった時)。add で項目を足す
+$R tools/kf_neck_jaw.py [check] [--before <版>] [--rev <版>] [--out 絵.png] [--sheet 絵.png]   # 斜め上の、あごの下と首のつなぎ目(見本 / 前 / 後 の表と絵。check = 見本との差)
 uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_motion.py \
    --video <動画> --regions <四角の json> [--rev <版>] [--out docs/qa/motion/<名前>]  # 参考動画とあいの、髪の動き方の数字を並べる
 uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_eyes.py video|puppet [--rev <版>]|report
@@ -117,6 +118,7 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
 - `kf_golden.py`: `docs/findings/golden.json` に「どの台帳番号の・何の数字を・どの版で・どれだけの幅で守るか」を書く。測り方は 3 種類(既存の点検の表のセル / パペットの点の位置や動き / 設定ファイルの値。書き方は道具の先頭)。直しを入れる前後に `check` を流し、崩れた項目は台帳の `jun_ok` を見て、わざと変えたのか戻りなのかを決める。わざと変えてじゅんの OK をもらったら `record` し直す
 - `kf_eyes.py`: video = 目標の動画の全コマから黒目・瞳孔・ハイライト・まつ毛・眉・口・ほお紅を色で拾って数字だけ書く(3〜4 分。一時フォルダ)/ puppet = あいに同じ形の刺激(自動の目線の段・自動のまばたき・全部の表情の切り替え・黒目の中の効果)を入れて同じ数字と要所のコマ / report = 2 つを同じ物差し(まばたきの 90→10→90%・開いた後の行き過ぎ → ばねの hz と ζ・頭が止まった時の平均・表情の目印の 10→90%・途中の値を通るコマ・部品のずれ)で並べる。目標は数字とグラフだけ(模様の絵も残さない)
 - `kf_backhair_art.py`(F22): 首を振ると見えてくる、隠れていた後ろ髪の影を塗り直す(`measure` / `apply` / `check`)。塗るのは顔の横の帯だけ・色は隣の見えている髪からスポイト・筋の濃淡は残して底上げ・範囲は前の層の輪郭で切らない。`check` が塗りの上手さ(境目の差・段差・筋の残り・色の差・線の続き・正面の見た目の差)を数字で出す。設定は `keyforms.src.json` の `backHairArt`、元の絵は `layers/back_hair.orig.png`。首の絵は同じ考え方で `kf_neck_art.py`
+- `kf_neck_jaw.py`(F07): 斜め上(右上・左上)の、あごの下と首のつなぎ目を、見本とあいで同じ物差しで測る(あごの線に沿って: つなぎ目の幅・あごの先から首の前の縁までのすき間・首の後ろの縁の上がり・耳たぶまでの距離・首の縁の見える長さ・あごの先 → 襟・影の三角)。`--before <版> [--rev <版>] --out 絵.png` = 測った所を描いた 見本 / 前 / 後、`--sheet 絵.png` = 右上・左上・上・右・追従の角の 3 段、`check` = 見本から許す幅の中か(外れ = 終了コード 1)。あごの先の真下の行で測る `kf_neck_compare.py` の首の幅は、あごの先が首の外に出る斜めでは、つなぎ目を測れない
 - `kf_motion.py`: 四角(0 コマ目の座標)ごとに点を追い、頭に対する 比・遅れ(秒)・行き過ぎ・止まった後の揺れ残り(秒)・かしげ(度)を出す。あいのパペットにも同じ振り方(頭の振れ ÷ 目と目の間 をそろえた往復 → 止める)をさせて同じ数字を出し、`pairs` の組で並べる。他の人のモデルの動画は数字だけ(コマの絵は保存しない)。四角の例: `docs/qa/motion/x_pink_twintail_regions.json`
 
 ### 口パク(声からあいうえお)
