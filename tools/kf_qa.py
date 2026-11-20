@@ -14,6 +14,8 @@
   outline: 髪の外の輪郭(行ごとの左右の端)の動きを見本と比べる(F18)。表と、--out で 見本 / 前(--before)/ 後 の 1 枚(青い点 = 見本どおりならここに来る線)
   lockgap: 手前の側の横の房(前髪の絵)の内側の線と、顔の縁の間のすき間(px)。正面より増えたら、房が顔から離れている(F18)。--out で 前(--before)/ 後 の絵
   mirror: 左右の対(右↔左・右上↔左上・右下↔左下)と上・下で、動きが左右対称か(鏡に映した差 px)。--out で 対を並べた 見本 / 前(--before)/ 後 の 1 枚(F19)
+  tilt: かしげの量を比べる動画と止め絵(F17。値は変えない)。マウスの的を 右 → 右上 → 左上 → 左 → 左下 → 右下 と動かし、かしげ = −angleX × 0.25 / 0.5 / 0.75 / 1.0 と、
+        上向きの時だけ強くする案(−angleX × (0.25 + 0.5 × max(angleY, 0)))を横に並べる。--out <mp4>(同じ名前の .png に角 4 つと左右の止め絵)
   maxref: 向ける MAX は見本の向きまで(F17)。マウス追従の角で、見本に無い成分(かしげ angleZ・目線)がどれだけ足されているかの表。
           --out <mp4> で、角めぐりを「かしげ 今のまま / 半分 / 0」で並べた動画と、角 4 つの止め絵(同じ名前の .png)。値は変えない(動画の中だけ)
 
@@ -615,6 +617,41 @@ async def mirror(args):
     sh.save(args.out); print("書いた:", args.out, sh.size)
 
 
+async def tilt(args):
+    """かしげ(angleZ)の量の比べ(F17。じゅん「首かしげさせたら斜め上がめっちゃ良くなった！」)。rig や puppet.js の値は変えず、画面に出さないパペットに値を直接入れて撮る。
+    マウス追従と同じ遅れ(auto.follow の tau・eyeTau)で首と目を寄せる。揺らぎは入れない(列の違いがかしげだけになるように)"""
+    rig = json.loads((MODEL / "rig.json").read_text()); deg = rig["head"]["angleZ"]["deg"]; A = rig["auto"]["follow"]; fps = 30
+    variants = [("t1", "今 0.25", lambda x, y: -x * 0.25), ("t2", "0.5", lambda x, y: -x * 0.5), ("t3", "0.75", lambda x, y: -x * 0.75), ("t4", "1.0", lambda x, y: -x * 1.0),
+                ("t5", "上向きだけ強く 0.25+0.5×上", lambda x, y: -x * (0.25 + 0.5 * max(y, 0)))]
+    stops = [((0, 0), "正面"), ((1, 0), "右"), ((1, 1), "右上"), ((-1, 1), "左上"), ((-1, 0), "左"), ((-1, -1), "左下"), ((1, -1), "右下"), ((1, 0), "右"), ((0, 0), "正面")]
+    target, marks = [(0, 0)] * round(0.4 * fps), {}
+    for (a_, _), (b_, nm) in zip(stops, stops[1:]):
+        n = round(0.5 * fps); target += [(a_[0] + (b_[0] - a_[0]) * smooth((i + 1) / n), a_[1] + (b_[1] - a_[1]) * smooth((i + 1) / n)) for i in range(n)] + [b_] * round(1.0 * fps)
+        if nm not in marks and nm != "正面": marks[len(target) - 2] = nm
+    box, scale = (200, 20, 760, 580), 0.6; crop = tuple(round(v * scale) for v in box)
+    tmp = Path(tempfile.mkdtemp(prefix="kfqa_")); F = [0.0, 0.0, 0.0, 0.0]; kf, ke = 1 - math.exp(-1 / fps / A["tau"]), 1 - math.exp(-1 / fps / A["eyeTau"]); stills = []
+    async with Page() as pg:
+        for k, _, _ in variants: await pg.puppet(k); await pg.pose(k)
+        for n, (tx, ty) in enumerate(target):
+            F[0] += (tx - F[0]) * kf; F[1] += (ty - F[1]) * kf; F[2] += (tx - F[2]) * ke; F[3] += (ty - F[3]) * ke
+            tiles = []
+            for k, nm, fn in variants:
+                z = max(-1, min(1, fn(F[0], F[1])))
+                await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];p.set('angleX',{F[0]});p.set('angleY',{F[1]});p.set('angleZ',{z});p.set('eyeX',{F[2]});p.set('eyeY',{F[3]});p.update(1/{fps});return 1}})()")
+                tiles.append(label((await pg.shot(k, scale)).convert("RGB").crop(crop), f"かしげ {nm}\n{deg * z:+.1f}°", size=17))
+            fr = Image.new("RGB", (tiles[0].width * len(tiles), tiles[0].height), (255, 255, 255))
+            for i, t in enumerate(tiles): fr.paste(t, (i * tiles[0].width, 0))
+            fr.save(tmp / f"f{n:04d}.png")
+            if n in marks: stills.append(label(fr.copy(), f"\n\n{marks[n]}", size=20, fill=(0, 90, 200)))
+    out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i", str(tmp / "f%04d.png"), "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                    "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "18", str(out)], check=True)
+    shutil.rmtree(tmp)
+    sh = Image.new("RGB", (fr.width, fr.height * len(stills)))
+    for i, t in enumerate(stills): sh.paste(t, (0, i * fr.height))
+    sh.save(out.with_suffix(".png")); print("書いた:", out, f"{len(target)} コマ・", out.with_suffix(".png"), sh.size)
+
+
 async def maxref(args):
     """向ける MAX は見本の向きまで(F17。じゅん「まあシンプルに向けるレベルのMAXは見本にすればいいのか」)。
     見本があるのは angleX / angleY の ±1 と斜め(±1, ±1)。マウス追従の角(lookAt ±1, ±1)を自動モードで実際に回して値を読み、
@@ -893,7 +930,7 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "tilt"])
     ap.add_argument("--before", help="shape / alive / compare / video / outline: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
@@ -901,7 +938,7 @@ if __name__ == "__main__":
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "tilt": tilt}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
