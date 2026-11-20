@@ -1065,5 +1065,5 @@
   }
  },
  "_irisFxDoc": "黒目の変形。centers/r = 黒目の楕円(左右)、pupil = 瞳孔の楕円と、拡大が元に戻る距離(瞳孔の半径の倍数)。swirlDeg = ぐるぐる 1 の時に真ん中が回る角度、swirlSpin = 渦が回り続ける速さ(度/秒)、wobble = うるうるの揺れ(px・速さ・波の細かさ)。表情の iris: {size, pupil, wobble, swirl} で表情ごとにも足せる。pulse = ドキドキ(心拍 bpm・瞳孔の開き amp・黒目の開き size)、turn = 横を向いた時に黒目を横に細くする割合(手前の目 near・奥の目 far、angleX ±1 の時)",
- "_springDoc": "springs: 揺れもの。chain: N があると N 節の振り子のくさり(Cubism の物理演算風。根元から毛先へ遅れてしなる)、無ければ 1 つのばね × (根元からの距離)^exp。hz = 一番ゆっくりの揺れの速さ、damping = 止まりやすさ、gain = 頭の動きに振られる強さ、maxPx = ずれの上限、pin = 服に乗る所から下の揺れを [始まり, 終わり, 残す割合] で弱める"
+ "_springDoc": "springs: 揺れもの。chain: N があると N 節の振り子のくさり(Cubism の物理演算風。根元から毛先へ遅れてしなる)、無ければ 1 つのばね × (根元からの距離)^exp。hz = 一番ゆっくりの揺れの速さ、damping = 止まりやすさ、gain = 頭の動きに振られる強さ、maxPx = ずれの上限、pin = 服に乗る所から下の揺れを [始まり, 終わり, 残す割合] で弱める。headDrive { layer, point, mix }(chain だけ。今は使っていない = 書かなければ 0): 節を振る入力に、頭(layer の絵の point。目など)の横の動きを mix だけ混ぜる。止まった形は変えず、動いている間だけ、頭について行かない垂れた髪も頭に振られて、遅れて同じ向きへ振れる(髪の参考動画 F20。比べ用の 3 段は docs/qa/cubism/choice_sway.json)"
 }

@@ -1050,6 +1050,14 @@ export class Puppet {
           this._deformPoint(s.rootX, lerp(s.rootY, s.tipY, j / s.chain), L.cfg, S, tmp);
           a[j] = tmp[0] - s.rootX;
         }
+        // headDrive: 節を振る入力に、頭(layer の絵の point。目など)の横の動きを mix だけ混ぜる。止まった形は変えず、動いている間だけ、
+        // 頭について行かない垂れた髪も頭に振られて、遅れて同じ向きへ振れる(髪の参考動画: 毛先は頭と同じ向きに・遅れて・大きく。F20)
+        const hd = s.headDrive;
+        if (hd && hd.mix) {
+          this._deformPoint(hd.point[0], hd.point[1], this.byName[hd.layer].cfg, S, tmp);
+          const h = tmp[0] - hd.point[0];
+          for (let j = 1; j <= s.chain; j++) a[j] += hd.mix * (h - a[j]);
+        }
         continue;
       }
       this._deformPoint(s.rootX, s.rootY, L.cfg, S, tmp);

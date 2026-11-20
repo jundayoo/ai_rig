@@ -1,0 +1,81 @@
+{
+ "_doc": "揺れの比べ(F20。choice_sway.mp4)に使った一時の設定。rig.json の springs の tailL / tailR(後ろ髪)と sideL / sideR(横の房)に、この値を上書きして撮った。rig.json の既定値は変えていない。入れる時は、選んだ段の値を rig.json の springs に書く",
+ "弱": {
+  "tail": {
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0.3
+   },
+   "hz": 1.0,
+   "damping": 0.4
+  },
+  "side": {
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0.3
+   },
+   "hz": 1.0,
+   "damping": 0.4
+  }
+ },
+ "中": {
+  "tail": {
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0.6
+   },
+   "hz": 1.0,
+   "damping": 0.35
+  },
+  "side": {
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0.6
+   },
+   "hz": 1.0,
+   "damping": 0.35
+  }
+ },
+ "参考どおり": {
+  "tail": {
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 1.0
+   },
+   "hz": 1.0,
+   "damping": 0.3
+  },
+  "side": {
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 1.0
+   },
+   "hz": 1.0,
+   "damping": 0.3
+  }
+ }
+}
