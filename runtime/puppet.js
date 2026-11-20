@@ -754,6 +754,17 @@ export class Puppet {
   }
 
   _layerAlpha(L, S) {
+    // 表情の時のまばたき(rig.json の exprBlink): 目が閉じている間は描いた目(hide)を消し、閉じ目(show)を出す(重ねずに入れ替え)
+    const EB = this.rig.exprBlink;
+    if (EB) {
+      const shut = (S.v.eyeOpenL + S.v.eyeOpenR) / 2 < EB.at;
+      let isShow = false, w = 0;
+      for (const [n, e] of Object.entries(EB.exprs)) {
+        if (e.show.includes(L.name)) { isShow = true; w = Math.max(w, this.exprW[n] || 0); }
+        if (shut && e.hide.includes(L.name)) return 0;
+      }
+      if (isShow) return shut ? w : 0;
+    }
     const V = this.rig.visemes;
     if (V) {
       // 口パクの絵は重ねずに入れ替える(選ばれた 1 枚だけ。表情が出す絵はそのまま)

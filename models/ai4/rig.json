@@ -305,6 +305,21 @@
   },
   "m_brow_angry": {
    "role": "feature"
+  },
+  "m_eyes_closed": {
+   "role": "feature"
+  },
+  "closed_surprised": {
+   "role": "feature"
+  },
+  "closed_sad": {
+   "role": "feature"
+  },
+  "closed_half": {
+   "role": "feature"
+  },
+  "closed_shy": {
+   "role": "feature"
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -680,5 +695,67 @@
     240
    ]
   ]
+ },
+ "_exprBlinkDoc": "表情の時のまばたき: 目の開き(eyeOpenL/R の平均)が at 未満の間だけ、その表情の描いた目(hide)を消して、閉じ目(show)を出す。重ねずに入れ替える。閉じ目は mesh の線 1 本の閉じ目(m_eyes_closed)。古い表情(眉ごと描いた目)は tools/split_expr_brows.py で、その絵の目を肌で埋めて閉じ目の線を重ねた closed_* を使う(眉と額はそのまま)。joy・smile(笑い目)と oh は対象外",
+ "exprBlink": {
+  "at": 0.5,
+  "exprs": {
+   "surprised": {
+    "hide": [
+     "eyes_surprised"
+    ],
+    "show": [
+     "closed_surprised"
+    ]
+   },
+   "sad": {
+    "hide": [
+     "eyes_sad"
+    ],
+    "show": [
+     "closed_sad"
+    ]
+   },
+   "half": {
+    "hide": [
+     "eyes_half"
+    ],
+    "show": [
+     "closed_half"
+    ]
+   },
+   "shy": {
+    "hide": [
+     "eyes_shy"
+    ],
+    "show": [
+     "closed_shy"
+    ]
+   },
+   "angry": {
+    "hide": [
+     "m_eyes_angry"
+    ],
+    "show": [
+     "m_eyes_closed"
+    ]
+   },
+   "sad2": {
+    "hide": [
+     "m_eyes_sad"
+    ],
+    "show": [
+     "m_eyes_closed"
+    ]
+   },
+   "surprise2": {
+    "hide": [
+     "m_eyes_surprise"
+    ],
+    "show": [
+     "m_eyes_closed"
+    ]
+   }
+  }
  }
 }
