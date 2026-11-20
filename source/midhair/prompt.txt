@@ -1,0 +1,13 @@
+Create a SET of 2 edited versions of the attached image using ONLY your built-in image_gen tool, one image_gen call per image (2 calls, each an edit of the attached image).
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine, NO transparency needed.
+
+CONTEXT: The attached image is the "back hair" layer of a 2D anime character rig: long straight blonde hair that hangs behind the head and shoulders, on a flat gray background (the face and body are separate layers and are not in this picture). The outer strands on the left and right are finished: bright blonde with soft cel shading, glossy highlights and thin brown line art. But the big inner area in the middle is unfinished: it is only a flat, muddy tan fill with a pale rectangular patch and almost no hair strands.
+
+EDIT (both versions): Repaint the unfinished inner area as real hair. Fill it with many long hair strands and locks that flow from the crown at the top straight down, slightly fanning outward, drawn in exactly the same anime style as the finished outer strands: the same blonde colors, the same soft cel shading with lighter and slightly darker bands for each lock, the same thin brown line art with the same line weight, lines that run continuously from top to bottom. The inner hair should be about as bright as the outer strands, only slightly darker (it is the inner side of the hair), with NO flat untextured areas, NO pale rectangle, no blur, no fog. The strand lines of the inner area must connect smoothly with the finished outer strands.
+Version 1: medium density of strands (locks about as wide as the outer ones).
+Version 2: finer, denser strands.
+
+KEEP: the outer silhouette of the hair, the finished outer strands at the left and right, the framing, the size, the position, and the flat gray background exactly as they are. Square image, same composition. No face, no body, no text, no watermark.
+
+When finished, print done.
