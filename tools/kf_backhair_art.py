@@ -8,6 +8,7 @@
   1. 見える所のマスクを測る: 画面に出さないパペットで、後ろ髪以外を描いた絵の不透明な所(= 後ろ髪を隠す物)を、向きごとに撮る。
      後ろ髪の絵の画素がその向きで描かれる位置が、隠す物の外なら「見える」。正面で見える所 = front、向き(上下左右・斜め・途中・追従の角・かしげ)のどれかで見える所 = any
   2. 見えてくる所(any を grow px 広げた所 − front)だけ、色のゆるやかな成分(blur px でならした色)を、まわりの front の所のゆるやかな色(reach px で広げた物)に合わせる。
+     lift があると、目標を「正面で見えている後ろ髪全体の真ん中の色」へその割合だけ寄せる(じゅん「もっと明るくしてもいいかな」)。
      画素 = 元の色 × (目標のゆるやかな色 ÷ 元のゆるやかな色)。細い髪の線の模様(細かい成分)はそのまま残る。正面で見えている画素は 1 つも変えない
 設定は models/ai4/keyforms.src.json の backHairArt(幅と割合だけ。色そのものは絵から測る)。元の絵は .orig.png に残す。何度かけても同じ結果。
 
@@ -27,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from kf_cdp import Page, ROOT
 
 MODEL = ROOT / "models/ai4"
-DEF = {"layer": "back hair", "grow": 6, "blur": 10, "reach": 28, "gain": [0.85, 1.6], "feather": 2.5, "dark": 0.9, "tol": 0.03}
+DEF = {"layer": "back hair", "lift": 0, "grow": 6, "blur": 10, "reach": 28, "gain": [0.85, 1.6], "feather": 2.5, "dark": 0.9, "tol": 0.03}
 
 
 def cfg():
@@ -80,6 +81,7 @@ def plan(a, M, c):
     T, w = low(B, front, c["reach"])
     lit = np.median(a[front][:, :3], 0)
     T = np.where((w > 0.02)[..., None], T, lit)          # まわりに見えている所が無い時は、見えている後ろ髪の真ん中の色
+    T = T + (lit - T) * c.get("lift", 0)                 # lift: 目標を、正面で見えている後ろ髪全体の真ん中の色へ寄せる割合(1 = まわりに関係なくその色)
     return op, front, any_ & op, N, B, T
 
 
@@ -97,7 +99,7 @@ LUM = lambda x: x[..., 0] * 0.299 + x[..., 1] * 0.587 + x[..., 2] * 0.114
 def dark_counts(img, ref, M, c):
     """向きごとの「すき間に見える暗い画素」= その向きで見えていて、正面では隠れていて、まわりの見えている後ろ髪(元の絵で測った目標 T)の dark 倍より暗い画素。
     細い髪の線は数えない(4px でならした明るさで比べる)"""
-    op, front, any_, N, B, T = plan(ref, M, c)
+    op, front, any_, N, B, T = plan(ref, M, {**c, "lift": 0})      # 比べる相手は、まわりの見えている後ろ髪(lift で持ち上げる前の色)
     l, _ = low(img, op, 4); dark = LUM(l) < c["dark"] * LUM(T)
     return {k: (int((v & op & ~front & dark).sum()), int((v & op & ~front).sum())) for k, v in M.items() if k != "正面"}, (op, front, any_, N, B, T)
 
