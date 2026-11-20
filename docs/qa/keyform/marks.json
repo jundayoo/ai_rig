@@ -1,7 +1,0 @@
-{
- "_doc": "手で足した目印(960 のキャンバスの px)。[[正面], [右向き]]。_crop = 髪と体は肩より上だけで輪郭を取り、下は動かさない",
- "_crop": { "front hair": 330, "back hair": 330 },
- "_smooth": { "front hair": 30, "back hair": 30 },
- "_static": ["topwear"],
- "front hair": [[[479, 402], [561, 398]]]
-}
