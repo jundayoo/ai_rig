@@ -103,13 +103,14 @@ def pinned(rev):
 
 # ---------- 既存の点検を流す ----------
 QA = ["numbers", "shape", "ratios", "gaps", "fareye", "diag", "outline", "lockgap", "mirror", "cheek", "maxref", "alive", "crown"]
-CHECKS = ["kf_tool"] + QA + ["neck_art", "pupil", "lockflow", "locksway", "irisparts"]
+CHECKS = ["kf_tool"] + QA + ["neck_art", "pupil", "lockflow", "locksway", "irisparts", "arms_rest", "arms_seams"]
 CHECK_NAME = {"kf_tool": "目印のずれ・折り返し(kf_tool.py check)", "numbers": "目印の動き・拾い直し・すき間(kf_qa numbers)", "shape": "首の長さ・後ろ髪の輪郭と縦横の動き・線の折れ(kf_qa shape)",
               "ratios": "顔の中の比(kf_qa ratios)", "gaps": "前髪と後ろ髪の間の透け(kf_qa gaps)", "fareye": "奥の目の隠れ(kf_qa fareye)", "diag": "斜めの目の形・斜めの目印(kf_qa diag)",
               "outline": "髪の外の輪郭の動き(kf_qa outline)", "lockgap": "手前の横の房と顔の縁のすき間(kf_qa lockgap)", "mirror": "左右の鏡の差(kf_qa mirror)",
               "cheek": "奥の頬・あごの先・面積(kf_qa cheek)", "maxref": "マウス追従の角の見本に無い成分(kf_qa maxref)", "alive": "まばたき・揺れもの(kf_qa alive)", "crown": "頭頂の動きと、頭のてっぺんの髪と後ろ髪の線のつながり(kf_qa crown)", "neck_art": "首の絵の色と付け根(kf_neck_art check)", "pupil": "首を向けた時の瞳孔の位置(kf_eyes pupil)",
               "lockflow": "横の房の見えている動き(止めた形。房の画素全体。kf_lockflow check)", "locksway": "横の房の、動かしている間の見えている動き(揺れもの込み。kf_lockflow sway)",
-              "irisparts": "黒目の 3 層(虹彩・瞳孔・ハイライト)の重ねの差・虹彩の穴・縁のにじみ(kf_irisparts check)"}
+              "irisparts": "黒目の 3 層(虹彩・瞳孔・ハイライト)の重ねの差・虹彩の穴・縁のにじみ(kf_irisparts check)",
+              "arms_rest": "腕を下ろした姿が、腕を付ける前の絵と同じか(kf_arms rest)", "arms_seams": "肩・肘のつなぎ目のすき間(kf_arms seams)"}
 
 
 def run_check(name, rev, model="ai4", log=None):
@@ -140,6 +141,11 @@ def run_check(name, rev, model="ai4", log=None):
                     import kf_lockflow
                     kf_lockflow.MODEL, kf_lockflow.ROOT = M, T
                     try: asyncio.run((kf_lockflow.check if name == "lockflow" else kf_lockflow.sway)(Namespace(before=None, rev=None, all=False, spring=None)))
+                    except SystemExit: pass
+                elif name in ("arms_rest", "arms_seams"):
+                    import kf_arms
+                    kf_arms.MODEL, kf_arms.ROOT, kf_arms.SRC = M, T, M / "arms.src.json"
+                    try: (kf_arms.rest if name == "arms_rest" else kf_arms.seams)(Namespace(rev="work", out=None, only=None))
                     except SystemExit: pass
                 elif name == "irisparts":
                     import kf_irisparts

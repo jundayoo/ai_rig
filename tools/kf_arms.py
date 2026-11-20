@@ -372,8 +372,14 @@ def seam_discs(rig, shape, scale=1.0):
     return m
 
 
+def has_arms():
+    return "arms" in json.loads((MODEL / "rig.json").read_text())
+
+
 def rest(a):
     import asyncio
+    if not has_arms():
+        print("rest: 腕の無いモデル(見る所なし)"); return 0
     Page = _page()
 
     async def run():
@@ -405,6 +411,8 @@ def seams(a):
     後ろ髪などに隠れて見逃さないよう、肘は 上腕 + 前腕 だけ、肩は 上腕 + 胴 だけを描いて数える。
     肘の中身は肘の角度だけ、肩の中身は肩の角度だけで決まる(親の回転は両方の部品を一緒に動かす)ので、関節ごとにその角度だけ回す"""
     import asyncio
+    if not has_arms():
+        print("seams: 腕の無いモデル(見る所なし)"); return 0
     Page = _page()
     only = getattr(a, "only", None)
     body = ({}, {"breath": 1}, {"angleX": 1}, {"angleX": -1}, {"angleX": 1, "angleY": 1})

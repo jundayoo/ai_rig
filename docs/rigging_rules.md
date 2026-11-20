@@ -69,6 +69,17 @@
 | 点検は、止まった形だけでなく、マウス追従の角(±1, ±1 + かしげ ∓0.25 + 目線)と、揺らした直後でも回す | — | 「マウス追尾でやってるからもっと向ける」 | `kf_qa.py fareye`・`gaps`・`kf_goal.py sheet` |
 | 証拠は commit 済みの形で撮る。撮る道具は画面に出さないパペットを使う(見えている画面は変えない)。絵を直した時の「前」は、その版の絵で撮る | — | F14 | `tools/kf_cdp.py` |
 | 作りかけの形は見せない。じゅんがタブを読み直すと作業ツリーの今の形が出るので、途中の形のまま長く置かず、確かめてから commit して知らせる | — | F18(作りかけの「横の房が逆へ行く」形をじゅんが見た) | — |
+| 腕は 上腕・前腕・手 の固い部品を 肩 → 肘 → 手首 の順につないで回す。部品はゆがめない。腕は肩の高さの体の動き(呼吸など)に固いまま乗せる | `rig.json` の `arms`(関節の位置)・パラメータ `armR_*` / `armL_*` | 「よし、次は手に挑戦してみるか!」(F39。配信の身振り) | `node --test tests/arms.test.mjs` |
+| 関節の位置と切る線は、絵から測って決める(左右も別々に測る)。袖の付け根の線は絵の暗い線に寄せて切り、線そのものは胴に残す | `models/<キャラ>/arms.src.json` | F39。左右を裏返しで済ませると、下ろした姿が元の絵と変わる | `kf_arms.py cut --debug 絵`(切る線と関節を重ねた絵) |
+| 腕を下ろした姿は、腕を付ける前の絵と同じにする(見えている袖は元の絵の画素をそのまま使う。生成した袖に替えない) | 合格: 平均の差 1 以下・99% が 8 以下 | F39(じゅんが OK した絵を変えない) | `kf_arms.py rest` |
+| つなぎ目(肩・肘)は「関節を通る線 + 関節のまわりの円」で切って、2 つの部品を円で重ねる。円の半径は、切る線の端まで届く大きさ(届かないと、曲げた時に円の外でくさび形に開く) | `arms.src.json` の `elbowR`・`shoulderR` | F39(肩を 80° 以上上げると付け根にすき間ととがった欠けが出た) | `kf_arms.py cut`(切る線の端 ≤ 円)・`kf_arms.py seams`(透明 0) |
+| つなぎ目のすき間は、その関節の 2 つの部品だけを描いて数える(全部描くと、後ろ髪などに隠れたすき間を見逃す)。見る所は関節の芯(下ろした姿で関節から輪郭までの距離の円) | — | F39(全部描いて数えた最初の点検は、すき間があるのに 0 と出た) | `kf_arms.py seams --only <層>` で点検そのものを確かめる |
+| 輪郭の半透明の点に残った明るい色(元の絵で髪や地と混ざった色)は、部品を別の物に重ねる前に中の色へ直す | — | F39(上げた前腕の縁が、黒い袖の上で点々の明るい線に見えた) | 上げた姿の 2 倍の絵を目で見る |
+| 手の形の差し替えは、下ろした手を真ん中に置いた 1 つの値で(0 = 下ろした手・+1 = 開いた手・−1 = ピース)。合計はいつも 1。差し替えは腕が動いている途中に短く | `armR_hand` / `armL_hand` | F39(0・1・2 と並べたら、下ろした手 → ピースの途中で開いた手が出た) | `tests/arms.test.mjs`・`tests/gestures.test.mjs` |
+| 腕を上げ下ろしする途中は、前腕を短く見せる(手前へ向いた分)。固い部品を回すだけだと、前腕が真横へ大きく振れて手が画面の外へ出る | `armR_short` / `armL_short`(型の中で 0.65〜0.7) | F39(上げる途中で手が画面の外 238px まで出た) | `kf_arms.py frames` |
+| 身振りは型(時刻ごとの関節の値)で持ち、肩を先・肘と手首を少し遅らせる。速さは 0.01 秒で 6 度まで。途中で別の身振りが来たら、新しい方が使う関節だけ引き取る(今の値から、離れているほど長くかけてつなぐ)。同じ身振りの押し直しは腕を下ろし直さない | `rig.json` の `gestures`(`keys`・`lag`・`again`) | F39 | `node --test tests/gestures.test.mjs`(連打・切り替えで跳ばない) |
+| 身振りの手は、止めた姿と振っている間、画面の中に収め、目と口に重ねない(首を横に振った姿でも) | — | F39 | `kf_arms.py frames`(外 0・重なり 0) |
+| 道具が puppet.js を版ごとに読む時は、puppet.js が読む隣のファイルも同じ版から読む | — | F39(Blob から相対 import できず・ページが古い版を覚えていて、直したのに古い動きで点検していた) | `kf_cdp.py` の `module_js` |
 
 ## 手で読む目印(キャラごとに `landmarks` に書く)
 
@@ -105,6 +116,10 @@ $R tools/kf_qa.py maxref                  # マウス追従の角で、見本に
 uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_eyes.py pupil --before <版>   # 首を振って止めた時の瞳孔の位置(黒目の中・向いている方向 +)。見本 / 前 / 後(F32)
 $R tools/kf_lowerlash.py check [--out <絵>]   # 元の絵とパーツで、下まぶたの縁の下の線(下まつ毛)の画素を比べる(F34)。make = 元の絵から下まつ毛の層を作り直す
 $R tools/kf_irisparts.py check [--out <絵>]   # 黒目の 3 層(虹彩・瞳孔・ハイライト)を重ねた絵と元の黒目の画素差・虹彩に穴が残っていないか・縁のにじみ(F38)。make = 元の黒目の絵から 3 層を作り直す
+uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_arms.py rest     # 腕を下ろした姿が、腕を付ける前の絵と同じか(F39)
+uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_arms.py seams    # 肩・肘のつなぎ目のすき間(関節の芯の透明 0)
+uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_arms.py frames   # 身振りのコマ: 手が画面の外 0・目と口に重なり 0
+node --test tests/*.mjs                    # 腕の関節・手の差し替え・身振りの型・連打と切り替え
 $R tools/kf_neck_compare.py <絵> --before <版>        # 首まわりの 見本 / 前 / 後 と測った値
 $R tools/kf_neck_jaw.py check                         # 斜め上の、あごの下と首のつなぎ目(幅・前のすき間・後ろの縁の上がり)が見本の幅の中か。--before <版> --out / --sheet で 見本 / 前 / 後 の絵
 $R tools/kf_neck_jaw.py check --poses side            # 横向き(右・左)の、つなぎ目と首の縁の輪郭
