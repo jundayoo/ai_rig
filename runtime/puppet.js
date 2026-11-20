@@ -501,7 +501,12 @@ export class Puppet {
   // 表情(rig.json の expressions の名前)。null でふつうの顔。切り替えはふわっと(exprTau 秒。exprCurve があれば 2 段の曲線 + 部品ごとの遅れ)
   setExpression(name) { this.exprTarget = name && this.rig.expressions?.[name] ? name : null; }
   // 身振り(rig.json の gestures。F39): 手を振る 'wave'・ピース 'peace'。途中で次を出しても跳ばずにつながる(runtime/gestures.js)
-  gesture(name) { return this.gest.play(name); }
+  gesture(name) {
+    // 身振りが使う関節に、手で入れた値(set・スライダー)が残っていたら外して、今の値から身振りへつなぐ(残したままだと、その関節だけ身振りが効かない)
+    const G = this.rig.gestures?.[name];
+    if (G) for (const [, v] of G.keys) for (const k in v) if (k in this.manual) { this.gest.vals[k] = this.manual[k]; delete this.manual[k]; }
+    return this.gest.play(name);
+  }
   get gestureName() { return this.gest.name; }
   get expression() { return this.exprTarget; }
 
@@ -541,6 +546,7 @@ export class Puppet {
     this.time = 0;
     this.auto = this.auto ?? true;
     this.manual = this.manual ?? {};
+    if (this.gest) { this.gest.list = []; this.gest.vals = {}; }   // 身振りも止める
     this.values = {};
     for (const k in PARAMS) this.values[k] = this.manual[k] ?? PARAMS[k].def;
     const A = this.rig.auto;

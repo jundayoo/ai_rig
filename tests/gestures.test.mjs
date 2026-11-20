@@ -1,13 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sampleGesture, blendTo } from '../runtime/gestures.js';
+import { sampleGesture } from '../runtime/gestures.js';
+import { armPoint } from '../runtime/arms.js';
 import { handAlpha } from '../runtime/arms.js';
 const rig = JSON.parse(readFileSync(new URL('../models/ai4/rig.json', import.meta.url)));
 const G = rig.gestures;
-for (const name of ['wave', 'peace']) {
+for (const name of Object.keys(G)) {
   const keys = G[name].keys, T = keys.at(-1)[0];
-  const side = name === 'wave' ? 'armR_' : 'armL_';
+  const side = Object.keys(keys[0][1])[0].slice(0, 5);          // その型が使う腕(armR_ か armL_)
+  test(`${name}: キーの時刻は昇順・最初と最後のキーに全部の関節がある・loop と release と up が書いてある`, () => {
+    for (let i = 1; i < keys.length; i++) assert.ok(keys[i][0] >= keys[i - 1][0], `時刻が前後 @${i}`);
+    const all = new Set(keys.flatMap(([, v]) => Object.keys(v)));
+    for (const k of all) { assert.ok(k in keys[0][1], `最初のキーに ${k}`); assert.ok(k in keys.at(-1)[1], `最後のキーに ${k}`); }
+    const g = G[name];
+    assert.ok(g.up > 0 && g.up <= g.loop[0] && g.loop[0] < g.loop[1] && g.loop[1] <= g.release && g.release < T);
+    const a = sampleGesture(g, g.loop[0]), b = sampleGesture(g, g.loop[1]);
+    for (const k in a) assert.ok(Math.abs(a[k] - b[k]) < 1e-6, `loop の両端で ${k} が同じ`);
+  });
   test(`${name}: 最初と最後は下ろした姿`, () => {
     for (const v of Object.values(sampleGesture(G[name], 0))) assert.equal(v, 0);
     for (const v of Object.values(sampleGesture(G[name], T))) assert.equal(v, 0);
@@ -44,12 +54,6 @@ test('関節ごとの遅れ(lag)は時刻をずらすだけで、最初と最後
   assert.equal(sampleGesture(g, 0).a, 0);
   assert.equal(sampleGesture(g, 2).a, 0);
 });
-test('blendTo: 0 で from、1 で to', () => {
-  assert.deepEqual(blendTo({ a: 10 }, { a: 30 }, 0), { a: 10 });
-  assert.deepEqual(blendTo({ a: 10 }, { a: 30 }, 1), { a: 30 });
-  assert.deepEqual(blendTo({ a: 10 }, { a: 30 }, 0.5), { a: 20 });
-});
-
 // ---- 身振りを出す係(GesturePlayer): 途中で次が来ても跳ばない
 import { GesturePlayer } from '../runtime/gestures.js';
 const DT = 1 / 120, LIMIT = 6 * DT / 0.01;       // 0.01 秒で 6 度まで
@@ -78,11 +82,44 @@ test('手を振る途中でピース: 跳ばない・両方の腕が同時に動
   assert.equal(p.name, null);
   assert.deepEqual(f.at(-1), {});
 });
-test('手を振るを連打(0.17 秒おきに 5 回): 跳ばない・腕は上げたまま振り続ける', () => {
-  const p = new GesturePlayer(G);
-  const f = run(p, { 0: 'wave', 20: 'wave', 40: 'wave', 60: 'wave', 80: 'wave' }, 4);
-  for (let i = 60; i <= 100; i++) assert.ok(f[i].armR_shoulder + f[i].armR_elbow > 100, `上げたまま @${i}`);
+// 手の先がどこまで外へ出たか(右腕 = 画面の左。x の最小)。手首と、手首から前腕の向きへ 190px 先(指先)の 2 点で見る
+function reach(frames, sideKey) {
+  const J = { ...rig.arms[sideKey === 'armR_' ? 'r' : 'l'], side: sideKey === 'armR_' ? 'r' : 'l' };
+  const d = Math.hypot(J.wrist[0] - J.elbow[0], J.wrist[1] - J.elbow[1]);
+  const tip = [J.wrist[0] + (J.wrist[0] - J.elbow[0]) / d * 190, J.wrist[1] + (J.wrist[1] - J.elbow[1]) / d * 190];
+  let far = Infinity;
+  for (const v of frames) {
+    const ang = { shoulder: v[sideKey + 'shoulder'] ?? 0, elbow: v[sideKey + 'elbow'] ?? 0, wrist: v[sideKey + 'wrist'] ?? 0, short: v[sideKey + 'short'] ?? 0 };
+    if (ang.shoulder + ang.elbow < 30) continue;                 // 下ろした姿(手は画面の下)は見ない
+    for (const q of [J.wrist, tip]) {
+      const o = armPoint(q[0], q[1], 'hand', J, ang, [0, 0]);
+      far = Math.min(far, sideKey === 'armR_' ? o[0] : 960 - o[0]);
+    }
+  }
+  return far;
+}
+for (const name of Object.keys(G)) {
+  const sideKey = Object.keys(G[name].keys[0][1])[0].slice(0, 5), T = G[name].keys.at(-1)[0];
+  test(`${name}: どの時刻に押し直しても、手は 1 回だけの時より外へ出ない(下ろしている途中の押し直しも)`, () => {
+    const base = reach(run(new GesturePlayer(G), { 0: name }, T + 0.5), sideKey);
+    for (let t = 0.05; t < T; t += 0.05) {
+      const f = run(new GesturePlayer(G), { 0: name, [Math.round(t / DT)]: name }, 2 * T + 1);
+      const r = reach(f, sideKey);
+      assert.ok(r >= base - 15, `${t.toFixed(2)} 秒に押し直すと ${(base - r).toFixed(0)}px 余計に外へ`);
+      assert.deepEqual(f.at(-1), {}, `${t.toFixed(2)} 秒の押し直しの後、下ろして終わる`);
+    }
+  });
+}
+test('手を振るを連打・押しっぱなし(0.1 秒おき)でも、腕は上げたまま手を振り続ける(止まらない)', () => {
+  const p = new GesturePlayer(G), script = { 0: 'wave' };
+  for (let i = 12; i <= 300; i += 12) script[i] = 'wave';
+  const f = run(p, script, 6);
+  const mid = f.slice(120, 300);                                 // 連打している間(1〜2.5 秒)
+  for (const v of mid) assert.ok(v.armR_shoulder + v.armR_elbow > 100, '上げたまま');
+  const w = mid.map((v) => v.armR_wrist);
+  assert.ok(Math.max(...w) - Math.min(...w) >= 20, `手首が振れている(幅 ${(Math.max(...w) - Math.min(...w)).toFixed(1)} 度)`);
   assert.equal(p.name, null);
+  assert.deepEqual(f.at(-1), {});
 });
 test('同じ関節を使う別の身振りに替えても跳ばない(速さに合わせてつなぐ時間を延ばす)', () => {
   const g = {

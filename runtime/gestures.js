@@ -23,28 +23,31 @@ export function sampleGesture(G, t) {
   return o;
 }
 
-export function blendTo(from, to, u) {
-  const o = {};
-  for (const k of new Set([...Object.keys(from), ...Object.keys(to)])) o[k] = (from[k] ?? 0) + ((to[k] ?? 0) - (from[k] ?? 0)) * u;
-  return o;
-}
-
 // 身振りを出す係。play(名前) で始め、毎フレーム step(dt) が関節の値を返す(何も出していなければ null)
+// 型の時刻: up = 上げ終わる時刻、loop = [始め, 終わり](上げたまま繰り返せる 1 回分。両端で同じ姿)、release = 下ろし始める時刻
 // - 別の身振りが来たら: 新しい身振りが使う関節だけ引き取る(今の値からつなぐ)。前の身振りは、残った関節で最後まで続く(手を振りながら反対の手でピース)
-// - 同じ身振りがもう一度来たら: 上げている途中ならそのまま。上げ終わっていれば、型の again の時刻(振り始め・止めの始め)へ戻って続ける(腕を下ろし直さない)
-// - つなぐ時間は fade 秒。値が離れているほど長くする(250 度/秒より速くつながない = 跳んで見えない)
+// - 同じ身振りがもう一度来たら(腕を下ろし直さない):
+//     上げている途中 … そのまま
+//     上げ終わって下ろす前 … loop をもう 1 回足す(今の動きは止めない。連打・押しっぱなしでも振り続ける。予約は 3 回まで)
+//     下ろしている途中 … 上げる区間の、同じ高さの時刻へ移って上げ直す(上げ終わった姿へまっすぐ行くと、前腕が真横へ振れる)
+// - つなぐ時間は fade 秒。値が離れているほど長くする(180 度/秒より速くつながない = 型の動きと足しても跳んで見えない)
 export class GesturePlayer {
-  constructor(gestures, fade = 0.2) { this.G = gestures || {}; this.fade = fade; this.list = []; this.vals = {}; }
+  constructor(gestures, fade = 0.2, rate = 590) { this.G = gestures || {}; this.fade = fade; this.rate = rate; this.list = []; this.vals = {}; }
   get name() { return this.list.length ? this.list[this.list.length - 1].name : null; }
   play(name) {
     const G = this.G[name];
     if (!G) return false;
     const same = this.list.find((e) => e.name === name);
     if (same) {
-      if (G.again != null && same.t > G.again) { same.t = G.again; this._join(same); }
+      const T = G.keys[G.keys.length - 1][0];
+      if (same.t >= G.release) { same.t = G.up * (T - same.t) / (T - G.release); same.more = 0; this._join(same); }
+      else if (same.t >= G.loop[1]) {                 // 繰り返しの区間を過ぎて、下ろす前: 1 回分戻って続ける(姿が少し違う分は今の値からつなぐ)
+        while (same.t >= G.loop[1]) same.t -= G.loop[1] - G.loop[0];
+        same.more = 0; this._join(same);
+      } else if (same.t >= G.up) same.more = Math.min(3, same.more + 1);
       return true;
     }
-    const e = { name, G, t: 0, own: {}, from: null, fade: 0, ft: 0 };
+    const e = { name, G, t: 0, own: {}, from: null, fade: 0, ft: 0, more: 0 };
     for (const [, v] of G.keys) for (const k in v) e.own[k] = true;
     for (const o of this.list) for (const k in e.own) delete o.own[k];
     this.list = this.list.filter((o) => Object.keys(o.own).length);
@@ -58,21 +61,29 @@ export class GesturePlayer {
     for (const k in e.own) {
       from[k] = this.vals[k] ?? 0;
       if (Math.abs(from[k] - to[k]) > 1e-6) any = true;
-      if (!k.endsWith('_hand')) far = Math.max(far, Math.abs(from[k] - to[k]));
+      if (!k.endsWith('_hand') && !k.endsWith('_short')) far = Math.max(far, Math.abs(from[k] - to[k]));
     }
     // 今の値と型の値が同じ(下ろした姿から始める時)は、つながずに型のとおり動かす
-    e.from = from; e.fade = any ? Math.max(this.fade, far / 250) : 0; e.ft = 0;
+    e.from = from; e.fade = any ? Math.max(this.fade, far / 180) : 0; e.ft = 0;
   }
   step(dt) {
     const out = {};
     for (const e of this.list) {
       e.t += dt; e.ft += dt;
+      if (e.more > 0 && e.t >= e.G.loop[1]) { e.t -= e.G.loop[1] - e.G.loop[0]; e.more--; }     // 予約した分だけ、上げたままの 1 回分を繰り返す
       const v = sampleGesture(e.G, e.t);
       if (!v) { e.done = true; continue; }
       const u = e.ft < e.fade ? sm(e.ft / e.fade) : 1;
       for (const k in e.own) out[k] = u < 1 ? e.from[k] + (v[k] - e.from[k]) * u : v[k];
     }
     this.list = this.list.filter((e) => !e.done);
+    // 速さの上限: 関節の角度は 1 秒に rate 度まで(つなぎと型の動きが重なっても跳ばない)。手の差し替え・前腕の縮みは角度ではないので外す
+    const lim = this.rate * dt;
+    for (const k in out) {
+      if (k.endsWith('_hand') || k.endsWith('_short')) continue;
+      const a = this.vals[k] ?? 0;
+      if (out[k] > a + lim) out[k] = a + lim; else if (out[k] < a - lim) out[k] = a - lim;
+    }
     this.vals = out;
     return this.list.length ? out : null;
   }

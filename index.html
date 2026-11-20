@@ -118,6 +118,7 @@ const LABEL = { breath: '呼吸', angleX: '首 左右', angleY: '首 上下', an
 const rows = {};
 const sl = document.getElementById('sliders');
 for (const [k, p] of Object.entries(PARAMS)) {
+  if (k.startsWith('arm') && !puppet.rig.arms) continue;   // 腕の無いモデルには腕のスライダーを出さない
   const row = document.createElement('div');
   row.className = 'row';
   row.innerHTML = `<label title="${k}">${LABEL[k] || k}</label><input type="range" min="${p.min}" max="${p.max}" step="0.01"><output></output>`;
