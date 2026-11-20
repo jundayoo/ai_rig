@@ -268,9 +268,6 @@
    "role": "string",
    "spring": "strL"
   },
-  "m_eyes_half": {
-   "role": "feature"
-  },
   "m_eyes_sad": {
    "role": "feature"
   },
@@ -302,6 +299,12 @@
   },
   "m_mouth_sad": {
    "role": "mouth"
+  },
+  "m_eyes_angry": {
+   "role": "feature"
+  },
+  "m_brow_angry": {
+   "role": "feature"
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -413,7 +416,8 @@
   "angry": {
    "label": "おこ",
    "show": [
-    "m_eyes_half",
+    "m_eyes_angry",
+    "m_brow_angry",
     "m_mouth_angry"
    ],
    "hide": [
@@ -422,12 +426,9 @@
     "eyelash",
     "eye_close-r",
     "eye_close-l",
+    "eyebrow",
     "mouth_close"
-   ],
-   "brow": {
-    "y": -1.6,
-    "tilt": 5.9
-   }
+   ]
   },
   "sad2": {
    "label": "しょんぼり2",

@@ -138,16 +138,6 @@
    "opacity": 1.0
   },
   {
-   "name": "m_eyes_half",
-   "file": "layers/m_eyes_half.png",
-   "x": 367,
-   "y": 253,
-   "w": 231,
-   "h": 77,
-   "visible": true,
-   "opacity": 1.0
-  },
-  {
    "name": "m_eyes_sad",
    "file": "layers/m_eyes_sad.png",
    "x": 367,
@@ -164,6 +154,16 @@
    "y": 253,
    "w": 231,
    "h": 77,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_eyes_angry",
+   "file": "layers/m_eyes_angry.png",
+   "x": 368,
+   "y": 254,
+   "w": 229,
+   "h": 66,
    "visible": true,
    "opacity": 1.0
   },
@@ -354,6 +354,16 @@
    "y": 63,
    "w": 316,
    "h": 463,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_brow_angry",
+   "file": "layers/m_brow_angry.png",
+   "x": 381,
+   "y": 247,
+   "w": 202,
+   "h": 49,
    "visible": true,
    "opacity": 1.0
   }

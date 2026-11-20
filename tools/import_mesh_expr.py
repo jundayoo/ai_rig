@@ -15,7 +15,8 @@ MODEL = ROOT / "models/ai4"
 S, TX, TY = 0.42309988, 216.9138191, 67.04892035   # 1254 → 960(瞳 2 つ・口の中心で合わせた)
 
 # mesh の名前 → ai4 のレイヤー名。_0/_1 の目は 1 枚にまとめる
-EYES = {"m_eyes_half": "eyes_half", "m_eyes_sad": "eyes_sad", "m_eyes_surprise": "eyes_surprise"}
+# 半目(eyes_half)は使わない: 怒りは make_angry.py で描き直した(半目は眠そうに見えた)
+EYES = {"m_eyes_sad": "eyes_sad", "m_eyes_surprise": "eyes_surprise"}
 MOUTHS = {"m_mouth_a": "mouth_a", "m_mouth_a_half": "mouth_a_half", "m_mouth_i": "mouth_i",
           "m_mouth_o": "mouth_o", "m_mouth_angry": "mouth_angry", "m_mouth_sad": "mouth_sad"}
 
@@ -110,7 +111,8 @@ def main():
     # model.json に足す(目は眉の後、口は口の差分の後 = どちらも前髪より下)。何度流しても同じになるよう m_ は入れ直す
     mp = MODEL / "model.json"
     m = json.loads(mp.read_text())
-    layers = [l for l in m["layers"] if not l["name"].startswith("m_")]
+    mine = {*EYES, *MOUTHS, "m_eyes_half"}
+    layers = [l for l in m["layers"] if l["name"] not in mine]
     eyes = [l for l in out if l["name"].startswith("m_eyes")]
     mouths = [l for l in out if l["name"].startswith("m_mouth")]
     i = [l["name"] for l in layers].index("eyebrow")

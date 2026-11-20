@@ -55,6 +55,7 @@ puppet.update(dt); puppet.render();
 - 紐など服の部品は `tools/split_strings.py` で切り出し、ばねに `drive`(揺らす元の役)と `drivePoint` を書くと頭の動きに遅れて揺れる
 - `visemes`(ai4): 口パクの絵(mesh-avatar-studio で描いた あ・半開きのあ・い・お)。mouthOpen が `minOpen` 未満は閉じ口、上は母音の絵 1 枚に重ねずに入れ替える。母音は `puppet.setVowel('a'|'i'|'u'|'e'|'o')`(u は お を細く、e は 半開きのあ を広く)。画面では母音のボタンと a/i/u/e/o のキー
 - `brows`(ai4): 表情の `brow: { y, tilt }` で眉のレイヤーを上下・傾ける(+tilt で眉頭が下がる)
+- ai4 の angry(おこ)の目と眉は `tools/make_angry.py`(prep → Codex の image_gen で前髪なしの顔とマスクから描く → add)。眉 `m_brow_angry` は前髪の上に乗る(漫符のように前髪越しに見える)
 - ai4 の `m_*` のレイヤーは `python3 tools/import_mesh_expr.py` で mesh-avatar-studio の projects/ai から作る(元の絵と ai4 は同じ絵の 0.4231 倍。確認の絵は `docs/qa/mouth_expr/`)
 - `springs`: 髪のばね。`hz` 揺れの速さ、`damping`、`gain` 首の動きへの反応、`maxPx` 最大の振れ、`pin` 服より下は止める、`idlePx` 自動の時のそよぎ
 - `auto`: 呼吸の周期・まばたきの間隔・首のゆらぎ・目線の予定・追従のなめらかさ

@@ -1,0 +1,13 @@
+Edit the attached image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+Two images are attached. The FIRST is a 1024x1024 crop of an anime girl's face (her front bangs are hidden on purpose so the forehead and eyebrows are visible). The SECOND is a mask of the same size: WHITE = the only area you may change (her eyes and eyebrows), BLACK = must stay pixel-identical to the first image.
+
+EDIT: make her clearly ANGRY at a glance - a cute, pouty anime-heroine glare (annoyed and fierce, not scary).
+- Eyebrows: redraw both eyebrows as bolder, clearly visible angry brows: the inner ends (near the nose) pulled DOWN and toward each other, the outer ends raised, a sharp slanted V. Same brown color as her current eyebrows, a bit thicker.
+- Eyes: glaring angry eyes. The upper eyelid line is lowered and slants DOWN toward the nose so it covers the top of the iris a little, and the outer corners tilt UP, so the eyes look sharp. The whites and the irises must stay clearly visible: NOT half-closed, NOT sleepy, NOT squinting shut. Keep exactly the same iris design as now: the same blue gradient, dark vertical pupil, the white round highlight, the same dark-brown lash line style and thickness. Keep each eye centered where it is now and about the same size.
+
+KEEP: she must remain the very same girl - same face, same eye color and eye drawing style, only the expression changes. Everything outside the white mask stays pixel-identical: the exact same square framing, scale and position, face outline, skin color, nose, mouth, cheeks, ears, hair, hoodie, background. Same art style, same thin brown line art, same colors. No anger marks, no veins, no tears, no sweat, no shading on the face, no bangs, no text.
+
+When finished, print done.
