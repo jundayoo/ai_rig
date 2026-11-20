@@ -46,10 +46,12 @@
   <div class="group">
     <div class="btns" id="bgs"></div>
   </div>
+  <div class="group" id="physics"></div>
   <div class="note">スライダーを動かした値は「手動」になり、自動・追従より優先されます(青い名前)。「手動の値を解除」で戻ります。</div>
 </div>
 <script type="module">
 import { loadPuppet, PARAMS } from './runtime/puppet.js';
+import { mountPhysicsPanel } from './runtime/physics_panel.js';
 
 const q = new URLSearchParams(location.search);
 const transparent = q.get('transparent') === '1';
@@ -68,6 +70,7 @@ if (!transparent) setBg(bgParam ? (BGS[bgParam] || bgParam) : BGS.gray);
 const canvas = document.getElementById('c');
 const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + (q.get('model') || 'ai3') + '/' });
 puppet.auto = q.get('auto') !== '0';
+if (!bare) mountPhysicsPanel(puppet, document.getElementById('physics'), q.get('model') || 'ai3');
 
 // ?set=angleX:0.8,mouthOpen:0 は最初から手動で固定(物理も最初からその値で進む)
 if (q.get('set')) for (const kv of q.get('set').split(',')) {
