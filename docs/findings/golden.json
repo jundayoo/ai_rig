@@ -1063,6 +1063,31 @@
     "subject": "F22 塗り直しの証拠(じゅんのタブと同じ角度の前後・範囲・正面の差・塗りの上手さの数字)と台帳・決まり",
     "date": "2026-11-20"
    }
+  },
+  {
+   "id": "F27-camera-gaze",
+   "finding": "F27",
+   "basis": "じゅんの OK「カメラ目線めっちゃいい！w」(2026-11-20。16f1362)",
+   "what": "カメラ目線で首 ±1 を打ち消すのに要る黒目の動き px(rig.json auto.cameraGaze.px の 横・縦)",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "auto.cameraGaze.px.0",
+     "auto.cameraGaze.px.1"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    15.0,
+    12.0
+   ],
+   "recorded": {
+    "rev": "7341c0c",
+    "subject": "F24・F25 の証拠(まばたき・首を振って止める・表情の切り替えの 前 / 後 の動画と数字)と台帳・決まり",
+    "date": "2026-11-20"
+   }
   }
  ]
 }

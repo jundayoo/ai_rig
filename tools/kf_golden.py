@@ -14,8 +14,8 @@
       col = 見出しに含む文字、idx = セルの中の何番目の数字か("all" = 全部)
   {"kind": "points", "points": [[レイヤー, x, y], ...], "params": {"angleX": 1, ...}, "mode": "pos" | "move", "axis": "x" | "y" | "xy", "reduce": "all" | "mean"}
       パペットの絵の上の点が、その値でどこに描かれるか(pos)/ 正面からどれだけ動くか(move)。揺れものの分は無し
-  {"kind": "json", "file": "rig.json", "paths": ["springs.tailR.maxPx", ...]}
-      モデルの設定ファイル(models/<model>/ の中)の値
+  {"kind": "json", "file": "rig.json", "paths": ["springs.tailR.maxPx", "auto.cameraGaze.px.0", ...]}
+      モデルの設定ファイル(models/<model>/ の中)の値。配列の中は番号で(px.0 = 1 個目)
 
 使い方(ai_rig の中で。Chrome 9477 と serve.py 8791 が動いていること):
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_golden.py check --rev HEAD
@@ -77,6 +77,7 @@ def seed(rev, model):
 def get_path(d, path):
     """無い欄は None(設定が無い = 記録と違う、として崩れに数える)"""
     for k in path.split("."):
+        if isinstance(d, list) and k.isdigit() and int(k) < len(d): d = d[int(k)]; continue      # 配列は番号で(例 auto.cameraGaze.px.0)
         if not isinstance(d, dict) or k not in d: return None
         d = d[k]
     return d
