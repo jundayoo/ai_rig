@@ -505,10 +505,11 @@ async def diag(args):
             print(f"| {name} | {len(L)} | " + " | ".join(cells) + " |")
         if args.keep:
             await pg.puppet("k", rev=args.keep)
-            print(f"\n(2) 上下・左右のキーの目の点({len(items)} 点: まつ毛の箱の中心と 4 辺・まぶたの線)が、{args.keep} と同じか(差の最大 px)\n")
+            print(f"\n(2) 上下・左右のキーの目の点({len(items)} 点: まつ毛の箱の中心と 4 辺・まぶたの線)が、{args.keep} と同じか(差の最大 px。かっこ = 丸ごとのずれを除いた形の差)\n")
             for nm, v in (("上 (0, 1)", {"angleY": 1}), ("下 (0, -1)", {"angleY": -1}), ("右 (1, 0)", {"angleX": 1}), ("左 (-1, 0)", {"angleX": -1}), ("正面", {})):
                 a_ = np.array(await pg.points("a", items, v)); k_ = np.array(await pg.points("k", items, v))
-                print(f"- {nm}: {np.abs(a_ - k_).max():.3f}px")
+                d_ = a_ - k_; t_ = d_.mean(0)   # 見本の置き直しを変えた時は、目が丸ごと動く(形は同じ)。丸ごとのずれを除いた差 = 形の差
+                print(f"- {nm}: {np.abs(d_).max():.3f}px(丸ごとのずれ ({t_[0]:+.2f}, {t_[1]:+.2f}) を除いた形の差 {np.abs(d_ - t_).max():.3f}px)")
     if args.out != "out.png":
         n = len(tiles[0])
         sh = Image.new("RGB", (390 * n, 351 * len(tiles)), (40, 40, 40))
