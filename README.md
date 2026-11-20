@@ -82,9 +82,14 @@ ai4 の首振り(angleX / angleY)は、Cubism と同じ考え方の「パーツ�
   - `check` = 本物のパペットで目印のずれ(px)の表と、折り返し(網の裏返り・つぶれ)の点検。`match` = 見本とあいを色のクラス分けの絵で並べる
   - 奥の横の房のように絵が細く縮む所で線が点々にならないよう、`cubism` のあるモデルは WebGL2 の時だけミップマップ+異方性フィルタで描く(LOD を -0.75 寄せて、全体を 0.6 倍くらいまで縮めて映すだけなら前と同じ元の絵のまま)
   - `tools/kf_tool.py build --symmetric`: 左右の形を「横 a と、裏返した横 b の真ん中」にそろえる(見本 2 枚は向きの大きさが違う。既定はそろえず、見本ごとに合わせる)
+  - `nose.wrap`(0.6): 鼻の回り込み(鼻の横の動きのうち、目の真ん中の動きを超える分)に掛ける倍率。`mouth.chinRatio`: 下向きの閉じ口の線の高さ(口→あご ÷ 正面 = 0.67)
+  - 垂れた後ろ髪: `parts` の `body: true`(頭について行かない所にもキーフォームを足す)と `follow.neckY / tipY / tip / spread`(首の高さまで頭と同じ量、毛先で 25%)
+  - 首の見える長さ: `rig.json` の `body.liftY`(首より下を丸ごと上へ寄せる px)
+  - 斜めのキー(±1, ±1): `tools/kf_goal.py analyze` → `fit` で、目標の動画(`source/goal_video`)の各コマから目印と向きを推定し、比を (ax, ay) の式にして「2 軸の足し合わせとの差」を `goal_keys.json` に書く。`build` がそれを顔・目・鼻・口・耳・首のデフォーマに足す(髪は足し合わせのまま。`goal.gain` 0 で前と同じ)
+  - 決まりと理由のまとめは `docs/rigging_rules.md`、じゅんの指摘の台帳は `docs/findings/`
 - 描き足し: `tools/kf_hidden.py`(下を向いて前髪が下がった時に空く所 = 頭のてっぺんの髪 `hair top`。Codex の image_gen で描き、前髪のすぐ下の層に入れる。正面では前髪の下に全部隠れる。描かせた時の絵と文は `source/hidden/hair_top/`)
 - 表情の目の絵の外の端の髪の切れ端は `tools/kf_trim_eye_patches.py` で消してある(`import_mesh_expr.py` で作り直したら流し直す)
-- 確認: `tools/kf_qa.py video / sheet / alive / numbers / shape / compare` → `docs/qa/cubism/`(前後の動画・要所のコマ・振り子とまばたきの点検・報告用の数字の表・首の長さと後ろ髪の輪郭の表・上下左右の前後の絵)。`--before <git の版>` で前の版と並べる。撮る・測るのは画面に出さないパペット(`tools/kf_cdp.py`)なので、開いている画面は変わらない
+- 確認: `tools/kf_qa.py video / sheet / alive / numbers / shape / compare / ratios / fareye / gaps` と `tools/kf_goal.py compare / sheet / video` → `docs/qa/cubism/`(前後の動画・要所のコマ・振り子とまばたき・数字の表・首の長さと後ろ髪・顔の中の比・奥の目の隠れ・髪の間の透け・動画との比べ)。`--before <git の版>` で前の版と並べる。撮る・測るのは画面に出さないパペット(`tools/kf_cdp.py`)なので、開いている画面は変わらない
 
 ```
 uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py build

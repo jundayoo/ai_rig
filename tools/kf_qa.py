@@ -513,6 +513,30 @@ async def shape(args):
                 got = np.array(await pg.points(k, pts, {"angleX": params.get("angleX", 0), "angleY": params.get("angleY", 0)}))
                 base = np.array(await pg.points(k, pts, {}))
                 mv[k, key] = (got - base).reshape(len(rows_y), 2, 2).mean(1)
+    # (4) 後ろ髪の縦の線の折れ: 後ろ髪の絵の上の縦の線(x を決めて y 100〜900 を 40px おき)を変形して、隣り合う区間の向きの変わり方(度)の最大
+    xs_line = [x for x in (130, 230, 330, 630, 730, 830)]
+    line_pts = {}
+    for x in xs_line:
+        ys_ok = [y for y in range(100, 901, 40) if al[y, x]]
+        if len(ys_ok) >= 6: line_pts[x] = [["back hair", float(x), float(y)] for y in ys_ok]
+    bend_poses = (("右", 1, 0), ("左", -1, 0), ("上", 0, 1), ("下", 0, -1), ("右上", 1, 1), ("右下", 1, -1), ("左上", -1, 1), ("左下", -1, -1))
+    async with Page() as pg:
+        for _, k, rev in pup: await pg.puppet(k, rev=rev)
+        bend = {}
+        for _, k, _ in pup:
+            for name, ax, ay in bend_poses:
+                worst, where = 0.0, None
+                for x, pts_ in line_pts.items():
+                    g = np.array(await pg.points(k, pts_, {"angleX": ax, "angleY": ay}))
+                    v = np.diff(g, axis=0); ang = np.degrees(np.arctan2(v[:, 0], v[:, 1]))
+                    turn = np.abs(np.diff(ang))
+                    i = int(np.argmax(turn))
+                    if turn[i] > worst: worst, where = float(turn[i]), (x, int(pts_[i + 1][2]))
+                bend[k, name] = (worst, where)
+    print("\n(4) 後ろ髪の縦の線の折れ(度)。後ろ髪の絵の縦の線 " + str(len(line_pts)) + " 本(x = " + "・".join(str(x) for x in line_pts) + "、y 100〜900 を 40px おき)を変形して、隣り合う区間の向きがいちばん変わる所の角度(かっこ = その場所 x, y)\n")
+    print("| 向き | " + " | ".join(f"あい {nm}" for nm, _, _ in reversed(pup)) + " |\n|---|" + "---|" * len(pup))
+    for name, _, _ in bend_poses:
+        print(f"| {name} | " + " | ".join(f"{bend[k, name][0]:.1f}°{bend[k, name][1]}" for _, k, _ in reversed(pup)) + " |")
     print("\n(3) 後ろ髪の絵の点の動き(px。行ごとの左右の端の平均。上・下は縦の動き、左・右は横の動き。y 440 = 首の高さ、900 = 毛先)\n")
     print("| 後ろ髪の高さ y | " + " | ".join(f"{KEYS[key][0]} {nm}" for key in KEYS for nm, _, _ in reversed(pup)) + " |\n|---|" + "---|" * (len(pup) * 4))
     for r, y in enumerate(rows_y):
