@@ -273,9 +273,19 @@
     {
      "file": "evidence/2026-11-20_side_locks_left_behind_jun.png",
      "what": "じゅんのスクショ。指している房(babed04 の index タブ)"
+    },
+    {
+     "file": "evidence/2026-11-20_shape_babed04_3f9c29b.txt",
+     "what": "(5) 前に垂れた横の房の毛先の動き(px。横, 縦)。前(babed04)→ 後(3f9c29b): 右 −0.8, +0.2 → +15.7, −2.3、左 +1.7, +0.1 → −23.2, −2.5、上 0, +1.1 → −0.2, −14.8、下 0, −1.7 → −0.1, +19.4、右下 → +15.3, +16.1、左下 → −22.4, +16.0。(4) 房の真ん中の線の折れの最大は 右 4.3 → 6.2°・左 4.6 → 4.5°・右下 6.8 → 6.4°・左下 5.5 → 5.9°(耳の高さの「房の内側の線」の目印の所。毛先の側の折れではない)"
+    },
+    {
+     "file": "../qa/cubism/sidelock_before_after.mp4",
+     "what": "往復の動画(左右・上下・ぐるっと 1 周)。左 = 前(babed04)、右 = 後(3f9c29b)"
     }
    ],
-   "status": "直し中(Fable)"
+   "status": "じゅんの確認待ち",
+   "fix": "3f9c29b(keyforms.src.json: 前髪の下の方 y>=430 の止める点を hang: true に。垂れた後ろ髪と同じ follow.neckY / tipY / tip)",
+   "check": "kf_qa.py shape の (4)(5)"
   },
   {
    "id": "F16",
