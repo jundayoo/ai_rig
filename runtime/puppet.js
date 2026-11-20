@@ -335,10 +335,17 @@ export class Puppet {
     out[1] = F[a + 1] * w00 + F[a + 3] * w10 + F[b + 1] * w01 + F[b + 3] * w11;
   }
   _isMorph(n) { return !!(this.morph && this.morph.ex[n]); }
+  // その表情の目の絵を出すか: モーフの表情のうち重みがいちばん大きく、swap を越えている時。
+  // 表情から表情へ(重みの合計が大きいまま)の時は、素の目へ戻らず、大きい方の絵を出す(途中で細い素の眉に戻って眉が消えて見えるのを防ぐ)
+  _morphShown(n) {
+    let top = null, tw = 0, sum = 0;
+    for (const k in this.morph.ex) { const w = this._ew(k, 'eye'); sum += w; if (w > tw) { tw = w; top = k; } }
+    return top === n && (tw >= this.morph.swap || sum >= 0.75);
+  }
   // レイヤーごとの表情の重み。モーフの表情の目・眉の絵は、形がそろった所(swap)で 1 回だけ切り替える(重ねない)
   _ewL(n, name) {
     const part = this._exprPart(name);
-    if (this._isMorph(n) && (part === 'eye' || part === 'brow')) return this._ew(n, 'eye') >= this.morph.swap ? 1 : 0;
+    if (this._isMorph(n) && (part === 'eye' || part === 'brow')) return this._morphShown(n) ? 1 : 0;
     return this._ew(n, part);
   }
 
@@ -1100,7 +1107,13 @@ export class Puppet {
       const t2 = this._mo || (this._mo = [0, 0]);
       if (c.morphArt) {
         const w = S.morphW[c.morphArt] || 0;
-        if (w < 1) { this._morphAt(this.morph.ex[c.morphArt].inv, mx0, my0, t2); x += t2[0] * (1 - w); y += t2[1] * (1 - w); }
+        if (w < 1) {
+          this._morphAt(this.morph.ex[c.morphArt].inv, mx0, my0, t2);
+          const ix = t2[0], iy = t2[1];
+          x += ix * (1 - w); y += iy * (1 - w);
+          // ほかの表情へ向かう途中: 素の形の位置(元の位置 + 帰りの場)で、相手の行きの場を重みの分だけ足す(相手の絵の形へ寄る)
+          for (const n in S.morphW) if (n !== c.morphArt) { this._morphAt(this.morph.ex[n].fwd, mx0 + ix, my0 + iy, t2); x += t2[0] * S.morphW[n]; y += t2[1] * S.morphW[n]; }
+        }
       } else for (const n in S.morphW) { this._morphAt(this.morph.ex[n].fwd, mx0, my0, t2); x += t2[0] * S.morphW[n]; y += t2[1] * S.morphW[n]; }
     }
     // 口の線: 両端を上下(+ = 笑い、− = への字)
