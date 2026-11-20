@@ -10,6 +10,8 @@
   2. 見えてくる所(any を grow px 広げた所 − front)だけ、色のゆるやかな成分(blur px でならした色)を、まわりの front の所のゆるやかな色(reach px で広げた物)に合わせる。
      lift があると、目標を「正面で見えている後ろ髪全体の真ん中の色」へその割合だけ寄せる(じゅん「もっと明るくしてもいいかな」)。
      画素 = 元の色 × (目標のゆるやかな色 ÷ 元のゆるやかな色)。細い髪の線の模様(細かい成分)はそのまま残る。正面で見えている画素は 1 つも変えない
+  3. side があると、直す所を「顔の横の帯」だけに絞る(顔の肌の輪郭の左右の外側・目の上 〜 あごの高さ。顔の上・首の後ろ・髪の内側は元の絵のまま。じゅん「横だけでええんよ」)。
+     blur を大きく取ると、髪の束の明暗(blur より細かい濃淡)が残り、全体の明るさだけ上がる。feather で縁をなだらかにする(硬い縁は階段に見える)
 設定は models/ai4/keyforms.src.json の backHairArt(幅と割合だけ。色そのものは絵から測る)。元の絵は .orig.png に残す。何度かけても同じ結果。
 
 使い方(~/dev/tools/ai_rig で。CDP 9477 の Chrome が要る):
@@ -28,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from kf_cdp import Page, ROOT
 
 MODEL = ROOT / "models/ai4"
-DEF = {"layer": "back hair", "lift": 0, "grow": 6, "blur": 10, "reach": 28, "gain": [0.85, 1.6], "feather": 2.5, "dark": 0.9, "tol": 0.03}
+DEF = {"layer": "back hair", "side": None, "lift": 0, "grow": 6, "blur": 10, "reach": 28, "gain": [0.85, 1.6], "feather": 2.5, "dark": 0.9, "tol": 0.03}
 
 
 def cfg():
@@ -71,12 +73,28 @@ def low(img, m, sigma):
     return c, w
 
 
+def side_band(shape, c):
+    """顔の横の帯(後ろ髪の絵の座標の bool): 顔の絵の肌の輪郭の左右の外側で、高さは 目の上の端 + side.top × 目の高さ 〜 あごの先 + side.bottom × 目の高さ。
+    顔の上・首の後ろ・髪の内側は入らない(じゅん「横だけでええんよ」)。目とあごは、まつ毛の絵の箱と顔の絵の下の端から(キャラに依らない)"""
+    model = json.load(open(MODEL / "model.json")); L = {l["name"]: l for l in model["layers"]}; S = c["side"]
+    bh, fc, ey = L[c["layer"]], L[S.get("face", "face")], L[S.get("eye", "eyelash")]
+    fa = np.asarray(Image.open(MODEL / fc["file"]).convert("RGBA").resize((fc["w"], fc["h"])))[..., 3] > 128
+    y0 = ey["y"] + S.get("top", -1.0) * ey["h"]; y1 = fc["y"] + fc["h"] + S.get("bottom", 0.0) * ey["h"]
+    out = np.zeros(shape, bool); xs = np.arange(shape[1]) + bh["x"]
+    for j in range(shape[0]):
+        y = j + bh["y"]; r = int(round(y - fc["y"]))
+        if not (y0 <= y <= y1) or not (0 <= r < fa.shape[0]) or not fa[r].any(): continue
+        cols = np.nonzero(fa[r])[0]; out[j] = (xs < fc["x"] + cols.min()) | (xs > fc["x"] + cols.max())
+    return out
+
+
 def plan(a, M, c):
     """見えてくる所 N・目標のゆるやかな色 T・元のゆるやかな色 B"""
     op = a[..., 3] > 128; front = M["正面"] & op
     any_ = np.zeros_like(front)
     for k, v in M.items(): any_ |= v
-    N = ndi.binary_dilation(any_ & op, iterations=int(c["grow"])) & op & ~front
+    N = ndi.binary_dilation(any_ & op, structure=np.ones((3, 3), bool), iterations=int(c["grow"])) & op & ~front
+    if c.get("side"): N &= side_band(a.shape[:2], c)
     B, _ = low(a, op, c["blur"])
     T, w = low(B, front, c["reach"])
     lit = np.median(a[front][:, :3], 0)
@@ -88,7 +106,7 @@ def plan(a, M, c):
 def recolor(a, M, c):
     op, front, any_, N, B, T = plan(a, M, c)
     g = np.clip(T / np.maximum(B, 1), c["gain"][0], c["gain"][1])
-    w = np.clip(ndi.gaussian_filter(N.astype(float), c["feather"]) * 2, 0, 1) * (~front) * op      # 縁をなじませる。正面で見える画素は変えない
+    w = ndi.gaussian_filter(N.astype(float), c["feather"]) * (~front) * op      # 縁はなだらかに(硬い縁は階段に見える)。正面で見える画素は変えない
     out = a.copy(); out[..., :3] = np.clip(a[..., :3] * (1 + (g - 1) * w[..., None]), 0, 255)
     return out
 
@@ -101,7 +119,8 @@ def dark_counts(img, ref, M, c):
     細い髪の線は数えない(4px でならした明るさで比べる)"""
     op, front, any_, N, B, T = plan(ref, M, {**c, "lift": 0})      # 比べる相手は、まわりの見えている後ろ髪(lift で持ち上げる前の色)
     l, _ = low(img, op, 4); dark = LUM(l) < c["dark"] * LUM(T)
-    return {k: (int((v & op & ~front & dark).sum()), int((v & op & ~front).sum())) for k, v in M.items() if k != "正面"}, (op, front, any_, N, B, T)
+    band = side_band(img.shape[:2], c) if c.get("side") else np.ones_like(op)
+    return {k: (int((v & op & ~front & dark & band).sum()), int((v & op & ~front & band).sum())) for k, v in M.items() if k != "正面"}, (op, front, any_, N, B, T)
 
 
 async def main():
