@@ -14,6 +14,11 @@ export const PARAMS = {
   eyeX:     { min: -1, max: 1, def: 0 },
   eyeY:     { min: -1, max: 1, def: 0 },
   mouthOpen:{ min: 0, max: 1, def: 1 },
+  // 黒目の変形(rig.json の irisFx がある時だけ効く)
+  irisSize: { min: 0.5, max: 1.5, def: 1 },
+  pupilSize:{ min: 0.3, max: 2, def: 1 },
+  irisWobble:{ min: 0, max: 1, def: 0 },
+  irisSwirl:{ min: 0, max: 1, def: 0 },
 };
 
 const ZERO2 = [0, 0];
@@ -536,6 +541,15 @@ export class Puppet {
       const w = this.exprW?.[n] || 0;
       if (e.puff && w) { S.puff += w; S.puffCfg = e.puff; }
     }
+    // 黒目の変形: スライダーの値に、表情の iris(size / pupil は倍率、wobble / swirl は足す)を重みで混ぜる
+    const I = { size: v.irisSize, pupil: v.pupilSize, wobble: v.irisWobble, swirl: v.irisSwirl, t: this.time };
+    for (const [n, e] of Object.entries(r.expressions || {})) {
+      const w = this.exprW?.[n] || 0, ei = e.iris;
+      if (!ei || !w) continue;
+      I.size *= lerp(1, ei.size ?? 1, w); I.pupil *= lerp(1, ei.pupil ?? 1, w);
+      I.wobble += (ei.wobble || 0) * w; I.swirl += (ei.swirl || 0) * w;
+    }
+    S.iris = I;
     return S;
   }
 
@@ -551,6 +565,43 @@ export class Puppet {
     return lerp(w0, w1, clamp((y - y0) / (y1 - y0), 0, 1));
   }
 
+  // 黒目の中だけの動き(瞳孔の拡大 → ぐるぐる → 黒目ごとの大きさ → うるうる → 目線)。out に [x, y]
+  // 結果は白目で切り抜く時の座標にも使う(白目と同じ「目を閉じる前」の座標)
+  _irisLocal(x, y, S, out) {
+    const F = this.rig.irisFx, I = S.iris;
+    if (F) {
+      const side = x >= this.rig.eyes.sideSplitX ? 1 : 0;
+      const [cx, cy] = F.centers[side], [rx, ry] = F.r;
+      if (I.pupil !== 1) {
+        // 瞳孔のまわりを虫眼鏡のように: 瞳孔の楕円の中は pupil 倍、outer(瞳孔の半径の何倍か)で元に戻る
+        const P = F.pupil, [px, py] = P.centers[side];
+        const d = Math.hypot((x - px) / P.r[0], (y - py) / P.r[1]);
+        const k = lerp(I.pupil, 1, smooth(1, P.outer, d));
+        x = px + (x - px) * k; y = py + (y - py) * k;
+      }
+      if (I.swirl) {
+        // 黒目の楕円の中で、真ん中ほど大きく回す(縁は動かない)。swirlSpin(度/秒)で渦ごと回り続ける
+        // 回り続ける分は黒目の縁の外(1.15)まで丸ごと回し、ねじれは外の透明な所(〜1.5)に逃がす(縁でねじると破片になる)
+        const u = (x - cx) / rx, w = (y - cy) / ry, d = Math.hypot(u, w);
+        if (d < 1.5) {
+          const spin = I.swirl > 0.01 ? ((F.swirlSpin || 0) * I.t) % 360 * (1 - smooth(1.15, 1.5, d)) : 0;
+          const twist = d < 1 ? F.swirlDeg * (1 - d) * (1 - d) : 0;
+          const a = (I.swirl * twist + Math.min(I.swirl, 1) * spin) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+          x = cx + (u * co - w * si) * rx; y = cy + (u * si + w * co) * ry;
+        }
+      }
+      if (I.size !== 1) { x = cx + (x - cx) * I.size; y = cy + (y - cy) * I.size; }
+      if (I.wobble) {
+        // 水面のゆらぎ(涙でうるうる)。黒目の縁は動かさず、中だけ揺らす
+        const W = F.wobble, t = I.t * W.speed, ox = x;
+        const A = I.wobble * W.px * (1 - smooth(W.inner[0], W.inner[1], Math.hypot((x - cx) / rx, (y - cy) / ry)));
+        x += A * Math.sin(y * W.freq + t);
+        y += A * 0.7 * Math.sin(ox * W.freq * 1.3 + t * 1.27);
+      }
+    }
+    out[0] = x + S.irisX; out[1] = y + S.irisY;
+  }
+
   // 1 点を動かす。out に [x, y]
   _deformPoint(x, y, c, S, out) {
     const r = this.rig;
@@ -558,7 +609,7 @@ export class Puppet {
     if (c.eye) {
       const E = r.eyes;
       const s = x >= E.sideSplitX ? S.eyeScaleL : S.eyeScaleR;
-      if (c.iris) { x += S.irisX; y += S.irisY; }
+      if (c.iris) { this._irisLocal(x, y, S, out); x = out[0]; y = out[1]; }
       y = E.lineY + (y - E.lineY) * s;
     }
     if (c.mouth) y = r.mouth.anchorY + (y - r.mouth.anchorY) * S.mouthScale;
@@ -763,6 +814,16 @@ export class Puppet {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, L.bPos);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
+    // 黒目: 白目で切り抜く座標 = 黒目の中だけ動かした位置(目を閉じる・頭の動きの前)
+    if (c.iris && c.eye) {
+      if (!L.mrest) { L.mrest = new Float32Array(rest.length); L.bMask = gl.createBuffer(); }
+      for (let k = 0; k < rest.length; k += 2) {
+        this._irisLocal(rest[k], rest[k + 1], S, tmp);
+        L.mrest[k] = tmp[0]; L.mrest[k + 1] = tmp[1];
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.bMask);
+      gl.bufferData(gl.ARRAY_BUFFER, L.mrest, gl.DYNAMIC_DRAW);
+    }
   }
 
   // 表情: show に入っているレイヤーはその表情の時だけ出し、hide に入っているレイヤーは消す
@@ -859,7 +920,7 @@ export class Puppet {
       gl.bindTexture(gl.TEXTURE_2D, M.tex);
       gl.uniform1i(this.u.mask, 1);
       gl.uniform4f(this.u.maskRect, M.meta.x, M.meta.y, M.meta.w, M.meta.h);
-      gl.uniform2f(this.u.maskOff, S.irisX, S.irisY);
+      gl.uniform2f(this.u.maskOff, L.bMask ? 0 : S.irisX, L.bMask ? 0 : S.irisY);
       gl.activeTexture(gl.TEXTURE0);
     }
     gl.uniform1f(this.u.alpha, alpha);
@@ -877,7 +938,7 @@ export class Puppet {
     gl.uniform1fv(this.u.fadeMul, muls);
     gl.bindBuffer(gl.ARRAY_BUFFER, L.bPos);
     gl.enableVertexAttribArray(a.pos); gl.vertexAttribPointer(a.pos, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, L.bRest);
+    gl.bindBuffer(gl.ARRAY_BUFFER, L.bMask || L.bRest);
     gl.enableVertexAttribArray(a.rest); gl.vertexAttribPointer(a.rest, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, L.bUV);
     gl.enableVertexAttribArray(a.uv); gl.vertexAttribPointer(a.uv, 2, gl.FLOAT, false, 0, 0);
