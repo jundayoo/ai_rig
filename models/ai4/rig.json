@@ -140,16 +140,7 @@
    "edgeMin": 0
   },
   "frontHair": {
-   "head": [
-    [
-     400,
-     1
-    ],
-    [
-     498,
-     0
-    ]
-   ],
+   "head": 1,
    "hangY": 326,
    "depth": [
     0.92,
@@ -799,34 +790,26 @@
   "sideL": {
    "rootY": 158,
    "tipY": 553,
-   "pin": [
-    509,
-    568,
-    0.3
-   ],
    "rootX": 359,
    "hz": 1.3,
    "damping": 0.28,
    "gain": 2.4,
    "maxPx": 14,
    "exp": 1.6,
-   "idlePx": 1.4
+   "idlePx": 1.4,
+   "chain": 5
   },
   "sideR": {
    "rootY": 158,
    "tipY": 553,
-   "pin": [
-    509,
-    568,
-    0.3
-   ],
    "rootX": 604,
    "hz": 1.42,
    "damping": 0.28,
    "gain": 2.4,
    "maxPx": 14,
    "exp": 1.6,
-   "idlePx": 1.4
+   "idlePx": 1.4,
+   "chain": 5
   },
   "tailL": {
    "rootY": 231,
@@ -842,7 +825,8 @@
    "gain": 2.4,
    "maxPx": 24,
    "exp": 1.7,
-   "idlePx": 2.2
+   "idlePx": 2.2,
+   "chain": 5
   },
   "tailR": {
    "rootY": 231,
@@ -858,7 +842,8 @@
    "gain": 2.4,
    "maxPx": 24,
    "exp": 1.7,
-   "idlePx": 2.2
+   "idlePx": 2.2,
+   "chain": 5
   }
  },
  "auto": {
@@ -1095,5 +1080,6 @@
    "far": 0.14
   }
  },
- "_irisFxDoc": "黒目の変形。centers/r = 黒目の楕円(左右)、pupil = 瞳孔の楕円と、拡大が元に戻る距離(瞳孔の半径の倍数)。swirlDeg = ぐるぐる 1 の時に真ん中が回る角度、swirlSpin = 渦が回り続ける速さ(度/秒)、wobble = うるうるの揺れ(px・速さ・波の細かさ)。表情の iris: {size, pupil, wobble, swirl} で表情ごとにも足せる。pulse = ドキドキ(心拍 bpm・瞳孔の開き amp・黒目の開き size)、turn = 横を向いた時に黒目を横に細くする割合(手前の目 near・奥の目 far、angleX ±1 の時)"
+ "_irisFxDoc": "黒目の変形。centers/r = 黒目の楕円(左右)、pupil = 瞳孔の楕円と、拡大が元に戻る距離(瞳孔の半径の倍数)。swirlDeg = ぐるぐる 1 の時に真ん中が回る角度、swirlSpin = 渦が回り続ける速さ(度/秒)、wobble = うるうるの揺れ(px・速さ・波の細かさ)。表情の iris: {size, pupil, wobble, swirl} で表情ごとにも足せる。pulse = ドキドキ(心拍 bpm・瞳孔の開き amp・黒目の開き size)、turn = 横を向いた時に黒目を横に細くする割合(手前の目 near・奥の目 far、angleX ±1 の時)",
+ "_springDoc": "springs: 揺れもの。chain: N があると N 節の振り子のくさり(Cubism の物理演算風。根元から毛先へ遅れてしなる)、無ければ 1 つのばね × (根元からの距離)^exp。hz = 一番ゆっくりの揺れの速さ、damping = 止まりやすさ、gain = 頭の動きに振られる強さ、maxPx = ずれの上限、pin = 服に乗る所から下の揺れを [始まり, 終わり, 残す割合] で弱める"
 }

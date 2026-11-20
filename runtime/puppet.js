@@ -248,6 +248,8 @@ export class Puppet {
     this.springs = {};
     for (const [name, s] of Object.entries(this.rig.springs)) {
       this.springs[name] = { cfg: s, q: 0, v: 0, r: null, rv: 0, out: 0, phase: rand() * 100 };
+      // chain: 振り子のくさり(Cubism の物理演算のように、根元から毛先へ節が遅れてついていく)
+      if (s.chain) { const k = s.chain + 1; Object.assign(this.springs[name], { cq: new Float64Array(k), cv: new Float64Array(k), co: new Float64Array(k) }); }
     }
     this._prevRoot = null;
     this._driveCfg = this._driveCfg || {};
@@ -276,6 +278,7 @@ export class Puppet {
         s.r = r; s.rv = rv;
         const w = 2 * Math.PI * c.hz;
         const K = w * w, D = 2 * c.damping * w;
+        if (s.cq) { this._stepChain(s, c, h, ra, w, D); continue; }
         s.v += h * (-K * s.q - D * s.v - c.gain * ra);
         s.q += h * s.v;
         const lim = c.maxPx * 3;
@@ -290,8 +293,29 @@ export class Puppet {
       const s = this.springs[name], c = s.cfg;
       let idle = 0;
       if (this.auto && c.idlePx) idle = c.idlePx * this.noiseHair(this.time * 0.45 + s.phase);
+      if (s.cq) {
+        // 節ごとの横のずれ(根元 0)。待機の揺れは毛先ほど大きく
+        const N = c.chain;
+        for (let j = 0; j <= N; j++) s.co[j] = c.maxPx * Math.tanh((s.cq[j] + idle * Math.pow(j / N, c.exp)) / c.maxPx);
+        s.out = s.co[N];
+        continue;
+      }
       s.out = c.maxPx * Math.tanh((s.q + idle) / c.maxPx);
     }
+  }
+
+  // 振り子のくさりを 1 刻み進める。節どうしをばねでつなぎ(根元は固定、毛先は自由)、根元の加速度の逆向きに全部の節が振られる
+  // 一番ゆっくりの揺れが hz になるように節のばねを強くする(節 N 個の弦の基本の揺れ = 2 sin(π / (2(2N+1))) × 節の速さ)
+  _stepChain(s, c, h, ra, w, D) {
+    const N = c.chain, q = s.cq, v = s.cv;
+    const wn = w / (2 * Math.sin(Math.PI / (2 * (2 * N + 1)))), K = wn * wn;
+    const lim = c.maxPx * 3;
+    for (let j = 1; j <= N; j++) {
+      const up = q[j - 1] - q[j], down = j < N ? q[j + 1] - q[j] : 0;
+      v[j] += h * (K * (up + down) - D * v[j] - c.gain * ra);
+      v[j] = clamp(v[j], -lim * 20, lim * 20);
+    }
+    for (let j = 1; j <= N; j++) q[j] = clamp(q[j] + h * v[j], -lim, lim);
   }
 
   hairState() {
@@ -816,6 +840,10 @@ export class Puppet {
       const t = clamp((y - g.rootY) / (g.tipY - g.rootY), 0, 1);
       // pin: [始まり, 終わり, 残す割合] 服に乗る所から下は揺れを止める
       const pin = g.pin ? lerp(1, g.pin[2], smooth(g.pin[0], g.pin[1], y)) : 1;
+      if (s.co) {
+        const N = g.chain, f = t * N, j = Math.min(N - 1, Math.floor(f)), u = f - j;
+        return (s.co[j] + (s.co[j + 1] - s.co[j]) * u) * pin;
+      }
       return s.out * Math.pow(t, g.exp) * pin;
     };
     for (let k = 0; k < rest.length; k += 2) {
