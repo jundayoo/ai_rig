@@ -4,7 +4,7 @@
 - 見えているパペット(window.__rig)には触らない(値も時刻も変えない。じゅんが見ている画面のまま)
   逆に、見えている画面でじゅんが動かしても(マウス追従・つかんで揺さぶる・表情)、こちらのパペットには混ざらない(別のパペット・別の WebGL)。
   ページが読み直された時だけ、こちらのパペットも消える(kf_qa.py は最初からやり直す)
-- 作業ツリーの今のファイル(rev=None)か、git の版(rev="HEAD" など)のどちらでも作れる(前と後を並べて撮るため)
+- 作業ツリーの今のファイル(rev=None)か、git の版(rev="HEAD" など)のどちらでも作れる(前と後を並べて撮るため)。版を渡すと、絵(layers)もその版から変わった物はその版の絵で作る
 - 終わったら dispose() で WebGL を手放す(1 ページの WebGL は 16 個まで。溜めると見えている方が消える)
 """
 import asyncio, base64, io, json, subprocess, urllib.request
@@ -63,9 +63,16 @@ class Page:
             src, rig, model = git_show(rev, "runtime/puppet.js"), json.loads(git_show(rev, MODEL + "rig.json")), json.loads(git_show(rev, MODEL + "model.json"))
             if isinstance(rig.get("cubism"), str):
                 rig["cubism"] = json.loads(git_show(rev, MODEL + rig["cubism"]))
+            # 絵も、その版から今までに変わった物はその版の絵を使う(絵を直した時の「前」を撮るため)
+            changed = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only", rev, "--", MODEL + "layers"], capture_output=True, text=True).stdout.split()
+            old_img = {}
+            for path in changed:
+                b = subprocess.run(["git", "-C", str(ROOT), "show", f"{rev}:{path}"], capture_output=True)
+                if b.returncode == 0:
+                    old_img[path[len(MODEL):]] = "data:image/png;base64," + base64.b64encode(b.stdout).decode()
             js = ("(async()=>{" + make + f"const u=URL.createObjectURL(new Blob([{json.dumps(src)}],{{type:'text/javascript'}}));const m=await import(u);"
-                  f"const model={json.dumps(model)},rig={json.dumps(rig)};"
-                  f"const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src={json.dumps(MODEL)}+l.file+'?v='+Date.now()}})));"
+                  f"const model={json.dumps(model)},rig={json.dumps(rig)},U={json.dumps(old_img)};"
+                  f"const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=U[l.file]||({json.dumps(MODEL)}+l.file+'?v='+Date.now())}})));"
                   f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
         n = await self.ev(js.replace("__KFQ_KEY__", json.dumps(key)))
         if key not in self.keys:

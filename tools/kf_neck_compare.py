@@ -4,6 +4,7 @@
 横向きは、あごの真下が服になるので、影と首の幅の行は当てにならない(正面と上の列を見る)。見本は置き直しなし(体の位置を同じにして比べる)。
 
 使い方: uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_neck_compare.py docs/qa/cubism/neck_compare.png
+        … tools/kf_neck_compare.py docs/qa/cubism/neck_before_after.png --before <版>   # 「見本 / 前 / 後」を 1 枚に(左 = 正面・上・右・左、右 = マウス追従の角 4 つ。角の見本は斜めの見本)。前 = その版(絵もその版)、後 = 作業ツリーの今
 """
 import sys, json, asyncio
 import numpy as np
@@ -74,31 +75,48 @@ def tile(img, c, text, col):
     t = Image.fromarray(img).crop(box).resize((432, 360), Image.LANCZOS)
     ImageDraw.Draw(t).text((8, 6), text, font=font(20), fill=col, stroke_width=3, stroke_fill=(255, 255, 255)); return t
 
-async def main(out):
+async def main(out, before=None):
     poses = [("正面", None, {}), ("上", "0,1", {"angleY": 1}), ("右", "1,0", {"angleX": 1}), ("左", "-1,0", {"angleX": -1})]
-    corners = [("右上の角", {"angleX": 1, "angleY": 1, "angleZ": -0.25, "eyeX": 1, "eyeY": 1}), ("右下の角", {"angleX": 1, "angleY": -1, "angleZ": -0.25, "eyeX": 1, "eyeY": -1}),
-               ("左上の角", {"angleX": -1, "angleY": 1, "angleZ": 0.25, "eyeX": -1, "eyeY": 1}), ("左下の角", {"angleX": -1, "angleY": -1, "angleZ": 0.25, "eyeX": -1, "eyeY": -1})]
-    R = {}; tiles = []
+    corners = [("右上の角", {"angleX": 1, "angleY": 1, "angleZ": -0.25, "eyeX": 1, "eyeY": 1}, "1,1"), ("右下の角", {"angleX": 1, "angleY": -1, "angleZ": -0.25, "eyeX": 1, "eyeY": -1}, "1,-1"),
+               ("左上の角", {"angleX": -1, "angleY": 1, "angleZ": 0.25, "eyeX": -1, "eyeY": 1}, "-1,1"), ("左下の角", {"angleX": -1, "angleY": -1, "angleZ": 0.25, "eyeX": -1, "eyeY": -1}, "-1,-1")]
+    BLUE, RED, GRAY = (0, 90, 200), (220, 0, 60), (90, 90, 90)
+    R = {}; tiles = []; cols = 3
+    def center(img, fallback):
+        try: return measure(img)[1]
+        except Exception: return fallback
     async with Page() as pg:
         await pg.puppet('n')
+        if before: await pg.puppet('nb', rev=before)
+        async def shot(key, params):
+            await pg.pose(key, params); return np.asarray((await pg.shot(key)).convert('RGB'))
         for i, (name, key, params) in enumerate(poses):
             ref = kd.load_ref(ROOT / (src['refs']['keys'][key] if key else src['refs']['front']), kd.ref_map(src['refs'], None))   # 見本は置き直しなし(体の位置を同じに)
-            await pg.pose('n', params); rig = np.asarray((await pg.shot('n')).convert('RGB'))
-            mr, cr = measure(ref); mg, cg = measure(rig); R[name] = (mr, mg)
-            await pg.pose('n', corners[i][1]); cor = np.asarray((await pg.shot('n')).convert('RGB'))
-            try: cc = measure(cor)[1]
-            except Exception: cc = cg
-            tiles += [tile(ref, cr, f"見本 {name}", (0, 90, 200)), tile(rig, cg, f"あい {name}", (220, 0, 60)), tile(cor, cc, f"あい {corners[i][0]}(追従)", (220, 0, 60))]
-    sh = Image.new('RGB', (432 * 3, 360 * 4))
-    for i, t in enumerate(tiles): sh.paste(t, ((i % 3) * 432, (i // 3) * 360))
+            rig = await shot('n', params); mr, cr = measure(ref); mg, cg = measure(rig)
+            cname, cparams, ckey = corners[i]
+            if not before:
+                R[name] = (mr, mg); cor = await shot('n', cparams)
+                tiles += [tile(ref, cr, f"見本 {name}", BLUE), tile(rig, cg, f"あい {name}", RED), tile(cor, center(cor, cg), f"あい {cname}(追従)", RED)]
+                continue
+            old = await shot('nb', params); mo, co = measure(old); R[name] = (mr, mo, mg)
+            dref = kd.load_ref(ROOT / src['refs']['diag'][ckey], kd.ref_map(src['refs'], None)); cor_o = await shot('nb', cparams); cor = await shot('n', cparams)
+            cc = center(cor, cg)
+            tiles += [tile(ref, cr, f"見本 {name}", BLUE), tile(old, co, f"前 {name}", GRAY), tile(rig, cg, f"後 {name}", RED),
+                      tile(dref, center(dref, cc), f"見本 {cname[:2]}", BLUE), tile(cor_o, center(cor_o, cc), f"前 {cname}(追従)", GRAY), tile(cor, cc, f"後 {cname}(追従)", RED)]
+            cols = 6
+    sh = Image.new('RGB', (432 * cols, 360 * 4))
+    for i, t in enumerate(tiles): sh.paste(t, ((i % cols) * 432, (i // cols) * 360))
     sh.save(out); print('書いた:', out, sh.size)
-    keys = list(R["正面"][0].keys())
-    print("| 測った所 | " + " | ".join(f"{n} 見本 | あい | 差" for n in R) + " |\n|---|" + "---|---|---|" * len(R))
+    keys = list(R["正面"][0].keys()); lab = "見本 | 前 | 後 | 見本との差(前 → 後)" if before else "見本 | あい | 差"
+    print("| 測った所 | " + " | ".join(f"{n} {lab}" for n in R) + " |\n|---|" + ("---|---|---|---|" if before else "---|---|---|") * len(R))
+    num = lambda v: isinstance(v, (int, float))
     for k in keys:
         cells = []
         for n in R:
-            a, b = R[n][0][k], R[n][1][k]
-            diff = (b - a) if isinstance(a, (int, float)) and isinstance(b, (int, float)) else ""
-            cells += [str(a), str(b), (f"{diff:+.0f}" if diff != "" else "")]
+            a, b = R[n][0][k], R[n][-1][k]
+            if before:
+                o = R[n][1][k]; cells += [str(a), str(o), str(b), (f"{o - a:+.0f} → {b - a:+.0f}" if num(a) and num(b) and num(o) else "")]
+            else:
+                cells += [str(a), str(b), (f"{b - a:+.0f}" if num(a) and num(b) else "")]
         print(f"| {k} | " + " | ".join(cells) + " |")
-asyncio.run(main(sys.argv[1]))
+if __name__ == "__main__":
+    asyncio.run(main(sys.argv[1], sys.argv[sys.argv.index("--before") + 1] if "--before" in sys.argv else None))
