@@ -9,8 +9,9 @@ export const PARAMS = {
   angleX:   { min: -1, max: 1, def: 0 },
   angleY:   { min: -1, max: 1, def: 0 },
   angleZ:   { min: -1, max: 1, def: 0 },
-  eyeOpenL: { min: 0, max: 1, def: 1 },
-  eyeOpenR: { min: 0, max: 1, def: 1 },
+  // 1 より上 = ふだんより大きく開く(まばたきの後の跳ね。rig.json の auto.blink.bounce)
+  eyeOpenL: { min: 0, max: 1.25, def: 1 },
+  eyeOpenR: { min: 0, max: 1.25, def: 1 },
   eyeX:     { min: -1, max: 1, def: 0 },
   eyeY:     { min: -1, max: 1, def: 0 },
   mouthOpen:{ min: 0, max: 1, def: 1 },
@@ -281,7 +282,90 @@ export class Puppet {
   releaseAll() { this.manual = {}; }
   isManual(name) { return name in this.manual; }
 
-  // 表情(rig.json の expressions の名前)。null でふつうの顔。切り替えはふわっと(exprTau 秒)
+  // ---- 表情の重み ----
+  // rig.json の exprCurve が無い(か on: false): 重みは 1 次の指数(exprTau 秒)。全部の部品が同時
+  // exprCurve { tau, delay: { 部品: 秒 }, parts: { 部品: [レイヤー名に含まれる文字, ...] } }: 2 段の指数(= 2 次の臨界減衰。出だしがゆっくり)で、
+  //   部品(目・眉・口)ごとに delay 秒遅れて切り替わる。parts に当たらないレイヤー・ほっぺ・黒目以外は遅れ 0
+  _exprCurve() { const c = this.rig.exprCurve; return c && c.on !== false ? c : null; }
+  _exprPart(name) {
+    const C = this._exprCurve();
+    if (!C || !name) return 'other';
+    const m = this._exprPartMemo || (this._exprPartMemo = {});
+    if (!(name in m)) {
+      m[name] = 'other';
+      for (const [part, keys] of Object.entries(C.parts || {})) if (keys.some((k) => name.includes(k))) { m[name] = part; break; }
+    }
+    return m[name];
+  }
+  // 部品ごとの重み(part を省くと遅れ 0 の重み)
+  _ew(n, part) {
+    if (!this.exprP) return this.exprW[n] || 0;
+    this._exprSync();
+    return (this.exprP[part] || this.exprP.other).w2[n] || 0;
+  }
+  // 今の exprW(外から直接書かれた値も)に、部品の重みを全部そろえる
+  _exprSnap() {
+    const C = this._exprCurve();
+    this.exprQ = [[-1e9, this.exprTarget]];
+    this.exprP = null;
+    if (C) {
+      this.exprP = {};
+      for (const part of ['other', ...Object.keys(C.delay || {})]) this.exprP[part] = { w1: { ...this.exprW }, w2: { ...this.exprW } };
+    }
+    this._exprShadow = { ...this.exprW };
+  }
+  _exprSync() {
+    const sh = this._exprShadow;
+    for (const n in this.exprW) if (this.exprW[n] !== sh[n]) { this._exprSnap(); return; }
+  }
+  _exprStep(dt) {
+    const C = this._exprCurve();
+    if (!C) {
+      const ke = 1 - Math.exp(-dt / (this.rig.exprTau || 0.08));
+      for (const n in this.exprW) this.exprW[n] += ((n === this.exprTarget ? 1 : 0) - this.exprW[n]) * ke;
+      return;
+    }
+    if (!this.exprP) this._exprSnap(); else this._exprSync();
+    const Q = this.exprQ;
+    if (Q[Q.length - 1][1] !== this.exprTarget) Q.push([this.time, this.exprTarget]);
+    while (Q.length > 1 && Q[1][0] <= this.time - 2) Q.shift();
+    const k = 1 - Math.exp(-dt / C.tau);
+    for (const part in this.exprP) {
+      const d = part === 'other' ? 0 : C.delay[part] || 0, P = this.exprP[part];
+      let tgt = Q[0][1];
+      for (const [t0, name] of Q) if (t0 <= this.time - d) tgt = name;
+      for (const n in this.exprW) {
+        P.w1[n] += ((n === tgt ? 1 : 0) - P.w1[n]) * k;
+        P.w2[n] += (P.w1[n] - P.w2[n]) * k;
+      }
+    }
+    for (const n in this.exprW) this.exprW[n] = this.exprP.other.w2[n];
+    this._exprShadow = { ...this.exprW };
+  }
+
+  // ---- 瞳孔・ハイライトの遅れ(rig.json の irisFx.lag { k: [横, 縦], hz, zeta, inner }) ----
+  // 黒目の中(inner より内側)だけ、首の向きと逆へ 黒目の幅 × k × 向き だけずらし、そこへばねで遅れて寄る(頭を振って止めると、瞳孔が遅れて揺れる)
+  _pupilTarget(v) {
+    const L = this.rig.irisFx?.lag;
+    if (!L || L.on === false) return ZERO2;
+    const W = this.rig.irisFx.r[0] * 2;
+    return [-L.k[0] * W * v.angleX, L.k[1] * W * v.angleY];
+  }
+  _pupilStep(dt) {
+    const L = this.rig.irisFx?.lag, P = this.pupilLag;
+    if (!L || L.on === false) { P.x = P.y = P.vx = P.vy = 0; return; }
+    // P.x / P.y は「目標(今の首の向きでのずれ)との差」。目標が動いた分だけ差が開き、ばねで 0 へ戻る
+    const T = this._pupilTarget(this.values), prev = this._pupilPrev || T;
+    P.x -= T[0] - prev[0]; P.y -= T[1] - prev[1];
+    this._pupilPrev = [T[0], T[1]];
+    const w = 2 * Math.PI * L.hz, n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      P.vx += h * (-w * w * P.x - 2 * L.zeta * w * P.vx); P.x += h * P.vx;
+      P.vy += h * (-w * w * P.y - 2 * L.zeta * w * P.vy); P.y += h * P.vy;
+    }
+  }
+
+  // 表情(rig.json の expressions の名前)。null でふつうの顔。切り替えはふわっと(exprTau 秒。exprCurve があれば 2 段の曲線 + 部品ごとの遅れ)
   setExpression(name) { this.exprTarget = name && this.rig.expressions?.[name] ? name : null; }
   get expression() { return this.exprTarget; }
 
@@ -329,6 +413,9 @@ export class Puppet {
     this.exprTarget = this.exprTarget ?? null;
     this.exprW = {};
     for (const n in this.rig.expressions || {}) this.exprW[n] = n === this.exprTarget ? 1 : 0;
+    this._exprSnap();
+    this.lid = { o: 1, v: 0, from: 1 };          // まぶたの開き(開く時の跳ねのばね)
+    this.pupilLag = { x: 0, y: 0, vx: 0, vy: 0 };   // 瞳孔・ハイライトの遅れ(目標からのずれ px)
   }
 
   // dt 秒進める。中で 1/120 秒以下の刻みに分けて物理を回す
@@ -360,8 +447,8 @@ export class Puppet {
       }
     }
     this.time += dt;
-    const ke = 1 - Math.exp(-dt / (this.rig.exprTau || 0.08));
-    for (const n in this.exprW) this.exprW[n] += ((n === this.exprTarget ? 1 : 0) - this.exprW[n]) * ke;
+    this._exprStep(dt);
+    this._pupilStep(dt);
     for (const name in this.springs) {
       const s = this.springs[name], c = s.cfg;
       let idle = 0;
@@ -706,11 +793,23 @@ export class Puppet {
         else if (B.t < th) close = 1;
         else if (B.t < to) close = 1 - smooth(0, 1, (B.t - th) / bl.open);
         else {
-          B.t = -1;
+          B.t = -1; B.phase = 0;
           B.next = t + (rand() < A.doubleBlinkChance ? 0.08 + rand() * 0.06 : lerp(A.blinkInterval[0], A.blinkInterval[1], rand()));
         }
       }
       out.eyeOpenL = out.eyeOpenR = 1 - close;
+      // 開く時の跳ね(auto.blink.bounce { hz, zeta }): 閉じる・閉じたままは今までどおり。開く所だけ、ばねで 1 へ(行き過ぎてから戻る)
+      const BO = bl.bounce;
+      if (BO && BO.on !== false) {
+        const Ld = this.lid, tc = bl.close, th = tc + bl.hold;
+        if (B.t >= 0 && B.t < tc) { if (B.phase !== 1) { B.phase = 1; Ld.from = Ld.o; } Ld.o = Ld.from * (1 - smooth(0, 1, B.t / tc)); Ld.v = 0; }
+        else if (B.t >= 0 && B.t < th) { Ld.o = 0; Ld.v = 0; B.phase = 2; }
+        else {
+          const w = 2 * Math.PI * BO.hz, n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+          for (let i = 0; i < n; i++) { Ld.v += h * (w * w * (1 - Ld.o) - 2 * BO.zeta * w * Ld.v); Ld.o += h * Ld.v; }
+        }
+        out.eyeOpenL = out.eyeOpenR = Ld.o;
+      }
       // 自動の時は口を閉じて待つ(開くのはマイクか set)
       out.mouthOpen = 0;
       // 首の揺らぎ
@@ -776,7 +875,7 @@ export class Puppet {
     // 眉: 表情の重みで混ぜる
     S.browY = 0; S.browTilt = 0;
     for (const [n, e] of Object.entries(r.expressions || {})) {
-      const w = this.exprW?.[n] || 0;
+      const w = this.exprW ? this._ew(n, 'brow') : 0;
       if (e.brow && w) { S.browY += (e.brow.y || 0) * w; S.browTilt += (e.brow.tilt || 0) * w; }
     }
     // ほっぺの膨らみ(expressions.<名前>.puff): 表情の重みで混ぜる
@@ -789,7 +888,7 @@ export class Puppet {
     const I = { size: v.irisSize, pupil: v.pupilSize, wobble: v.irisWobble, swirl: v.irisSwirl, t: this.time };
     let pulse = v.irisPulse;
     for (const [n, e] of Object.entries(r.expressions || {})) {
-      const w = this.exprW?.[n] || 0, ei = e.iris;
+      const w = this.exprW ? this._ew(n, 'eye') : 0, ei = e.iris;
       if (!ei || !w) continue;
       I.size *= lerp(1, ei.size ?? 1, w); I.pupil *= lerp(1, ei.pupil ?? 1, w);
       I.wobble += (ei.wobble || 0) * w; I.swirl += (ei.swirl || 0) * w; pulse += (ei.pulse || 0) * w;
@@ -802,6 +901,9 @@ export class Puppet {
       I.pupil *= 1 + Math.min(pulse, 1) * PU.amp * beat; I.size *= 1 + Math.min(pulse, 1) * PU.size * beat;
     }
     S.iris = I;
+    // 瞳孔・ハイライトのずれ = その首の向きでのずれ + ばねの差
+    const PT = this._pupilTarget(v), PL = this.pupilLag || ZERO2;
+    S.lagX = PT[0] + (PL.x || 0); S.lagY = PT[1] + (PL.y || 0);
     return S;
   }
 
@@ -855,6 +957,12 @@ export class Puppet {
         x += A * Math.sin(y * W.freq + t);
         y += A * 0.7 * Math.sin(ox * W.freq * 1.3 + t * 1.27);
       }
+    }
+    if (F && F.lag && (S.lagX || S.lagY)) {
+      // 黒目の縁は動かさず、中(瞳孔・ハイライト)だけずらす
+      const side = x >= this.rig.eyes.sideSplitX ? 1 : 0, [cx, cy] = F.centers[side], [rx, ry] = F.r;
+      const k = 1 - smooth(F.lag.inner[0], F.lag.inner[1], Math.hypot((x - cx) / rx, (y - cy) / ry));
+      x += S.lagX * k; y += S.lagY * k;
     }
     out[0] = x + S.irisX; out[1] = y + S.irisY;
   }
@@ -1126,7 +1234,7 @@ export class Puppet {
   _exprMul(name) {
     let show = null, hide = 0;
     for (const [n, e] of Object.entries(this.rig.expressions || {})) {
-      const w = this.exprW[n] || 0;
+      const w = this._ew(n, this._exprPart(name));
       if (e.show?.includes(name)) show = Math.max(show ?? 0, w);
       if (e.hide?.includes(name)) hide = Math.max(hide, w);
     }
@@ -1140,7 +1248,7 @@ export class Puppet {
       const shut = (S.v.eyeOpenL + S.v.eyeOpenR) / 2 < EB.at;
       let isShow = false, w = 0;
       for (const [n, e] of Object.entries(EB.exprs)) {
-        if (e.show.includes(L.name)) { isShow = true; w = Math.max(w, this.exprW[n] || 0); }
+        if (e.show.includes(L.name)) { isShow = true; w = Math.max(w, this._ew(n, this._exprPart(L.name))); }
         if (shut && e.hide.includes(L.name)) return 0;
       }
       if (isShow) return shut ? w : 0;
@@ -1167,12 +1275,12 @@ export class Puppet {
   // 表情でそのレイヤーを出す重み(show に入っている表情の重みの最大)と、消す重み
   _exprShow(name) {
     let w = 0;
-    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (e.show?.includes(name)) w = Math.max(w, this.exprW[n] || 0);
+    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (e.show?.includes(name)) w = Math.max(w, this._ew(n, this._exprPart(name)));
     return w;
   }
   _exprHide(name) {
     let w = 0;
-    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (e.hide?.includes(name)) w = Math.max(w, this.exprW[n] || 0);
+    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (e.hide?.includes(name)) w = Math.max(w, this._ew(n, this._exprPart(name)));
     return w;
   }
 
