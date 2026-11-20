@@ -101,7 +101,7 @@ class Page:
         js = ("(()=>{const p=" + self._p(key) + ";p.auto=false;p.lookAt(null);p.releaseAll();p.shakeX=0;"
               "for(const k of ['breath','angleX','angleY','angleZ','eyeX','eyeY','irisWobble','irisSwirl','irisPulse'])p.set(k,0);"
               "p.set('mouthOpen',0);p.set('eyeOpenL',1);p.set('eyeOpenR',1);p.set('irisSize',1);p.set('pupilSize',1);"
-              "for(const k in p.values)if(k.startsWith('arm'))p.set(k,0);p._gest=null;p._gestVals=null;"
+              "for(const k in p.values)if(k.startsWith('arm')){delete p.manual[k];p.values[k]=0}if(p.gest){p.gest.list=[];p.gest.vals={}}"
               + ("for(const n in p.springs){const s=p.springs[n];s.q=0;s.v=0;s.out=0;s.r=null;delete s.rj;if(s.cq){s.cq.fill(0);s.cv.fill(0);s.co.fill(0)}}" if settle else "")
               + f"{pre};const P={json.dumps(params or {})};for(const k in P)p.set(k,P[k]);p.time={time};"
               f"const e={json.dumps(expr)};p.setExpression(e);for(const n in p.exprW)p.exprW[n]=n===e?1:0;return 1}})()")

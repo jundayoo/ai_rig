@@ -4,6 +4,7 @@
 // - 動きは rig.json の設定で決まる。パラメータは puppet.set(name, value)
 // - puppet.update(dt) は同じ dt の列なら同じ結果(乱数は種つき)
 import { armPoint, handAlpha } from './arms.js';
+import { GesturePlayer } from './gestures.js';
 
 export const PARAMS = {
   breath:   { min: 0, max: 1, def: 0 },
@@ -22,9 +23,9 @@ export const PARAMS = {
   irisWobble:{ min: 0, max: 1, def: 0 },
   irisSwirl:{ min: 0, max: 1, def: 0 },
   irisPulse:{ min: 0, max: 1, def: 0 },
-  // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え(0 = 下ろした手・+1 = 開いた手・−1 = ピース)
-  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -60, max: 180, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 },
-  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -60, max: 180, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 },
+  // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え hand(0 = 下ろした手・+1 = 開いた手・−1 = ピース)、前腕の縮み short(0〜0.8。前腕が手前へ向いて短く見える分)
+  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -60, max: 180, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 },
+  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -60, max: 180, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 },
 };
 
 const ZERO2 = [0, 0];
@@ -300,6 +301,7 @@ export class Puppet {
     this.H = model.canvas.h;
     this.clearColor = opts.clearColor || [0, 0, 0, 0];
     this.cameraGaze = !!(rig.auto && rig.auto.cameraGaze && rig.auto.cameraGaze.on);
+    this.gest = new GesturePlayer(rig.gestures);
     // モデルごとの既定値(例: 口を閉じた絵が元なら mouthOpen は 0)
     for (const [k, v] of Object.entries(rig.defaults || {})) if (k in PARAMS) PARAMS[k].def = v;
     const ctxOpts = { alpha: true, premultipliedAlpha: true, stencil: true, antialias: false, preserveDrawingBuffer: true };
@@ -497,6 +499,9 @@ export class Puppet {
 
   // 表情(rig.json の expressions の名前)。null でふつうの顔。切り替えはふわっと(exprTau 秒。exprCurve があれば 2 段の曲線 + 部品ごとの遅れ)
   setExpression(name) { this.exprTarget = name && this.rig.expressions?.[name] ? name : null; }
+  // 身振り(rig.json の gestures。F39): 手を振る 'wave'・ピース 'peace'。途中で次を出しても跳ばずにつながる(runtime/gestures.js)
+  gesture(name) { return this.gest.play(name); }
+  get gestureName() { return this.gest.name; }
   get expression() { return this.exprTarget; }
 
   // 色の調整(rig.json の color.<組> = { layers, use, levels, lineAt, pivot, to })。絵は書き換えず、その組のレイヤーを描く時にだけかける。
@@ -987,6 +992,9 @@ export class Puppet {
       out.angleX = F.x * followW; out.angleY = F.y * followW; out.angleZ = followZ;
       out.eyeX = F.ex * followW; out.eyeY = F.ey * followW;
     }
+    // 身振り: 腕の関節と手の差し替えを書く(表情・目線・口・首はそのまま動く。手で入れた値 set が勝つ)
+    const gv = this.gest.step(dt);
+    if (gv) for (const k in gv) out[k] = gv[k];
     for (const k in PARAMS) {
       const p = PARAMS[k];
       this.values[k] = k in this.manual ? this.manual[k] : clamp(out[k], p.min, p.max);
@@ -1250,7 +1258,7 @@ export class Puppet {
     if (c.arm && r.arms) {
       const sd = c.arm.side, J = r.arms[sd], V = S.v, P = sd === 'r' ? 'armR_' : 'armL_';
       if (J.side !== sd) J.side = sd;
-      armPoint(x, y, c.arm.seg, J, { shoulder: V[P + 'shoulder'], elbow: V[P + 'elbow'], wrist: V[P + 'wrist'] }, out);
+      armPoint(x, y, c.arm.seg, J, { shoulder: V[P + 'shoulder'], elbow: V[P + 'elbow'], wrist: V[P + 'wrist'], short: V[P + 'short'] }, out);
       const sy = J.shoulder[1];
       if (BA) out[0] += S.ax * BA.px * clamp((BA.bottomY - sy) / (BA.bottomY - BA.topY), 0, 1);
       out[1] += this._breathDy(sy, S) - (r.body?.liftY || 0);

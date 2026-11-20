@@ -1,0 +1,79 @@
+// 身振りの型(rig.json の gestures。F39): 時刻 → 関節の値
+// G = { keys: [[秒, { パラメータ: 値, … }], …], lag: { パラメータ: 遅れる秒 } }
+// - パラメータごとに、その値が書いてあるキーだけをつなぐ(書いていないキーは飛ばす)。キーの間はなめらか(止まって・動いて・止まる)
+// - lag: その関節だけ時刻を遅らせる(肩が先・肘と手首が後 = ロボットっぽさを避ける)。最初と最後の 15% では遅れを 0 に戻す(始まりと終わりの姿は変えない)
+const sm = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+
+export function sampleGesture(G, t) {
+  const K = G.keys, T = K[K.length - 1][0];
+  if (t < 0 || t > T) return null;
+  const mid = sm(t / (0.15 * T)) * (1 - sm((t - 0.85 * T) / (0.15 * T)));
+  const o = {};
+  for (const [, vals] of K) for (const k in vals) o[k] = null;
+  for (const k in o) {
+    const tk = t - (G.lag?.[k] || 0) * mid;
+    let a = null, b = null;
+    for (const key of K) {
+      if (!(k in key[1])) continue;
+      if (key[0] <= tk) a = key; else { b = key; break; }
+    }
+    if (!a) a = b; if (!b) b = a;
+    o[k] = a === b ? a[1][k] : a[1][k] + (b[1][k] - a[1][k]) * sm((tk - a[0]) / (b[0] - a[0]));
+  }
+  return o;
+}
+
+export function blendTo(from, to, u) {
+  const o = {};
+  for (const k of new Set([...Object.keys(from), ...Object.keys(to)])) o[k] = (from[k] ?? 0) + ((to[k] ?? 0) - (from[k] ?? 0)) * u;
+  return o;
+}
+
+// 身振りを出す係。play(名前) で始め、毎フレーム step(dt) が関節の値を返す(何も出していなければ null)
+// - 別の身振りが来たら: 新しい身振りが使う関節だけ引き取る(今の値からつなぐ)。前の身振りは、残った関節で最後まで続く(手を振りながら反対の手でピース)
+// - 同じ身振りがもう一度来たら: 上げている途中ならそのまま。上げ終わっていれば、型の again の時刻(振り始め・止めの始め)へ戻って続ける(腕を下ろし直さない)
+// - つなぐ時間は fade 秒。値が離れているほど長くする(250 度/秒より速くつながない = 跳んで見えない)
+export class GesturePlayer {
+  constructor(gestures, fade = 0.2) { this.G = gestures || {}; this.fade = fade; this.list = []; this.vals = {}; }
+  get name() { return this.list.length ? this.list[this.list.length - 1].name : null; }
+  play(name) {
+    const G = this.G[name];
+    if (!G) return false;
+    const same = this.list.find((e) => e.name === name);
+    if (same) {
+      if (G.again != null && same.t > G.again) { same.t = G.again; this._join(same); }
+      return true;
+    }
+    const e = { name, G, t: 0, own: {}, from: null, fade: 0, ft: 0 };
+    for (const [, v] of G.keys) for (const k in v) e.own[k] = true;
+    for (const o of this.list) for (const k in e.own) delete o.own[k];
+    this.list = this.list.filter((o) => Object.keys(o.own).length);
+    this._join(e);
+    this.list.push(e);
+    return true;
+  }
+  _join(e) {
+    const to = sampleGesture(e.G, e.t), from = {};
+    let far = 0, any = false;
+    for (const k in e.own) {
+      from[k] = this.vals[k] ?? 0;
+      if (Math.abs(from[k] - to[k]) > 1e-6) any = true;
+      if (!k.endsWith('_hand')) far = Math.max(far, Math.abs(from[k] - to[k]));
+    }
+    // 今の値と型の値が同じ(下ろした姿から始める時)は、つながずに型のとおり動かす
+    e.from = from; e.fade = any ? Math.max(this.fade, far / 250) : 0; e.ft = 0;
+  }
+  step(dt) {
+    const out = {};
+    for (const e of this.list) {
+      e.t += dt; e.ft += dt;
+      const v = sampleGesture(e.G, e.t);
+      if (!v) { e.done = true; continue; }
+      const u = e.ft < e.fade ? sm(e.ft / e.fade) : 1;
+      for (const k in e.own) out[k] = u < 1 ? e.from[k] + (v[k] - e.from[k]) * u : v[k];
+    }
+    this.list = this.list.filter((e) => !e.done);
+    this.vals = out;
+    return this.list.length ? out : null;
+  }
+}

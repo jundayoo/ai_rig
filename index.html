@@ -112,7 +112,9 @@ if (!fixedSize) document.getElementById('stage').addEventListener('wheel', (e) =
 }, { passive: false });
 
 // ---- UI ----
-const LABEL = { breath: '呼吸', angleX: '首 左右', angleY: '首 上下', angleZ: 'かしげ', eyeOpenL: '目 右側', eyeOpenR: '目 左側', eyeX: '目線 左右', eyeY: '目線 上下', mouthOpen: '口', irisSize: '黒目の大きさ', pupilSize: '瞳孔', irisWobble: 'うるうる', irisSwirl: 'ぐるぐる', irisPulse: 'ドキドキ' };
+const LABEL = { breath: '呼吸', angleX: '首 左右', angleY: '首 上下', angleZ: 'かしげ', eyeOpenL: '目 右側', eyeOpenR: '目 左側', eyeX: '目線 左右', eyeY: '目線 上下', mouthOpen: '口', irisSize: '黒目の大きさ', pupilSize: '瞳孔', irisWobble: 'うるうる', irisSwirl: 'ぐるぐる', irisPulse: 'ドキドキ',
+  armR_shoulder: '右腕 肩', armR_elbow: '右腕 肘', armR_wrist: '右腕 手首', armR_hand: '右手の形', armR_short: '右腕 縮み',
+  armL_shoulder: '左腕 肩', armL_elbow: '左腕 肘', armL_wrist: '左腕 手首', armL_hand: '左手の形', armL_short: '左腕 縮み' };
 const rows = {};
 const sl = document.getElementById('sliders');
 for (const [k, p] of Object.entries(PARAMS)) {
@@ -156,10 +158,20 @@ const exprBtns = exprNames.map((n, i) => {
   exprBox.appendChild(b);
   return b;
 });
-if (exprNames.length < 2) exprBox.remove();
+// 身振りのボタン(rig.json に gestures がある時だけ)。キーは Q = 手を振る、W = ピース(数字は表情、a i u e o は口の母音が使っている)
+const GESTURES = [['wave', '手を振る', 'q'], ['peace', 'ピース', 'w']].filter(([g]) => puppet.rig.gestures?.[g]);
+for (const [g, label, key] of GESTURES) {
+  const b = document.createElement('button');
+  b.textContent = `${key.toUpperCase()} ${label}`;
+  b.onclick = () => puppet.gesture(g);
+  exprBox.appendChild(b);
+}
+if (exprNames.length < 2 && !GESTURES.length) exprBox.remove();
 addEventListener('keydown', (e) => {
   const i = e.key === '-' ? 10 : +e.key;
   if ((e.key === '-' || (e.key >= '0' && e.key <= '9')) && i < exprNames.length) puppet.setExpression(exprNames[i]);
+  const gk = GESTURES.find(([, , key]) => key === e.key.toLowerCase());
+  if (gk && !e.metaKey && !e.ctrlKey && !e.altKey) puppet.gesture(gk[0]);
   if (VOWELS[e.key]) sayVowel(e.key);
 });
 // 口パクの母音のボタン(rig.json に visemes がある時だけ)。押すと母音を変えて口を開ける。マイク・音声ファイルの間は声が決める
@@ -182,6 +194,7 @@ if (puppet.rig.visemes) {
   }
 } else vowelBox.remove();
 if (q.get('expr')) puppet.setExpression(q.get('expr'));
+if (q.get('gesture')) puppet.gesture(q.get('gesture'));   // 開いてすぐ 1 回出す(撮影・検収用)
 const bgs = document.getElementById('bgs');
 for (const [name, c] of Object.entries(BGS)) {
   const b = document.createElement('button');

@@ -13,7 +13,8 @@
   cut:      部品の絵を書く(layers/arm_*.png・hand_*.png・topwear.png)+ model.json にレイヤー・rig.json に arms(関節)と layers を足す
             --debug 絵.png で、切る線と関節を重ねた絵を出す
   rest --rev 版:  腕を下ろした姿が、腕を付ける前の版(BASE)と同じ絵か。つなぎ目の円と、描き足した所(腕の下の端)は外して測る。外れ = 終了コード 1
-  seams --rev 版: 肩・肘をいろんな角度に回して、つなぎ目の円の中に透明な点(すき間)が無いか。外れ = 終了コード 1
+  seams --rev 版: 肩・肘をいろんな角度に回して、関節の芯(下ろした姿で関節から輪郭までの距離の円)に透明な点(すき間)が無いか。外れ = 終了コード 1
+  frames --rev 版: 身振り(rig.json の gestures)を 0.1 秒ごとに撮り、手が画面の外に出ていないか・目と口に重なっていないか。外れ = 終了コード 1
 
 使い方(ai_rig の中で): uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_arms.py <サブコマンド>
 """
@@ -353,6 +354,14 @@ def _rev(a):
     return None if a.rev == "work" else a.rev
 
 
+def only_js(names, p="p"):
+    return ("for(const L of %s.layers){if(L.meta.__v===undefined){L.meta.__v=L.meta.visible;L.meta.__o=L.meta.opacity}"
+            "const on=%s.includes(L.name);L.meta.visible=L.meta.__v&&on;L.meta.opacity=on?L.meta.__o:0}" % (p, json.dumps(names)))
+
+
+RESTORE_JS = "(()=>{for(const L of window.__kfq.now.layers)if(L.meta.__v!==undefined){L.meta.visible=L.meta.__v;L.meta.opacity=L.meta.__o;delete L.meta.__v;delete L.meta.__o}return 1})()"
+
+
 def seam_discs(rig, shape, scale=1.0):
     YY, XX = np.mgrid[0:shape[0], 0:shape[1]]
     m = np.zeros(shape, bool)
@@ -406,8 +415,7 @@ def seams(a):
             await pg.puppet("now", _rev(a))
 
             async def cover(P, names):
-                pre = "for(const L of p.layers){if(L.meta.__v===undefined)L.meta.__v=L.meta.visible;L.meta.visible=L.meta.__v&&" + json.dumps(names) + ".includes(L.name)}"
-                await pg.pose("now", P, pre=pre)
+                await pg.pose("now", P, pre=only_js(names))
                 return np.asarray(await pg.shot("now", bg=(0, 0, 0, 0)))[..., 3] >= 128
 
             async def pivot(s, key):
@@ -416,25 +424,87 @@ def seams(a):
             YY, XX = np.mgrid[0:960, 0:960]
             for s in SIDES:
                 Pn = "arm" + s.upper() + "_"
-                for key, par, rng, names in (("elbow", "elbow", range(0, 151, 10), [f"arm_upper-{s}", f"arm_fore-{s}"]),
+                for key, par, rng, names in (("elbow", "elbow", range(0, 161, 10), [f"arm_upper-{s}", f"arm_fore-{s}"]),
                                              ("shoulder", "shoulder", range(-30, 151, 10), [f"arm_upper-{s}", "topwear"])):
                     use = only or names
                     c0 = await cover({}, names); p0 = await pivot(s, key)
                     rho = float(ndi.distance_transform_edt(c0)[int(round(p0[1])), int(round(p0[0]))]) - 1
                     info.append(f"{key}-{s} 芯の半径 {rho:.0f}px")
                     if rho < 12: bad.append((f"{key}-{s}: 関節が輪郭に近すぎる(芯 {rho:.0f}px)", 0)); continue
-                    for B in body:
-                        for ang in (rng if not B else (90,)):
+                    # 肘は、前腕の縮み(short。腕を上げ下ろしする途中)を入れた形でも見る
+                    for B in body + (({Pn + "short": 0.7},) if key == "elbow" else ()):
+                        for ang in (rng if (not B or Pn + "short" in B) else (90,)):
                             P = {Pn + par: ang, **B}
                             c = await cover(P, use); pv = await pivot(s, key)
                             n = int((~c & (np.hypot(XX - pv[0], YY - pv[1]) <= rho * 0.95)).sum())
                             if n: bad.append((f"{key}-{s} {P}", n))
-            await pg.ev("(()=>{for(const L of window.__kfq.now.layers)if(L.meta.__v!==undefined){L.meta.visible=L.meta.__v;delete L.meta.__v}return 1})()")
+            await pg.ev(RESTORE_JS)
         return bad, info
     bad, info = asyncio.run(run())
     print("seams: " + " / ".join(info))
     print(f"seams: 透明 {sum(n for _, n in bad)}(外れ {len(bad)} 姿)")
     for P, n in bad[:12]: print("  ", P, n)
+    return 1 if bad else 0
+
+
+def frames(a):
+    """身振りのコマ: 0.1 秒ごとに、(1) 出ている身振りの手(開いた手・ピース)の点が画面(960 × 960)の外に出ていないか (2) 手が目と口に重なっていないか。
+    正面と、首を横に振った姿(angleX 1)の両方で。コマを並べた絵を docs/findings/evidence に置く。外れ = 終了コード 1"""
+    import asyncio
+    Page = _page()
+    rig = json.loads((MODEL / "rig.json").read_text())
+    model = json.loads((MODEL / "model.json").read_text())
+    # 手のレイヤーごとの、絵のある点(間引き)
+    pts = {}
+    for L in model["layers"]:
+        if L["name"].startswith("hand_") and not L["name"].startswith("hand_rest"):
+            al = np.asarray(Image.open(MODEL / L["file"]).convert("RGBA"))[..., 3] > 128
+            ys, xs = np.where(al)
+            k = np.linspace(0, len(ys) - 1, 300).astype(int)
+            pts[L["name"]] = [[int(L["x"] + xs[i]), int(L["y"] + ys[i])] for i in k]
+    hands = sorted(pts)
+    face = [l["name"] for l in model["layers"] if l["name"] == "eyewhite" or l["name"].startswith("mouth")]
+
+    async def run():
+        bad, sheets = [], {}
+        async with Page() as pg:
+            await pg.puppet("now", _rev(a))
+
+            async def cover(names):
+                await pg.ev("(()=>{const p=window.__kfq.now;" + only_js(names) + "return 1})()")
+                c = np.asarray(await pg.shot("now", bg=(0, 0, 0, 0)))[..., 3] >= 128
+                await pg.ev(RESTORE_JS)
+                return c
+            for name, G in rig["gestures"].items():
+                T = G["keys"][-1][0]
+                for head in ({}, {"angleX": 1}):
+                    await pg.pose("now", head)
+                    region = ndi.binary_dilation(await cover(face), iterations=4)
+                    await pg.ev(f"window.__kfq.now.gesture({json.dumps(name)})")
+                    ims = []
+                    for i in range(int(T / 0.1) + 1):
+                        await pg.ev("(()=>{const p=window.__kfq.now;p.update(0.1);return 1})()")
+                        out = await pg.ev("(()=>{const p=window.__kfq.now,S=p._frameState(),P=" + json.dumps(pts) + ";let n=0,far=0;"
+                                          "for(const h in P){const L=p.byName[h];if(p._baseAlpha(L,S)<0.5)continue;"
+                                          "for(const q of P[h]){const o=p._deformPoint(q[0],q[1],L.cfg,S,[0,0]);"
+                                          "const d=Math.max(-o[0],o[0]-(p.W-1),-o[1],o[1]-(p.H-1));if(d>0){n++;far=Math.max(far,d)}}}return [n,far]})()")
+                        hit = int((await cover(hands) & region).sum())
+                        if out[0] or hit:
+                            bad.append(f"{name} {head or '正面'} {0.1 * (i + 1):.1f} 秒: 画面の外 {out[0]} 点(最大 {out[1]:.0f}px)・目と口に重なり {hit} 点")
+                        if not head:
+                            ims.append((await pg.shot("now")).convert("RGB").resize((320, 320), Image.LANCZOS))
+                    if ims:
+                        sheets[name] = ims
+        return bad, sheets
+    bad, sheets = asyncio.run(run())
+    for name, ims in sheets.items():
+        n = len(ims); cols = min(n, 9); rows = (n + cols - 1) // cols
+        o = Image.new("RGB", (320 * cols, 320 * rows), "white")
+        for i, im in enumerate(ims): o.paste(im, (320 * (i % cols), 320 * (i // cols)))
+        f = ROOT / f"docs/findings/evidence/2026-11-21_gesture_{name}_frames.png"
+        o.save(a.out.replace("NAME", name) if a.out else f)
+    print(f"frames: {len(sheets)} 個の身振り × 正面・横向き / 外れ {len(bad)} コマ")
+    for b in bad[:12]: print("  ", b)
     return 1 if bad else 0
 
 
@@ -446,8 +516,9 @@ def main():
     p = sub.add_parser("rest"); p.add_argument("--rev", default="work"); p.add_argument("--out")
     p = sub.add_parser("seams"); p.add_argument("--rev", default="work")
     p.add_argument("--only", nargs="+", help="点検そのものの確かめ用: このレイヤーだけ描く(例: arm_fore-r だけ → すき間が出るはず)")
+    p = sub.add_parser("frames"); p.add_argument("--rev", default="work"); p.add_argument("--out", help="コマの絵の置き場所(NAME が身振りの名前に替わる)")
     a = ap.parse_args()
-    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams}[a.cmd](a) or 0)
+    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames}[a.cmd](a) or 0)
 
 
 if __name__ == "__main__":

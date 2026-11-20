@@ -5,12 +5,19 @@ const rot = (p, c, deg) => {
   p[0] = c[0] + dx * cs - dy * sn; p[1] = c[1] + dx * sn + dy * cs;
 };
 
-// seg: 'upper'(上腕)| 'fore'(前腕)| 'hand'(手)。J: { side: 'r' | 'l', shoulder, elbow, wrist }。ang: { shoulder, elbow, wrist }
+// seg: 'upper'(上腕)| 'fore'(前腕)| 'hand'(手)。J: { side: 'r' | 'l', shoulder, elbow, wrist }。ang: { shoulder, elbow, wrist, short }
 export function armPoint(x, y, seg, J, ang, out) {
   // 画面の座標は y が下向き = rot の + は見た目で時計回り。右腕は +、左腕は −
   // 下ろした姿の座標のまま 手首 → 肘 → 肩 の順に回す(先の関節から回すと、親の回転に子がついて行く)
   const s = J.side === 'l' ? -1 : 1, p = [x, y];
   if (seg === 'hand') rot(p, J.wrist, s * ang.wrist);
+  // short(0〜1): 前腕がこちら(見ている人の方)へ向いて短く見える分。前腕は肘 → 手首の向きにだけ縮め、手は形を変えずに手首について行く。
+  // 腕を上げる途中で入れると、手が体の近くを通って上がる(入れないと、前腕が真横へ大きく振れて画面の外へ出る)
+  if (ang.short && seg !== 'upper') {
+    const ux = J.wrist[0] - J.elbow[0], uy = J.wrist[1] - J.elbow[1], n2 = ux * ux + uy * uy;
+    const a = seg === 'hand' ? 1 : ((p[0] - J.elbow[0]) * ux + (p[1] - J.elbow[1]) * uy) / n2;
+    p[0] -= ang.short * a * ux; p[1] -= ang.short * a * uy;
+  }
   if (seg !== 'upper') rot(p, J.elbow, s * ang.elbow);
   rot(p, J.shoulder, s * ang.shoulder);
   out[0] = p[0]; out[1] = p[1];

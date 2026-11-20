@@ -33,3 +33,20 @@ test('手の不透明度の合計はいつも 1(下ろした手 0・開いた手
 test('下ろした手からピースへ行く途中で、開いた手は出ない', () => {
   for (let v = 0; v >= -1; v -= 0.05) assert.equal(handAlpha(v, 'open'), 0);
 });
+test('前腕の縮み(short): 前腕は肘から手首の向きにだけ縮み、手は形を変えずに手首について行く', () => {
+  const A = { shoulder: 0, elbow: 0, wrist: 0, short: 0.5 };
+  // 手首の点: 前腕の層でも手の層でも、肘と手首のちょうど真ん中へ
+  near(armPoint(260, 900, 'fore', J, A, [0, 0]), [265, 800]);
+  near(armPoint(260, 900, 'hand', J, A, [0, 0]), [265, 800]);
+  // 手の中の 2 点の間隔は変わらない(手は縮まない)
+  const a = armPoint(250, 950, 'hand', J, A, [0, 0]).slice(), b = armPoint(270, 990, 'hand', J, A, [0, 0]).slice();
+  assert.ok(Math.abs(Math.hypot(a[0] - b[0], a[1] - b[1]) - Math.hypot(20, 40)) < 1e-6);
+  // 肘の点と上腕は動かない
+  near(armPoint(270, 700, 'fore', J, A, [0, 0]), [270, 700]);
+  near(armPoint(290, 560, 'upper', J, A, [0, 0]), [290, 560]);
+});
+test('short を書かなければ縮まない', () => near(armPoint(260, 900, 'fore', J, { shoulder: 0, elbow: 0, wrist: 0 }, [0, 0]), [260, 900]));
+test('縮みと手首の回転を一緒に入れても、手は手首のまわりを回る', () => {
+  // (260,950) = 手首の 50 下。手首 90 度 → 手首の左 50 = (210,900)。そこから前腕の縮み 0.5 の分(+5,−100)だけ動く
+  near(armPoint(260, 950, 'hand', J, { shoulder: 0, elbow: 0, wrist: 90, short: 0.5 }, [0, 0]), [215, 800]);
+});
