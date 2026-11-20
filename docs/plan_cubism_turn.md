@@ -27,7 +27,7 @@
 
 ## 決まり
 - 返事は日本語・明るく。呼び方は「じゅん」
-- コードを書く作業は implementer に任せる(見た目の判断が要るので Opus)。部長は設計と検収
+- コードを書く作業は implementer に任せる(見た目の判断が要るので model は fable)。部長は設計と検収
 - ai_rig は commit してよいが push しない。still2rig と mesh_avatar_studio は commit しない
 - 消すのは trash。一時ファイルは scratchpad に置いて、使い終わったら片付ける
 - トークンを節約する: 大きな画像はたくさん読まない。動画は要所のコマだけを並べた 1 枚で確かめる
