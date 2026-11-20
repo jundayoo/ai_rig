@@ -1113,6 +1113,58 @@
     "subject": "口パク: 声からあいうえお(F28)。runtime/lipsync.js(LPC で F1・F2 → 母音・開き・無音。声の主に倍率で合わせる・最小の保持)・index.html のマイクと「音声ファイルで口パク」・tools/kf_lipsync.py(analyze / score / render = 音声 → 口パクの動画)",
     "date": "2026-11-20"
    }
+  },
+  {
+   "id": "F07-neck-width-up",
+   "finding": "F07",
+   "basis": "じゅんの OK「ただの上はちゃんと太くなって完璧なんよ」(2026-11-21。上向きの首の太さ)。斜め上は上向きと同じ幅にした(確認待ち)",
+   "what": "上・右上・左上で、首の絵の上の端から 12px 下の行の左右の縁が動く px(横。首の幅の広げ)",
+   "measure": {
+    "kind": "points",
+    "points": [
+     [
+      "neck",
+      440,
+      351
+     ],
+     [
+      "neck",
+      517,
+      351
+     ]
+    ],
+    "params": [
+     {
+      "angleY": 1
+     },
+     {
+      "angleX": 1,
+      "angleY": 1
+     },
+     {
+      "angleX": -1,
+      "angleY": 1
+     }
+    ],
+    "mode": "move",
+    "axis": "x",
+    "reduce": "all"
+   },
+   "tol": 2.0,
+   "rel": 0.0,
+   "value": [
+    -13.91,
+    11.0,
+    34.48,
+    59.36,
+    -62.29,
+    -37.36
+   ],
+   "recorded": {
+    "rev": "d2ced53",
+    "subject": "斜め上の首を上向きと同じ太さに(F07): 上向きのキーの首の「左右への広げ」は、斜めのキーに ry 倍でなくそのまま入れる(diag.spread.neck 1.0)",
+    "date": "2026-11-21"
+   }
   }
  ]
 }
