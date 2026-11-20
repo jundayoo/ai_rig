@@ -1,0 +1,62 @@
+{
+  "name": "wlipsync",
+  "version": "1.3.1",
+  "description": "MFCC-based lip-sync library using WASM and WebAudio based on uLipSync",
+  "author": "Noeri Huisman",
+  "license": "MIT",
+  "module": "dist/wlipsync.js",
+  "main": "dist/wlipsync.js",
+  "types": "dist/types/index.d.ts",
+  "type": "module",
+  "scripts": {
+    "build": "bun run build:wasm && bun run build:www-audio-processor && bun run build:www && bun run build:www-single && bun run build:minify && bun run build:types",
+    "build:wasm": "make",
+    "build:www": "vite build",
+    "build:www-audio-processor": "bun build --minify www/audio-processor.js --outfile www/public/audio-processor.js",
+    "build:www-single": "vite build -c vite-single.config.js",
+    "build:minify": "terser dist/wlipsync.js --module -o dist/wlipsync.js && terser dist/wlipsync-single.js --mangle --module -o dist/wlipsync-single.js",
+    "build:types": "tsc --emitDeclarationOnly --project tsconfig.types.json",
+    "dev": "vite serve",
+    "benchmark": "bun run tools/benchmark.js",
+    "json2bin": "bun run tools/json2bin.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mrxz/wlipsync.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mrxz/wlipsync/issues"
+  },
+  "homepage": "https://github.com/mrxz/wlipsync",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/wlipsync-single.js"
+    },
+    "./wlipsync.js": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/wlipsync.js"
+    },
+    "./*": {
+      "default": "./dist/*"
+    }
+  },
+  "keywords": [
+    "wasm",
+    "webaudio"
+  ],
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "tools/json2bin.js"
+  ],
+  "devDependencies": {
+    "@types/audioworklet": "^0.0.100",
+    "@types/bun": "latest",
+    "mitata": "^1.0.34",
+    "terser": "^5.49.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.2.1",
+    "wavefile": "^11.0.0"
+  }
+}
