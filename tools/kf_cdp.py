@@ -1,0 +1,99 @@
+"""キーフォームの道具(kf_tool.py / kf_qa.py)が使う、Chrome のデバッグ口(CDP 9477)の小さな窓口。
+
+開いているページ(index.html?model=ai4)の中に、画面に出さないキャンバスでパペットをもう 1 体作って使う。
+- 見えているパペット(window.__rig)には触らない(値も時刻も変えない。じゅんが見ている画面のまま)
+- 作業ツリーの今のファイル(rev=None)か、git の版(rev="HEAD" など)のどちらでも作れる(前と後を並べて撮るため)
+- 終わったら dispose() で WebGL を手放す(1 ページの WebGL は 16 個まで。溜めると見えている方が消える)
+"""
+import asyncio, base64, io, json, subprocess, urllib.request
+from pathlib import Path
+
+import websockets
+
+ROOT = Path(__file__).resolve().parents[1]
+PORT = 9477
+MODEL = "models/ai4/"
+
+
+def git_show(rev, path):
+    r = subprocess.run(["git", "-C", str(ROOT), "show", f"{rev}:{path}"], capture_output=True)
+    return r.stdout.decode() if r.returncode == 0 else None
+
+
+class Page:
+    async def __aenter__(self):
+        tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))
+        t = [x for x in tabs if x["type"] == "page" and "index.html" in x["url"]][0]
+        self.ws = await websockets.connect(t["webSocketDebuggerUrl"], max_size=None)
+        self.i = 0
+        self.keys = []
+        return self
+
+    async def __aexit__(self, *a):
+        for k in self.keys:
+            await self.ev(f"(()=>{{const q=window.__kfq&&window.__kfq[{json.dumps(k)}];if(q){{try{{q.gl.getExtension('WEBGL_lose_context').loseContext()}}catch(e){{}}delete window.__kfq[{json.dumps(k)}]}}return 1}})()")
+        await self.ws.close()
+
+    async def ev(self, expr):
+        self.i += 1
+        await self.ws.send(json.dumps({"id": self.i, "method": "Runtime.evaluate", "params": {"expression": expr, "returnByValue": True, "awaitPromise": True}}))
+        while True:
+            r = json.loads(await self.ws.recv())
+            if r.get("id") == self.i:
+                if "exceptionDetails" in r["result"]:
+                    raise RuntimeError(json.dumps(r["result"]["exceptionDetails"], ensure_ascii=False)[:2000])
+                return r["result"]["result"].get("value")
+
+    async def puppet(self, key, rev=None, seed=7, cubism=True):
+        """画面に出さないパペットを作って window.__kfq[key] に置く。rev を渡すとその版の puppet.js / rig.json / model.json で作る"""
+        make = ("window.__kfq=window.__kfq||{};const old=window.__kfq[KEY];if(old){try{old.gl.getExtension('WEBGL_lose_context').loseContext()}catch(e){}}"
+                "const cv=document.createElement('canvas');cv.width=cv.height=960;")
+        if rev is None:
+            # 作業ツリーの今のファイル。cubism.json は rig.json に書いていなくても読む(作りかけを、見えている画面に出さずに試すため)
+            js = ("(async()=>{" + make + f"const m=await import('./runtime/puppet.js?v='+Date.now());const B={json.dumps(MODEL)};"
+                  "const j=(f)=>fetch(B+f,{cache:'no-store'}).then(r=>r.json());const [model,rig]=await Promise.all([j('model.json'),j('rig.json')]);"
+                  f"if({json.dumps(bool(cubism))}){{rig.cubism=await j(typeof rig.cubism==='string'?rig.cubism:'cubism.json')}}else delete rig.cubism;"
+                  "const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=B+l.file+'?v='+Date.now()})));"
+                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[KEY]=p;return p.layers.length}})()")
+        else:
+            src, rig, model = git_show(rev, "runtime/puppet.js"), json.loads(git_show(rev, MODEL + "rig.json")), json.loads(git_show(rev, MODEL + "model.json"))
+            if isinstance(rig.get("cubism"), str):
+                rig["cubism"] = json.loads(git_show(rev, MODEL + rig["cubism"]))
+            js = ("(async()=>{" + make + f"const u=URL.createObjectURL(new Blob([{json.dumps(src)}],{{type:'text/javascript'}}));const m=await import(u);"
+                  f"const model={json.dumps(model)},rig={json.dumps(rig)};"
+                  f"const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src={json.dumps(MODEL)}+l.file+'?v='+Date.now()}})));"
+                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[KEY]=p;return p.layers.length}})()")
+        n = await self.ev(js.replace("KEY", json.dumps(key)))
+        if key not in self.keys:
+            self.keys.append(key)
+        return n
+
+    def _p(self, key):
+        return f"window.__kfq[{json.dumps(key)}]"
+
+    async def pose(self, key, params=None, expr=None, time=0, pre="", settle=True):
+        """止まった姿にする: 値を全部 0(目は開く・口は閉じる)に戻してから params を入れる。settle で揺れものも止める"""
+        js = ("(()=>{const p=" + self._p(key) + ";p.auto=false;p.lookAt(null);p.releaseAll();"
+              "for(const k of ['breath','angleX','angleY','angleZ','eyeX','eyeY','irisWobble','irisSwirl','irisPulse'])p.set(k,0);"
+              "p.set('mouthOpen',0);p.set('eyeOpenL',1);p.set('eyeOpenR',1);p.set('irisSize',1);p.set('pupilSize',1);"
+              + ("for(const n in p.springs){const s=p.springs[n];s.q=0;s.v=0;s.out=0;s.r=null;delete s.rj;if(s.cq){s.cq.fill(0);s.cv.fill(0);s.co.fill(0)}}" if settle else "")
+              + f"{pre};const P={json.dumps(params or {})};for(const k in P)p.set(k,P[k]);p.time={time};"
+              f"const e={json.dumps(expr)};p.setExpression(e);for(const n in p.exprW)p.exprW[n]=n===e?1:0;return 1}})()")
+        return await self.ev(js)
+
+    async def shot(self, key, scale=1.0, bg=(1, 1, 1, 1)):
+        """今の姿を 1 枚撮る(PIL の絵)"""
+        from PIL import Image
+        js = ("(()=>{const p=" + self._p(key) + f";p.clearColor=[{','.join(str(v) for v in bg)}];p.resize(Math.round(p.H*{scale}));p.render();return p.canvas.toDataURL('image/png')}})()")
+        return Image.open(io.BytesIO(base64.b64decode((await self.ev(js)).split(",")[1])))
+
+    async def points(self, key, items, values):
+        """items = [[レイヤー名, x, y], ...] が、その値でどこに描かれるか(揺れものの分は無し)"""
+        base = {"breath": 0, "angleX": 0, "angleY": 0, "angleZ": 0, "eyeOpenL": 1, "eyeOpenR": 1, "mouthOpen": 0}
+        base.update(values)
+        js = ("(()=>{const p=" + self._p(key) + f";const V={json.dumps(base)};return {json.dumps(items)}.map(([n,x,y])=>p.pointAt(n,x,y,V))}})()")
+        return await self.ev(js)
+
+
+def run(coro):
+    return asyncio.run(coro)

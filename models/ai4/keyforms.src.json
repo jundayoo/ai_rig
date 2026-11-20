@@ -1,0 +1,744 @@
+{
+ "_doc": "キーフォームの元(手で書く)。tools/kf_tool.py build がこれと見本から models/ai4/cubism.json を作る。座標は ai4 のキャンバス(960)の px。キー \"ax,ay\" は angleX, angleY の値(1,0 = 画面の右へ向く = turn_a、-1,0 = 左 = turn_b、0,1 = 上、0,-1 = 下)",
+ "refs": {
+  "_doc": "map = 見本(1254px)を ai4 の座標へ写す [横倍率, 縦倍率, 横ずれ, 縦ずれ](正面どうしを目とあごで合わせた写し。docs/qa/headturn/refs_measure.md と同じ)。manual = 自動で拾えなかった目印を手で読んだ値",
+  "map": [
+   0.4311,
+   0.417,
+   211.9,
+   69.6
+  ],
+  "front": "source/ai_bust_favorite.png",
+  "keys": {
+   "1,0": "source/angle_refs/turn_a.png",
+   "-1,0": "source/angle_refs/turn_b.png",
+   "0,1": "source/angle_refs/up.png",
+   "0,-1": "source/angle_refs/down.png"
+  },
+  "manual": {
+   "0,1": {
+    "nose": [
+     481.7,
+     275.3
+    ]
+   }
+  }
+ },
+ "icp": {
+  "iters": 6,
+  "hairW": 0.1
+ },
+ "deformers": {
+  "headRoll": {
+   "type": "rotation",
+   "parent": null,
+   "pivot": [
+    482,
+    440
+   ],
+   "auto": "eyeLine"
+  },
+  "head": {
+   "type": "warp",
+   "parent": "headRoll",
+   "box": [
+    300,
+    40,
+    664,
+    540
+   ],
+   "cols": 6,
+   "rows": 7,
+   "fit": {
+    "from": "children",
+    "smooth": 6,
+    "stretch": 0.05
+   }
+  },
+  "face": {
+   "type": "warp",
+   "parent": "head",
+   "box": [
+    336,
+    94,
+    628,
+    436
+   ],
+   "cols": 6,
+   "rows": 7,
+   "fit": {
+    "smooth": 0.6
+   }
+  },
+  "eyes": {
+   "type": "warp",
+   "parent": "head",
+   "box": [
+    350,
+    205,
+    614,
+    340
+   ],
+   "cols": 8,
+   "rows": 4,
+   "fit": {
+    "smooth": 0.6
+   }
+  },
+  "nose": {
+   "type": "warp",
+   "parent": "head",
+   "box": [
+    468,
+    312,
+    496,
+    346
+   ],
+   "cols": 1,
+   "rows": 1,
+   "fit": {
+    "smooth": 1
+   }
+  },
+  "mouth": {
+   "type": "warp",
+   "parent": "head",
+   "box": [
+    444,
+    346,
+    520,
+    396
+   ],
+   "cols": 2,
+   "rows": 2,
+   "fit": {
+    "smooth": 1
+   }
+  },
+  "ears": {
+   "type": "warp",
+   "parent": "head",
+   "box": [
+    334,
+    279,
+    630,
+    371
+   ],
+   "cols": 6,
+   "rows": 2,
+   "fit": {
+    "smooth": 1
+   }
+  },
+  "frontHair": {
+   "type": "warp",
+   "parent": "head",
+   "box": [
+    316,
+    56,
+    646,
+    532
+   ],
+   "cols": 8,
+   "rows": 9,
+   "fit": {
+    "smooth": 0.3
+   }
+  },
+  "backHair": {
+   "type": "warp",
+   "parent": null,
+   "box": [
+    180,
+    45,
+    784,
+    520
+   ],
+   "cols": 8,
+   "rows": 7,
+   "fit": {
+    "smooth": 1
+   }
+  },
+  "neck": {
+   "type": "warp",
+   "parent": null,
+   "box": [
+    428,
+    335,
+    538,
+    488
+   ],
+   "cols": 3,
+   "rows": 5,
+   "fit": {
+    "smooth": 1
+   }
+  }
+ },
+ "parts": {
+  "face": {
+   "deformer": "face"
+  },
+  "blush": {
+   "deformer": "face"
+  },
+  "m_blush_angry": {
+   "deformer": "face"
+  },
+  "eyewhite": {
+   "deformer": "eyes"
+  },
+  "irides": {
+   "deformer": "eyes"
+  },
+  "eyelash": {
+   "deformer": "eyes"
+  },
+  "eye_close-r": {
+   "deformer": "eyes"
+  },
+  "eye_close-l": {
+   "deformer": "eyes"
+  },
+  "m_eyes_angry": {
+   "deformer": "eyes"
+  },
+  "m_eyes_sad": {
+   "deformer": "eyes"
+  },
+  "m_eyes_surprise": {
+   "deformer": "eyes"
+  },
+  "m_eyes_closed": {
+   "deformer": "eyes"
+  },
+  "eyebrow": {
+   "deformer": "eyes"
+  },
+  "eyes_shy": {
+   "deformer": "eyes"
+  },
+  "closed_shy": {
+   "deformer": "eyes"
+  },
+  "eyes_surprised": {
+   "deformer": "eyes"
+  },
+  "closed_surprised": {
+   "deformer": "eyes"
+  },
+  "eyes_half": {
+   "deformer": "eyes"
+  },
+  "closed_half": {
+   "deformer": "eyes"
+  },
+  "eyes_sad": {
+   "deformer": "eyes"
+  },
+  "closed_sad": {
+   "deformer": "eyes"
+  },
+  "eye_smile": {
+   "deformer": "eyes"
+  },
+  "m_brow_angry": {
+   "deformer": "eyes"
+  },
+  "nose": {
+   "deformer": "nose"
+  },
+  "mouth_close": {
+   "deformer": "mouth"
+  },
+  "mouth_open": {
+   "deformer": "mouth"
+  },
+  "mouth_frown": {
+   "deformer": "mouth"
+  },
+  "mouth_round": {
+   "deformer": "mouth"
+  },
+  "mouth_laugh": {
+   "deformer": "mouth"
+  },
+  "m_mouth_a": {
+   "deformer": "mouth"
+  },
+  "m_mouth_a_half": {
+   "deformer": "mouth"
+  },
+  "m_mouth_i": {
+   "deformer": "mouth"
+  },
+  "m_mouth_o": {
+   "deformer": "mouth"
+  },
+  "m_mouth_angry": {
+   "deformer": "mouth"
+  },
+  "m_mouth_sad": {
+   "deformer": "mouth"
+  },
+  "ears": {
+   "deformer": "ears"
+  },
+  "front hair": {
+   "deformer": "frontHair"
+  },
+  "back hair": {
+   "deformer": "backHair"
+  },
+  "neck": {
+   "deformer": "neck"
+  }
+ },
+ "landmarks": [
+  {
+   "name": "前髪の分け目(根元)",
+   "layer": "front hair",
+   "p": [
+    478,
+    78
+   ],
+   "d": {
+    "1,0": [
+     27,
+     -2
+    ],
+    "-1,0": [
+     -55,
+     -2
+    ],
+    "0,1": [
+     2,
+     -8
+    ],
+    "0,-1": [
+     0,
+     48
+    ]
+   },
+   "_ref": "見本: 正面(478,90) a(505,88) b(423,88) 上(480,74) 下(483,138)。上はあいの頭の上が見本より高い分を割合で直した",
+   "w": 4
+  },
+  {
+   "name": "前髪の左の切れ目",
+   "layer": "front hair",
+   "p": [
+    435,
+    191
+   ],
+   "d": {
+    "1,0": [
+     48,
+     -10
+    ],
+    "-1,0": [
+     -65,
+     -10
+    ],
+    "0,1": [
+     1,
+     -39
+    ],
+    "0,-1": [
+     -1,
+     48
+    ]
+   },
+   "_ref": "見本: 正面(435,192) a(483,182) b(370,182) 上(436,153) 下(434,240)",
+   "w": 4
+  },
+  {
+   "name": "前髪の右の切れ目",
+   "layer": "front hair",
+   "p": [
+    529,
+    190
+   ],
+   "d": {
+    "1,0": [
+     40,
+     -7
+    ],
+    "-1,0": [
+     -71,
+     -12
+    ],
+    "0,1": [
+     -1,
+     -38
+    ],
+    "0,-1": [
+     2,
+     51
+    ]
+   },
+   "_ref": "見本: 正面(528,192) a(568,185) b(457,180) 上(527,154) 下(530,243)",
+   "w": 4
+  },
+  {
+   "name": "前髪の真ん中の先",
+   "layer": "front hair",
+   "p": [
+    482,
+    293
+   ],
+   "d": {
+    "1,0": [
+     42,
+     -6
+    ],
+    "-1,0": [
+     -62,
+     -5
+    ],
+    "0,1": [
+     4,
+     -50
+    ],
+    "0,-1": [
+     0,
+     54
+    ]
+   },
+   "w": 4,
+   "_ref": "見本: 正面(482,290) a(524,284) b(420,285) 上(486.7,240) 下(482,344)"
+  },
+  {
+   "name": "画面左の耳",
+   "layer": "ears",
+   "p": [
+    386,
+    351
+   ],
+   "d": {
+    "1,0": [
+     21,
+     -10
+    ],
+    "-1,0": [
+     8,
+     -8
+    ],
+    "0,1": [
+     -1,
+     -18
+    ],
+    "0,-1": [
+     8,
+     10
+    ]
+   },
+   "_ref": "見本(耳たぶの真ん中): 正面(386,348) a(407,338) 上(385,330)。b と下は見本で見えない(顔と髪の裏)ので、顔の内側へ 8px 寄せて隠す"
+  },
+  {
+   "name": "画面右の耳",
+   "layer": "ears",
+   "p": [
+    578,
+    351
+   ],
+   "d": {
+    "1,0": [
+     -8,
+     -8
+    ],
+    "-1,0": [
+     -42,
+     -8
+    ],
+    "0,1": [
+     0,
+     -18
+    ],
+    "0,-1": [
+     -8,
+     10
+    ]
+   },
+   "_ref": "見本: 正面(578,348) b(536,340) 上(578,330)。a と下は見本で見えないので内側へ寄せて隠す"
+  }
+ ],
+ "pins": [
+  {
+   "_doc": "前髪の外の線(頭の輪郭側)と、垂れた房の下の方は動かさない(見本でも頭の輪郭は動かない)",
+   "layer": "front hair",
+   "points": [
+    [
+     332,
+     212
+    ],
+    [
+     351,
+     154
+    ],
+    [
+     370,
+     121
+    ],
+    [
+     389,
+     98
+    ],
+    [
+     408,
+     83
+    ],
+    [
+     560,
+     89
+    ],
+    [
+     579,
+     107
+    ],
+    [
+     598,
+     134
+    ],
+    [
+     617,
+     173
+    ],
+    [
+     379,
+     110
+    ],
+    [
+     583,
+     110
+    ],
+    [
+     363,
+     132
+    ],
+    [
+     597,
+     132
+    ],
+    [
+     352,
+     154
+    ],
+    [
+     609,
+     154
+    ],
+    [
+     343,
+     176
+    ],
+    [
+     618,
+     176
+    ],
+    [
+     336,
+     198
+    ],
+    [
+     625,
+     198
+    ],
+    [
+     332,
+     220
+    ],
+    [
+     630,
+     220
+    ],
+    [
+     329,
+     242
+    ],
+    [
+     633,
+     242
+    ],
+    [
+     327,
+     264
+    ],
+    [
+     635,
+     264
+    ],
+    [
+     328,
+     286
+    ],
+    [
+     635,
+     286
+    ],
+    [
+     329,
+     308
+    ],
+    [
+     633,
+     308
+    ],
+    [
+     331,
+     330
+    ],
+    [
+     631,
+     330
+    ],
+    [
+     334,
+     352
+    ],
+    [
+     629,
+     352
+    ],
+    [
+     338,
+     374
+    ],
+    [
+     626,
+     374
+    ],
+    [
+     342,
+     396
+    ],
+    [
+     622,
+     396
+    ],
+    [
+     348,
+     418
+    ],
+    [
+     617,
+     418
+    ],
+    [
+     355,
+     440
+    ],
+    [
+     610,
+     440
+    ],
+    [
+     366,
+     462
+    ],
+    [
+     601,
+     462
+    ],
+    [
+     380,
+     484
+    ],
+    [
+     585,
+     484
+    ],
+    [
+     396,
+     506
+    ],
+    [
+     558,
+     506
+    ],
+    [
+     396,
+     430
+    ],
+    [
+     569,
+     430
+    ],
+    [
+     406,
+     452
+    ],
+    [
+     558,
+     452
+    ],
+    [
+     404,
+     474
+    ],
+    [
+     561,
+     474
+    ],
+    [
+     413,
+     496
+    ],
+    [
+     552,
+     496
+    ],
+    [
+     427,
+     518
+    ],
+    [
+     538,
+     518
+    ]
+   ],
+   "w": 1.0
+  },
+  {
+   "_doc": "前髪のてっぺんの弧の真ん中: 左右に向く時は横にすべってよく、上下には動かさない(分け目が頭の上をすべる)。上・下を向く時は止めない(分け目ごと上下する)",
+   "layer": "front hair",
+   "points": [
+    [
+     427,
+     74
+    ],
+    [
+     446,
+     68
+    ],
+    [
+     465,
+     70
+    ],
+    [
+     484,
+     77
+    ],
+    [
+     503,
+     68
+    ],
+    [
+     522,
+     69
+    ],
+    [
+     541,
+     77
+    ]
+   ],
+   "keys": [
+    "1,0",
+    "-1,0"
+   ],
+   "wx": 0,
+   "wy": 1,
+   "w": 1.0
+  }
+ ]
+}

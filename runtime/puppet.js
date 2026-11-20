@@ -55,6 +55,64 @@ function turnMap(T, u) {
   return r * T.sg;
 }
 
+// キーフォームの間の補間(キーは -1 / 0 / +1 の 3 個)。形を保つ 3 次エルミート(PCHIP):
+// 3 個が一直線なら直線、真ん中が谷や山(左右どちらへ向いても同じ向きに動く点)なら真ん中でなめらかに折り返す(V 字の角が出ない)、
+// 片側だけ動く値(0, 0, 1)は行き過ぎずにそっと動き出す。Cubism の折れ線の補間より、正面を通る時の動きがなめらか
+function pchip3(fm, f0, fp, a) {
+  const d0 = f0 - fm, d1 = fp - f0;
+  if (d0 === 0 && d1 === 0) return f0;
+  const m0 = d0 * d1 > 0 ? 2 * d0 * d1 / (d0 + d1) : 0;
+  let y0, y1, t, ma, mb;
+  if (a < 0) {
+    t = a + 1; y0 = fm; y1 = f0; mb = m0;
+    ma = (3 * d0 - d1) / 2;
+    if (ma * d0 <= 0) ma = 0; else if (d0 * d1 <= 0 && Math.abs(ma) > 3 * Math.abs(d0)) ma = 3 * d0;
+  } else {
+    t = a; y0 = f0; y1 = fp; ma = m0;
+    mb = (3 * d1 - d0) / 2;
+    if (mb * d1 <= 0) mb = 0; else if (d0 * d1 <= 0 && Math.abs(mb) > 3 * Math.abs(d1)) mb = 3 * d1;
+  }
+  t = clamp(t, 0, 1);
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * ma + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * mb;
+}
+// 折れ線の補間(濃さ・描く順に使う)
+function lin3(fm, f0, fp, a) { return a < 0 ? f0 + (fm - f0) * Math.min(1, -a) : f0 + (fp - f0) * Math.min(1, a); }
+
+// キーごとの値(angleX × angleY = 3 × 3 個)。forms = { "ax,ay": 値の配列 }。無いキーは:
+// 真ん中 "0,0" = base、軸のキー("1,0" など)= 真ん中と同じ、斜め("1,1" など)= 2 つの軸のキーの足し合わせ
+const KF_KEYS = [-1, 0, 1];
+function kfTable(forms, base) {
+  const n = base.length, F = new Float32Array(9 * n);
+  const get = (ix, iy) => forms && forms[KF_KEYS[ix] + ',' + KF_KEYS[iy]];
+  const put = (ix, iy, arr) => {
+    if (arr.length !== n) throw new Error('キーフォームの長さが違います: ' + arr.length + ' / ' + n);
+    F.set(arr, (iy * 3 + ix) * n);
+  };
+  const at = (ix, iy, c) => F[(iy * 3 + ix) * n + c];
+  put(1, 1, get(1, 1) || base);
+  for (const i of [0, 2]) {
+    put(i, 1, get(i, 1) || F.subarray(4 * n, 5 * n));
+    put(1, i, get(1, i) || F.subarray(4 * n, 5 * n));
+  }
+  for (const ix of [0, 2]) for (const iy of [0, 2]) {
+    const g = get(ix, iy);
+    if (g) put(ix, iy, g);
+    else for (let c = 0; c < n; c++) F[(iy * 3 + ix) * n + c] = at(ix, 1, c) + at(1, iy, c) - at(1, 1, c);
+  }
+  return { n, F };
+}
+function kfEval(T, ax, ay, out, f = pchip3) {
+  const { n, F } = T;
+  for (let c = 0; c < n; c++) {
+    const g0 = f(F[c], F[n + c], F[2 * n + c], ax);
+    const g1 = f(F[3 * n + c], F[4 * n + c], F[5 * n + c], ax);
+    const g2 = f(F[6 * n + c], F[7 * n + c], F[8 * n + c], ax);
+    out[c] = f(g0, g1, g2, ay);
+  }
+  return out;
+}
+
 // 絵の不透明な所の箱 [x0, y0, x1, y1](絵の中の座標)。x の範囲を絞れる
 function alphaBox(img, xa = 0, xb = img.width) {
   const cv = document.createElement('canvas');
@@ -172,6 +230,8 @@ export async function loadPuppet(canvas, opts = {}) {
     fetch(base + 'model.json').then((r) => r.json()),
     fetch(base + 'rig.json').then((r) => r.json()),
   ]);
+  // デフォーマとキーフォームは別のファイルに置ける(rig.json の "cubism": "cubism.json"。道具 tools/kf_tool.py が書く)
+  if (typeof rig.cubism === 'string') rig.cubism = await fetch(base + rig.cubism).then((r) => r.json());
   const images = await Promise.all(model.layers.map((l) => loadImage(base + l.file)));
   return new Puppet(canvas, model, rig, images, opts);
 }
@@ -193,6 +253,7 @@ export class Puppet {
     this._initGL();
     this._buildLayers(images);
     this._buildStickers(images);
+    this._buildKf();
     // 眉を表情ごとに動かす(rig.json の brows)。口パクの母音(rig.json の visemes)
     this._browCfg = rig.brows ? this.byName[rig.brows.layer]?.cfg : null;
     this.vowel = 'a';
@@ -271,6 +332,7 @@ export class Puppet {
       const f = i / n;
       for (const name in this.springs) {
         const s = this.springs[name], c = s.cfg;
+        if (s.cq) { this._stepChain(s, c, h, before[name], after[name], f); continue; }
         const r = lerp(before[name], after[name], f);
         if (s.r === null) { s.r = r; s.rv = 0; }
         const rv = (r - s.r) / h;
@@ -278,7 +340,6 @@ export class Puppet {
         s.r = r; s.rv = rv;
         const w = 2 * Math.PI * c.hz;
         const K = w * w, D = 2 * c.damping * w;
-        if (s.cq) { this._stepChain(s, c, h, ra, w, D); continue; }
         s.v += h * (-K * s.q - D * s.v - c.gain * ra);
         s.q += h * s.v;
         const lim = c.maxPx * 3;
@@ -304,15 +365,26 @@ export class Puppet {
     }
   }
 
-  // 振り子のくさりを 1 刻み進める。節どうしをばねでつなぎ(根元は固定、毛先は自由)、根元の加速度の逆向きに全部の節が振られる
+  // 振り子のくさりを 1 刻み進める。節どうしをばねでつなぎ(根元は固定、毛先は自由)。
+  // q[j] は「頭と一緒に動いた時の位置(rigid)」からのずれ。頭と一緒に動く座標で見ると、各節にはその節の rigid の位置の加速度の
+  // 逆向きの見かけの力がかかる(gain 1 = 物理どおりの慣性)。根元の加速度で全部を振ると、根元より動かない髪の下の方が頭と逆に振れてしまう
   // 一番ゆっくりの揺れが hz になるように節のばねを強くする(節 N 個の弦の基本の揺れ = 2 sin(π / (2(2N+1))) × 節の速さ)
-  _stepChain(s, c, h, ra, w, D) {
+  // 速い揺れ(節ごとのぶるぶる)は節どうしの速さの差にかかる摩擦(内部の減衰)で消す。入力の加速度も 1/40 秒でならす(刻みの境目のとげを消す)
+  _stepChain(s, c, h, before, after, f) {
     const N = c.chain, q = s.cq, v = s.cv;
-    const wn = w / (2 * Math.sin(Math.PI / (2 * (2 * N + 1)))), K = wn * wn;
-    const lim = c.maxPx * 3;
+    if (!s.rj) { s.rj = Float64Array.from(after); s.rvj = new Float64Array(N + 1); s.raj = new Float64Array(N + 1); }
+    const w = 2 * Math.PI * c.hz, D = 2 * c.damping * w;
+    const wn = w / (2 * Math.sin(Math.PI / (2 * (2 * N + 1)))), K = wn * wn, Di = 0.5 * wn;
+    const lim = c.maxPx * 3, ka = 1 - Math.exp(-h * 40);
+    for (let j = 1; j <= N; j++) {
+      const r = lerp(before[j], after[j], f), rv = (r - s.rj[j]) / h;
+      s.raj[j] += ((rv - s.rvj[j]) / h - s.raj[j]) * ka;
+      s.rj[j] = r; s.rvj[j] = rv;
+    }
     for (let j = 1; j <= N; j++) {
       const up = q[j - 1] - q[j], down = j < N ? q[j + 1] - q[j] : 0;
-      v[j] += h * (K * (up + down) - D * v[j] - c.gain * ra);
+      const vup = v[j - 1] - v[j], vdown = j < N ? v[j + 1] - v[j] : 0;
+      v[j] += h * (K * (up + down) + Di * (vup + vdown) - D * v[j] - c.gain * s.raj[j]);
       v[j] = clamp(v[j], -lim * 20, lim * 20);
     }
     for (let j = 1; j <= N; j++) q[j] = clamp(q[j] + h * v[j], -lim, lim);
@@ -346,14 +418,15 @@ export class Puppet {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     // 頂点を全部動かす
+    if (this.kf) this._kfSync(S);
     for (const L of this.layers) {
-      L.alpha = this._layerAlpha(L, S);
+      L.alpha = this._layerAlpha(L, S) * (L.kfPart ? L.kfPart.alpha : 1);
       L.underAlpha = 0;
     }
     for (const d of this.order) if (d.under) d.L.underAlpha = Math.max(d.L.underAlpha, this._underAlpha(d.under, S));
     for (const L of this.layers) if (L.alpha > 0 || L.underAlpha > 0) this._deformLayer(L, S);
 
-    for (const d of this.order) {
+    for (const d of this.kf ? this.kf.sorted : this.order) {
       const L = d.L;
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
       if (a <= 0) continue;
@@ -463,6 +536,116 @@ export class Puppet {
         if (u.after === L.name && byName[u.layer]) this.order.push({ L: byName[u.layer], under: u });
       }
     }
+  }
+
+  // ---------- パーツごとのデフォーマとキーフォーム(rig.json の cubism)----------
+  // 考え方は Cubism と同じ: パーツ(レイヤー)は親のデフォーマに入り、デフォーマは親子にできる。
+  //   warp     { box: [x0, y0, x1, y1], cols, rows, forms: { "ax,ay": [格子の点ごとのずれ dx, dy, ...] } }(格子の点は行ごとに左から)
+  //   rotation { pivot: [x, y], forms: { "ax,ay": { angle(度。時計回りが +), dx, dy, scale } } }
+  // forms のキーは angleX, angleY が -1 / 0 / +1 の時の形。間は pchip3 でつなぐ(2 軸は 1 軸ずつ順に)。
+  // 子の点は「親が動く前の座標」で親に渡す(子 → 親 → その親 … の順に写す)。箱の外の点は、いちばん近い箱の端と同じだけ動く。
+  // parts: { レイヤー名: { deformer, alpha: { "ax,ay": 濃さ }, order: { "ax,ay": 描く順 } } }
+  //   order は数字(model.json の並びの番号。小数で間に入る)か "above:レイヤー名" / "below:レイヤー名"
+  _buildKf() {
+    const C = this.rig.cubism;
+    this.kf = null;
+    if (!C) return;
+    const defs = {};
+    for (const [name, d] of Object.entries(C.deformers || {})) {
+      if (d.type === 'rotation') {
+        const vec = (f) => [f.angle || 0, f.dx || 0, f.dy || 0, f.scale ?? 1];
+        const forms = Object.fromEntries(Object.entries(d.forms || {}).map(([k, f]) => [k, vec(f)]));
+        defs[name] = { name, type: 'rotation', pivot: d.pivot, T: kfTable(forms, [0, 0, 0, 1]), cur: new Float32Array(4), cos: 1, sin: 0 };
+      } else {
+        const n = (d.cols + 1) * (d.rows + 1) * 2;
+        defs[name] = {
+          name, type: 'warp', cols: d.cols, rows: d.rows, x0: d.box[0], y0: d.box[1], w: d.box[2] - d.box[0], h: d.box[3] - d.box[1],
+          T: kfTable(d.forms, new Float32Array(n)), cur: new Float32Array(n),
+        };
+      }
+    }
+    for (const [name, d] of Object.entries(C.deformers || {})) {
+      if (d.parent && !defs[d.parent]) throw new Error('cubism: 親のデフォーマが無い: ' + d.parent);
+      defs[name].parent = d.parent ? defs[d.parent] : null;
+    }
+    const baseOf = (n) => this.order.findIndex((o) => !o.under && o.L.name === n);
+    const parts = [];
+    let hasOrder = false;
+    this.order.forEach((o, i) => { o.base = i; o.key = i; });
+    for (const [name, pc] of Object.entries(C.parts || {})) {
+      const L = this.byName[name];
+      if (!L) { console.warn('cubism.parts に、model.json に無いレイヤー:', name); continue; }
+      const part = { L, D: null, alphaT: null, orderT: null, alpha: 1, order: baseOf(name), one: new Float32Array(1) };
+      if (pc.deformer) {
+        if (!defs[pc.deformer]) throw new Error('cubism: デフォーマが無い: ' + pc.deformer);
+        part.D = defs[pc.deformer];
+        L.cfg._kf = part.D;
+      }
+      const table = (obj, base, conv) => kfTable(Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, [conv(v)]])), [base]);
+      if (pc.alpha) part.alphaT = table(pc.alpha, 1, (v) => v);
+      if (pc.order) {
+        hasOrder = true;
+        part.orderT = table(pc.order, part.order, (v) => {
+          if (typeof v === 'number') return v;
+          const [how, ref] = v.split(':'), b = baseOf(ref);
+          if (b < 0) throw new Error('cubism: order の相手のレイヤーが無い: ' + v);
+          return b + (how === 'below' ? -0.5 : 0.5);
+        });
+      }
+      L.kfPart = part;
+      parts.push(part);
+    }
+    this.kf = { defs: Object.values(defs), byName: defs, parts, hasOrder, ax: null, ay: null, sorted: this.order };
+  }
+
+  // 今の angleX / angleY での、デフォーマの形・パーツの濃さ・描く順を計算する(同じ角度なら計算し直さない)
+  _kfSync(S) {
+    const K = this.kf;
+    if (K.ax === S.ax && K.ay === S.ay) return;
+    K.ax = S.ax; K.ay = S.ay;
+    for (const d of K.defs) {
+      kfEval(d.T, S.ax, S.ay, d.cur);
+      if (d.type === 'rotation') { const a = d.cur[0] * Math.PI / 180; d.cos = Math.cos(a); d.sin = Math.sin(a); }
+    }
+    for (const p of K.parts) {
+      if (p.alphaT) p.alpha = clamp(kfEval(p.alphaT, S.ax, S.ay, p.one, lin3)[0], 0, 1);
+      if (p.orderT) p.order = kfEval(p.orderT, S.ax, S.ay, p.one, lin3)[0];
+    }
+    if (K.hasOrder) {
+      for (const o of this.order) o.key = !o.under && o.L.kfPart ? o.L.kfPart.order : o.base;
+      K.sorted = [...this.order].sort((a, b) => a.key - b.key || a.base - b.base);
+    }
+  }
+
+  // 1 点を、デフォーマ D から親へ順に写す。out に [x, y]
+  _kfPoint(x, y, D, S, out) {
+    this._kfSync(S);
+    for (let d = D; d; d = d.parent) {
+      const c = d.cur;
+      if (d.type === 'warp') {
+        const u = clamp((x - d.x0) / d.w, 0, 1) * d.cols, v = clamp((y - d.y0) / d.h, 0, 1) * d.rows;
+        const i = Math.min(d.cols - 1, Math.floor(u)), j = Math.min(d.rows - 1, Math.floor(v));
+        const fu = u - i, fv = v - j, a = (j * (d.cols + 1) + i) * 2, b = a + (d.cols + 1) * 2;
+        const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
+        x += c[a] * w00 + c[a + 2] * w10 + c[b] * w01 + c[b + 2] * w11;
+        y += c[a + 1] * w00 + c[a + 3] * w10 + c[b + 1] * w01 + c[b + 3] * w11;
+      } else {
+        const rx = x - d.pivot[0], ry = y - d.pivot[1];
+        x = d.pivot[0] + c[1] + (rx * d.cos - ry * d.sin) * c[3];
+        y = d.pivot[1] + c[2] + (rx * d.sin + ry * d.cos) * c[3];
+      }
+    }
+    out[0] = x; out[1] = y;
+    return out;
+  }
+
+  // 道具用: レイヤーの元の位置 (x, y) が、その値(省くと今の値)でどこに描かれるか。揺れもの(ばね)の分は入らない。今の状態は変えない
+  pointAt(layerName, x, y, values) {
+    const L = this.byName[layerName];
+    if (!L) throw new Error('無いレイヤー: ' + layerName);
+    const S = this._frameState(values ? { ...this.values, ...values } : this.values), out = [0, 0];
+    this._deformPoint(x, y, L.cfg, S, out);
+    return out;
   }
 
   _updateParams(dt) {
@@ -695,7 +878,12 @@ export class Puppet {
     const kz = HA ? HA.angleZ ?? 1 : 1;
     const cos = kz === 1 ? S.cos : Math.cos(S.ang * kz), sin = kz === 1 ? S.sin : Math.sin(S.ang * kz);
     let px, py;
-    if (H.turn) {
+    if (c._kf && !S.legacy) {
+      // パーツごとのデフォーマ(rig.json の cubism)。垂れる部分(hangY より下)も自分の形を持つので、元の点をそのまま写し、
+      // かしげ(angleZ)だけは前と同じく hangY の点として回す
+      const tp = this._kfPoint(x, y, c._kf, S, this._tp || (this._tp = [0, 0]));
+      px = tp[0]; py = tp[1] - (y - hy);
+    } else if (H.turn) {
       // 擬似 3D の首振り: 肌・髪は網ごと写し、目・眉・鼻・口は形を保ったシールとして置く
       const tp = c._st ? this._stickerPoint(x, hy, c, S) : this._turnPoint(x, hy, c, S);
       px = tp[0] + ax * (H.angleX.headPx + sh[0]);
@@ -813,6 +1001,8 @@ export class Puppet {
   // 髪の根元の横の動き(ばねの入力)。ばねごとに、それを使うレイヤー(spring か springMix)の動き方で根元を動かす
   _rootDisp() {
     const S = this._frameState();
+    // ばね(髪・紐)を振る元の動きは、キーフォームの前と同じ小さい視差の式のまま(揺れ方を変えない)
+    S.legacy = true;
     const o = {}, tmp = [0, 0];
     for (const [name, s] of Object.entries(this.rig.springs)) {
       const L = this.layers.find((l) => l.cfg.spring === name || (l.cfg.springMix && (l.cfg.springMix.left === name || l.cfg.springMix.right === name)));
@@ -822,6 +1012,15 @@ export class Puppet {
         const dc = this._driveCfg[s.drive] || (this._driveCfg[s.drive] = this._roleCfg({ role: s.drive }));
         this._deformPoint(s.drivePoint[0], s.drivePoint[1], dc, S, tmp);
         o[name] = tmp[0] - s.drivePoint[0];
+        continue;
+      }
+      if (s.chain) {
+        // くさり: 節ごとの rigid の横の動き(その節を振る入力)
+        const a = o[name] = new Float64Array(s.chain + 1);
+        for (let j = 0; j <= s.chain; j++) {
+          this._deformPoint(s.rootX, lerp(s.rootY, s.tipY, j / s.chain), L.cfg, S, tmp);
+          a[j] = tmp[0] - s.rootX;
+        }
         continue;
       }
       this._deformPoint(s.rootX, s.rootY, L.cfg, S, tmp);
