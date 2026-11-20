@@ -10,8 +10,10 @@
 //   const ls = new LipSync(audioContext.sampleRate);
 //   analyser.fftSize = 2048; analyser.getFloatTimeDomainData(buf);
 //   const r = ls.process(buf, dt);   // { vowel: 'a'|'i'|'u'|'e'|'o', open: 0〜1, silent, voiced, conf, f1, f2 }
+// - 口は拍(モーラ)ごとに開け閉めする: 声の大きさの谷・無声の子音ですぼめ、開きの大きさは母音ごと(あ 大・え お 中・い う 小)
 // 使い方(音声ファイル・前もって全部解析):
-//   const track = analyzeTrack(samples, sampleRate);   // samples = モノラルの Float32Array
+//   const track = analyzeTrack(samples, sampleRate, { text: '読みがな' });   // samples = モノラルの Float32Array。text は無くてもよい
+//   読みがながあると強制アラインメント(かなの並びを音声に割り当てる。ま・ば・ぱ行と っ で口を閉じる)
 //   const r = track.at(audio.currentTime);              // { vowel, open, silent }
 //   track.frames(fps) で、動画のコマごとの表も作れる(tools/kf_lipsync.py が使う)
 
@@ -33,7 +35,10 @@ export const DEFAULTS = {
   silence: 0.006,        // これより小さい音(RMS)は無音
   gate: 0.07,            // その声のいちばん大きい所との比がこれ以下なら口は閉じる
   full: 0.85,            // 比がこれ以上で開き 1
-  attack: 0.025, release: 0.08,   // 開きのならし(開く時・閉じる時の時定数。秒)
+  attack: 0.015, release: 0.03,   // 開きのならし(開く時・閉じる時の時定数。秒。拍ごとの開け閉めが残る速さ)
+  vowelOpen: { a: 1, i: 0.6, u: 0.55, e: 0.75, o: 0.8 },   // 母音ごとの開きの大きさ(あ 大・え お 中・い う 小)
+  dip: [0.35, 0.8], dipFloor: 0.1, dipHalf: 0.06,   // 大きさの谷(拍の区切り)ですぼめる: 山との比の幅・いちばんすぼめた時の倍率・山を忘れる速さ(秒)
+  unvoicedOpen: 0.5,     // 声帯が鳴っていない子音の間の開きの倍率
   peakDecay: 8,          // いちばん大きい所の覚えが半分に戻るまでの秒
   scaleRange: [0.8, 1.45], scalePrior: 0.2,   // 声の主に合わせる倍率を探す幅と、声の高さからの目安の効かせ方
   adapt: true,           // 実時間でも声の主に合わせ続ける
@@ -62,7 +67,7 @@ export class LipSync {
 
   reset() {
     this.scale = this.o.scale || 1; this.hist = []; this.sinceFit = 0; this.f0s = [];
-    this.vowel = 'a'; this.open = 0; this.peak = 0.05; this.hold = 1; this.quiet = 1;
+    this.fast = 0; this.vowel = 'a'; this.open = 0; this.peak = 0.05; this.hold = 1; this.quiet = 1;
     this.p = { a: 0, i: 0, u: 0, e: 0, o: 0 };
   }
 
@@ -132,6 +137,17 @@ export class LipSync {
       }
     }
     out.peaks = peaks;
+    // 包絡の形(200〜4500 Hz を 14 の帯に。平均を引く): 読みがなで割り当てた後、その声の母音の形を覚えるのに使う
+    const B = 14, bands = new Float32Array(B), mel = (f) => 2595 * Math.log10(1 + f / 700), m0 = mel(200), m1 = mel(4500);
+    let mean = 0;
+    for (let b = 0; b < B; b++) {
+      const f0b = 700 * (10 ** ((m0 + (m1 - m0) * b / B) / 2595) - 1), f1b = 700 * (10 ** ((m0 + (m1 - m0) * (b + 1) / B) / 2595) - 1);
+      const k0 = Math.max(1, Math.round(f0b / hz)), k1 = Math.min(K - 1, Math.max(k0 + 1, Math.round(f1b / hz)));
+      let a = 0; for (let k = k0; k < k1; k++) a += env[k];
+      bands[b] = a / (k1 - k0); mean += bands[b] / B;
+    }
+    for (let b = 0; b < B; b++) bands[b] -= mean;
+    out.bands = bands;
     if (!peaks.length) return out;
     out.score = this.scoreOf(peaks);
     out.f1 = out.score.f1; out.f2 = out.score.f2;
@@ -188,6 +204,10 @@ export class LipSync {
     const level = f.rms / this.peak;
     const silent = f.rms < o.silence || level < o.gate;
     let target = silent ? 0 : Math.min(1, Math.max(0, (level - o.gate) / (o.full - o.gate)));
+    // 拍ごとに開け閉めする: 直前の山(速く忘れる)に対して声が小さくなった所 = 拍の区切りで、すぼめる。声帯が鳴っていない子音でもすぼめる
+    this.fast = Math.max(f.rms, (this.fast || 0) * Math.pow(0.5, dt / o.dipHalf));
+    const dipF = Math.min(1, Math.max(0, (f.rms / (this.fast || 1) - o.dip[0]) / (o.dip[1] - o.dip[0])));
+    target *= (o.dipFloor + (1 - o.dipFloor) * dipF) * (f.voiced ? 1 : o.unvoicedOpen) * o.vowelOpen[this.vowel];
     // 無音の後、母音が決まる前の子音(か・さ・た…)の間は、前の母音の形で大きく開けない
     if (this.quiet >= o.closeAfter && !(f.voiced && f.score)) target *= o.onsetOpen;
     this.open += (target - this.open) * (1 - Math.exp(-dt / (target > this.open ? o.attack : o.release)));
@@ -231,29 +251,43 @@ export function fromAnalyser(analyser, opt) {
   return { lipsync: ls, tick(dt) { analyser.getFloatTimeDomainData(buf); return ls.process(buf, dt); } };
 }
 
-// 音声ファイルを前もって全部解析する(実時間ではないので、先も見て決められる)。
-// - 10 ms ごとに特徴 → 確からしさを前後 ±smooth 秒でならす → 短すぎる区間(minSeg 秒未満)は隣に吸わせる
-// - 口は声より少し早く動かす(lead 秒。人の口は音より先に形を作る)
-// 返す物: { duration, step, vowel[], open[], silent[], at(t), frames(fps) }
-export function analyzeTrack(samples, sampleRate, opt = {}) {
-  const o = { step: 0.01, window: 0.043, smoothTrack: 0.03, minSeg: 0.06, lead: 0.03, openAttack: 0.02, openRelease: 0.06, ...DEFAULTS, ...opt };
+// ---- 音声ファイルを前もって全部解析する(実時間ではないので、先も見て決められる) ----
+// analyzeTrack(samples, sampleRate, { text }) → { duration, step, vowel[], open[], silent[], segments, at(t), frames(fps) }
+// - text(読みがな)がある時 = 強制アラインメント: かな → 拍(モーラ)の並び → 並びの順番を守ったまま、音声のどこからどこまでが
+//   どの拍かを割り当てる(母音を当てる問題が「どこで切り替わるか」だけになる)。口の開け閉めは拍ごと(下の mouthFromSegments)
+// - text が無い時: コマごとの母音の確からしさをならして決め、声の大きさの谷(拍の区切り)で口をすぼめる
+// - どちらも、口は声より少し早く動かす(lead 秒。人の口は音より先に形を作る)
+const TRACK = {
+  step: 0.01, window: 0.043, smoothTrack: 0.03, minSeg: 0.06, lead: 0.03,
+  openAttack: 0.012, openRelease: 0.012,          // 開きのならし(拍ごとの開け閉めが残る速さ)
+  consOpen: { none: 1, glide: 0.75, voiced: 0.4, unvoiced: 0.4, lip: 0 },   // 子音の間の開き(次の母音の開きに掛ける)。ま・ば・ぱ行は閉じる
+  nasalOpen: 0.35,                                 // ん(次が ま・ば・ぱ行なら 0 = 閉じる)
+  alignAdapt: 2, alignAdaptMin: 6,                 // 割り当てた結果からその声の母音の形を覚えて割り当て直す回数・覚えるのに要るコマ数
+  alignFloor: 0.15, alignDip: 1.2,                 // 割り当て: 母音の確からしさの外れをどこまで許すか・大きさの谷(子音)と山(母音)をどれだけ信じるか
+  innerSil: 0.15,                                  // 言葉の途中の、これより短い無音は息つぎではなく子音の閉じとして扱う
+  consMin: 0.04,                                   // 子音ですぼめる最低の秒
+  lipMin: 0.07,                                    // 閉じる子音は、最低この秒だけ閉じる(動画の 1 コマに写るように)
+};
+
+// コマごとの特徴(10 ms ごと): 大きさ・無音・声帯・母音の確からしさ・大きさの谷
+function trackFeatures(samples, sampleRate, o) {
   const ls = new LipSync(sampleRate, o);
   const W = Math.round(o.window * sampleRate), hop = o.step * sampleRate;
   const n = Math.max(1, Math.ceil(samples.length / hop));
   const buf = new Float32Array(W);
-  const rms = new Float32Array(n), ok = new Uint8Array(n), sc = VOWELS.map(() => new Float32Array(n));
-  const pk = new Array(n), f0s = [];
+  const rms = new Float32Array(n), ok = new Uint8Array(n), vo = new Uint8Array(n), sc = VOWELS.map(() => new Float32Array(n));
+  const pk = new Array(n), f0s = [], bands = new Array(n);
   for (let i = 0; i < n; i++) {
     // i 番目のコマ = 時刻 i*step を真ん中にした窓
     const c = Math.round(i * hop), s0 = c - (W >> 1);
     for (let j = 0; j < W; j++) { const k = s0 + j; buf[j] = k >= 0 && k < samples.length ? samples[k] : 0; }
     const f = ls.features(buf);
     rms[i] = f.rms;
-    if (f.voiced && f.peaks?.length) { pk[i] = f.peaks; f0s.push(f.f0); }
+    if (f.voiced && f.peaks?.length) { pk[i] = f.peaks; vo[i] = 1; f0s.push(f.f0); bands[i] = f.bands; }
   }
   // 声の主に合わせる倍率を、曲全体の声の大きい所から決める
-  const loud = Float32Array.from(rms).sort()[Math.floor(n * 0.95)] || 0;
-  const strong = pk.filter((p, i) => p && rms[i] > loud * 0.25);
+  const peak = Math.max(0.02, Float32Array.from(rms).sort()[Math.floor(n * 0.95)] || 0);
+  const strong = pk.filter((p, i) => p && rms[i] > peak * 0.25);
   if (o.scale) ls.scale = o.scale;
   else if (strong.length >= 10) ls.scale = ls.fitScale(strong, f0s.sort((a, b) => a - b)[f0s.length >> 1]);
   for (let i = 0; i < n; i++) {
@@ -261,14 +295,54 @@ export function analyzeTrack(samples, sampleRate, opt = {}) {
     const s = ls.scoreOf(pk[i]);
     if (s.fit > 0.05) { ok[i] = 1; VOWELS.forEach((v, q) => { sc[q][i] = s[v]; }); }
   }
-  // 大きさ: 曲全体のいちばん大きい所(上位 5% の所)との比
-  const sorted = Float32Array.from(rms).sort(), peak = Math.max(0.02, sorted[Math.floor(n * 0.95)] || 0);
-  const silent = new Uint8Array(n), target = new Float32Array(n);
+  // 大きさ: 曲全体のいちばん大きい所(上位 5% の所)との比。谷: 前後 0.1 秒の山の低い方との比(1 = 山・小さい = 谷)
+  const level = new Float32Array(n), silent = new Uint8Array(n), depth = new Float32Array(n), env = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    const level = rms[i] / peak;
-    silent[i] = rms[i] < o.silence || level < o.gate ? 1 : 0;
-    target[i] = silent[i] ? 0 : Math.min(1, Math.max(0, (level - o.gate) / (o.full - o.gate)));
+    level[i] = rms[i] / peak;
+    silent[i] = rms[i] < o.silence || level[i] < o.gate ? 1 : 0;
+    env[i] = (rms[Math.max(0, i - 1)] + 2 * rms[i] + rms[Math.min(n - 1, i + 1)]) / 4;
   }
+  const R = Math.round(0.1 / o.step);
+  for (let i = 0; i < n; i++) {
+    let l = 0, r = 0;
+    for (let j = Math.max(0, i - R); j <= i; j++) if (env[j] > l) l = env[j];
+    for (let j = i; j <= Math.min(n - 1, i + R); j++) if (env[j] > r) r = env[j];
+    depth[i] = env[i] / (Math.min(l, r) || 1);
+  }
+  return { ls, n, rms, level, silent, ok, vo, sc, depth, bands };
+}
+
+// 開きの目標(コマごと)をならして、表の形にする
+function makeTrack(samples, sampleRate, o, F, lab, target, segments) {
+  const n = F.n, open = new Float32Array(n);
+  let cur = 0;
+  for (let i = 0; i < n; i++) { cur += (target[i] - cur) * (1 - Math.exp(-o.step / (target[i] > cur ? o.openAttack : o.openRelease))); open[i] = cur; }
+  const L = Math.round(o.lead / o.step);
+  const track = {
+    duration: samples.length / sampleRate, step: o.step, lead: o.lead, scale: F.ls.scale, aligned: !!segments, segments: segments || null,
+    vowel: Array.from(lab, (q) => VOWELS[q]), open, silent: F.silent, level: F.level,
+    at(t) {
+      const i = Math.min(n - 1, Math.max(0, Math.round(t / o.step) + L));
+      return { vowel: VOWELS[lab[i]], open: open[i], silent: !!F.silent[i] };
+    },
+    // 動画のコマごと(コマ k は時刻 k/fps)
+    frames(fps) {
+      const m = Math.ceil(track.duration * fps), out = [];
+      for (let k = 0; k < m; k++) { const a = track.at(k / fps); out.push({ t: +(k / fps).toFixed(4), vowel: a.vowel, open: +a.open.toFixed(3), silent: a.silent }); }
+      return out;
+    },
+  };
+  return track;
+}
+
+export function analyzeTrack(samples, sampleRate, opt = {}) {
+  const o = { ...TRACK, ...DEFAULTS, ...opt };
+  const F = trackFeatures(samples, sampleRate, o);
+  if (o.text) {
+    const al = alignMorae(F, kanaToMorae(o.text), o);
+    if (al) return makeTrack(samples, sampleRate, o, F, al.lab, al.target, al.segments);
+  }
+  const { n, ok, sc, silent, level, depth, vo } = F;
   // 確からしさを前後でならして、コマごとの母音(声帯が鳴っていない所は -1)
   const r = Math.max(1, Math.round(o.smoothTrack / o.step)), lab = new Int8Array(n).fill(-1);
   for (let i = 0; i < n; i++) {
@@ -303,24 +377,191 @@ export function analyzeTrack(samples, sampleRate, opt = {}) {
       i = j;
     }
   }
-  // 開きをならす(前から)。その後 lead 秒だけ早める
-  const open = new Float32Array(n);
-  let cur = 0;
-  for (let i = 0; i < n; i++) { cur += (target[i] - cur) * (1 - Math.exp(-o.step / (target[i] > cur ? o.openAttack : o.openRelease))); open[i] = cur; }
-  const L = Math.round(o.lead / o.step);
-  const track = {
-    duration: samples.length / sampleRate, step: o.step, lead: o.lead, scale: ls.scale,
-    vowel: Array.from(lab, (q) => VOWELS[q]), open, silent,
-    at(t) {
-      const i = Math.min(n - 1, Math.max(0, Math.round(t / o.step) + L));
-      return { vowel: VOWELS[lab[i]], open: open[i], silent: !!silent[i] };
-    },
-    // 動画のコマごと(コマ k は時刻 k/fps)
-    frames(fps) {
-      const m = Math.ceil(track.duration * fps), out = [];
-      for (let k = 0; k < m; k++) { const a = track.at(k / fps); out.push({ t: k / fps, vowel: a.vowel, open: +a.open.toFixed(3), silent: a.silent }); }
-      return out;
-    },
+  // 開き: 声の大きさ × 母音ごとの大きさ。大きさの谷(拍の区切り)と、声帯が鳴っていない子音ではすぼめる
+  const target = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (silent[i]) continue;
+    let t = Math.min(1, Math.max(0, (level[i] - o.gate) / (o.full - o.gate))) * o.vowelOpen[VOWELS[lab[i]]];
+    const f = Math.min(1, Math.max(0, (depth[i] - o.dip[0]) / (o.dip[1] - o.dip[0])));
+    t *= o.dipFloor + (1 - o.dipFloor) * f;
+    if (!vo[i]) t *= o.unvoicedOpen;
+    target[i] = t;
+  }
+  return makeTrack(samples, sampleRate, o, F, lab, target, null);
+}
+
+// ---- 読みがな → 拍(モーラ)の並び ----
+// 返す物: [{ kana, v: 'a'…'o'|null, c: 'none'|'glide'|'voiced'|'unvoiced'|'lip', kind: 'V'(ふつうの拍)|'N'(ん)|'Q'(っ), long: ー の数, pause: 前に息つぎ }]
+const KANA = (() => {
+  const rows = { none: 'あいうえお', glide: 'や ゆ よ', unvoiced: 'かきくけこさしすせそたちつてとはひふへほ', voiced: 'なにぬねのらりるれろがぎぐげござじずぜぞだぢづでど', lip: 'まみむめもばびぶべぼぱぴぷぺぽ' };
+  const m = {};
+  for (const [c, ks] of Object.entries(rows)) [...ks].forEach((k, i) => { if (k !== ' ') m[k] = [c, VOWELS[i % 5]]; });
+  m['わ'] = ['glide', 'a']; m['を'] = ['none', 'o']; m['ゔ'] = ['voiced', 'u'];
+  return m;
+})();
+const SMALL = { 'ゃ': 'a', 'ゅ': 'u', 'ょ': 'o', 'ぁ': 'a', 'ぃ': 'i', 'ぅ': 'u', 'ぇ': 'e', 'ぉ': 'o', 'ゎ': 'a' };
+export function kanaToMorae(text) {
+  const out = [];
+  let pause = true;
+  for (let ch of text) {
+    const code = ch.codePointAt(0);
+    if (code >= 0x30a1 && code <= 0x30f6) ch = String.fromCodePoint(code - 0x60);   // カタカナ → ひらがな
+    const last = out[out.length - 1];
+    if (ch === 'ー') { if (last && last.kind === 'V' && !pause) { last.long++; last.kana += ch; } continue; }
+    if (SMALL[ch]) {
+      if (last && last.kind === 'V' && !pause && !last.long) { last.v = SMALL[ch]; last.kana += ch; if (last.c === 'none') last.c = 'glide'; }
+      else { out.push({ kana: ch, v: SMALL[ch], c: 'none', kind: 'V', long: 0, pause }); pause = false; }
+      continue;
+    }
+    if (ch === 'ん') { out.push({ kana: ch, v: null, c: 'none', kind: 'N', long: 0, pause }); pause = false; continue; }
+    if (ch === 'っ') { out.push({ kana: ch, v: null, c: 'none', kind: 'Q', long: 0, pause }); pause = false; continue; }
+    const k = KANA[ch];
+    if (k) { out.push({ kana: ch, v: k[1], c: k[0], kind: 'V', long: 0, pause }); pause = false; continue; }
+    if (out.length) pause = true;                                                    // 記号・空白 = 息つぎができる所
+  }
+  return out;
+}
+
+// ---- 強制アラインメント: 拍の並びの順番を守ったまま、各コマをどの拍の子音・母音に割り当てるか(区間の長さつきの動的計画法) ----
+function alignMorae(F, morae, o) {
+  const { n, silent, level, vo, ok, sc, depth, bands } = F;
+  if (!morae.length) return null;
+  // コマごとの「らしさ」(対数): 母音 5 つ / 無音 / 無声の子音 / 有声の子音 / ん / っ。prob = コマごとの母音の確からしさ(5 つで 1)
+  const E = { SIL: 5, CU: 6, CV: 7, N: 8, Q: 9 }, NE = 10;
+  const pre = Array.from({ length: NE }, () => new Float64Array(n + 1));
+  const fill = (prob) => {
+    for (let i = 0; i < n; i++) {
+      const e = new Array(NE);
+      for (let q = 0; q < 5; q++) e[q] = silent[i] ? -6 : vo[i] ? (prob[q][i] >= 0 ? Math.log(o.alignFloor + prob[q][i]) : -1.2) + o.alignDip * (depth[i] - 0.7) : -3;
+      e[E.SIL] = silent[i] ? 0.3 : -2 - 4 * level[i];
+      e[E.CU] = silent[i] ? -0.3 : vo[i] ? -2.5 : 0.3;
+      e[E.CV] = silent[i] ? -0.5 : vo[i] ? -1.4 + 2 * o.alignDip * (1 - depth[i]) : -0.3;
+      e[E.N] = silent[i] ? -1.5 : vo[i] ? -0.9 + 0.5 * o.alignDip * (1 - depth[i]) : -2;
+      e[E.Q] = silent[i] ? 0.3 : vo[i] ? -3 : -0.3;
+      for (let q = 0; q < NE; q++) pre[q][i + 1] = pre[q][i] + e[q];
+    }
   };
-  return track;
+  // 状態の並び: (無音)子音 母音 (無音)子音 母音 … (無音)。無音は飛ばせる
+  let speech = 0;
+  for (let i = 0; i < n; i++) speech += silent[i] ? 0 : 1;
+  const units = morae.reduce((a, m) => a + 1 + m.long, 0), mbar = Math.max(4, speech / units);   // 1 拍の平均の長さ(コマ)
+  const st = [];
+  const sil = (min) => st.push({ t: 'SIL', e: E.SIL, min, max: 40, mu: 0, opt: true });
+  morae.forEach((m, k) => {
+    sil(m.pause ? 3 : 8);
+    if (m.kind === 'N') st.push({ t: 'N', e: E.N, min: 2, max: 40, mu: mbar, k });
+    else if (m.kind === 'Q') st.push({ t: 'Q', e: E.Q, min: 2, max: 40, mu: mbar, k });
+    else {
+      const hasC = m.c !== 'none';
+      if (hasC) st.push({ t: 'C', e: m.c === 'unvoiced' || m.kana[0] === 'ぱ' || 'ぴぷぺぽ'.includes(m.kana[0]) ? E.CU : E.CV, min: 1, max: 25, mu: Math.max(1.5, (m.c === 'glide' ? 0.25 : 0.35) * mbar), k });
+      st.push({ t: 'V', e: VOWELS.indexOf(m.v), min: 2, max: 30 + 30 * m.long, mu: (hasC ? 0.65 : 1) * mbar + m.long * mbar, k });
+    }
+  });
+  sil(3);
+  const K = st.length, NEG = -1e18;
+  const solve = () => {
+  const dp = Array.from({ length: K }, () => new Float64Array(n + 1).fill(NEG));
+  const bd = Array.from({ length: K }, () => new Int16Array(n + 1));       // その区間の長さ
+  const bp = Array.from({ length: K }, () => new Int16Array(n + 1).fill(-2));   // 前の状態(-1 = 最初)
+  const durLp = (s, d) => { if (!s.mu) return 0; const x = Math.log(d / s.mu) / 0.5; return -0.5 * x * x; };
+  for (let k = 0; k < K; k++) {
+    const s = st[k], P = pre[s.e];
+    for (let t = s.min; t <= n; t++) {
+      let best = NEG, bD = 0, bP = -2;
+      for (let d = s.min; d <= s.max && d <= t; d++) {
+        const a = t - d;
+        // 前に来られる状態: 1 つ前 / 1 つ前が飛ばせる無音なら 2 つ前 / 無音は自分の続き / 最初
+        let pv = NEG, pk = -2;
+        if (a === 0 && (k === 0 || (k === 1 && st[0].opt))) { pv = 0; pk = -1; }
+        if (k > 0 && dp[k - 1][a] > pv) { pv = dp[k - 1][a]; pk = k - 1; }
+        if (k > 1 && st[k - 1].opt && dp[k - 2][a] > pv) { pv = dp[k - 2][a]; pk = k - 2; }
+        if (s.t === 'SIL' && dp[k][a] > pv) { pv = dp[k][a]; pk = k; }
+        if (pv <= NEG / 2) continue;
+        const v = pv + P[t] - P[a] + durLp(s, d);
+        if (v > best) { best = v; bD = d; bP = pk; }
+      }
+      dp[k][t] = best; bd[k][t] = bD; bp[k][t] = bP;
+    }
+  }
+  let k = dp[K - 1][n] >= dp[K - 2][n] ? K - 1 : K - 2;
+  if (dp[k][n] <= NEG / 2) return null;                                   // 音声が短すぎて並びが入らない
+  const segs = [];
+  for (let t = n; t > 0 && k >= 0;) { const d = bd[k][t]; segs.push({ k, a: t - d, b: t }); const pk = bp[k][t]; t -= d; k = pk; }
+  return segs.reverse();
+  };
+  // 1 回目: 一般の母音の置き場所(F1・F2)で割り当てる
+  const base = sc.map((a, q) => Float32Array.from(a, (v, i) => (ok[i] ? v : -1)));
+  fill(base);
+  let segs = solve();
+  if (!segs) return null;
+  // 2 回目から: 割り当てた結果から「この声の あ・い・う・え・お の包絡の形」を覚えて、それで割り当て直す
+  // (声が高いと F1・F2 が倍音に引っぱられて読み違えるので、その声の癖ごと覚える)
+  for (let it = 0; it < o.alignAdapt; it++) {
+    const B = 14, sum = VOWELS.map(() => new Float64Array(B)), cnt = [0, 0, 0, 0, 0];
+    for (const g of segs) {
+      const s = st[g.k];
+      if (s.t !== 'V') continue;
+      const trim = g.b - g.a >= 4 ? 1 : 0;
+      for (let i = g.a + trim; i < g.b - trim; i++) if (bands[i]) { cnt[s.e]++; for (let b = 0; b < B; b++) sum[s.e][b] += bands[i][b]; }
+    }
+    let varSum = 0, varN = 0;
+    for (let q = 0; q < 5; q++) if (cnt[q]) for (let b = 0; b < B; b++) sum[q][b] /= cnt[q];
+    for (const g of segs) {
+      const s = st[g.k];
+      if (s.t !== 'V') continue;
+      for (let i = g.a; i < g.b; i++) if (bands[i]) { for (let b = 0; b < B; b++) { const d = bands[i][b] - sum[s.e][b]; varSum += d * d; } varN++; }
+    }
+    const v2 = Math.max(1e-6, varSum / Math.max(1, varN));              // 1 コマの、形からの離れの 2 乗の平均
+    const prob = VOWELS.map(() => new Float32Array(n).fill(-1));
+    for (let i = 0; i < n; i++) {
+      if (!bands[i]) continue;
+      const p = [0, 0, 0, 0, 0]; let tot = 0;
+      for (let q = 0; q < 5; q++) {
+        let learned = 0;
+        if (cnt[q] >= o.alignAdaptMin) { let d = 0; for (let b = 0; b < B; b++) { const x = bands[i][b] - sum[q][b]; d += x * x; } learned = Math.exp(-d / v2); }
+        p[q] = cnt[q] >= o.alignAdaptMin ? 0.25 * (ok[i] ? sc[q][i] : 0.2) + 0.75 * learned : (ok[i] ? sc[q][i] : 0.2);
+        tot += p[q];
+      }
+      for (let q = 0; q < 5; q++) prob[q][i] = p[q] / (tot || 1);
+    }
+    fill(prob);
+    segs = solve() || segs;
+  }
+  // 区間 → コマごとの母音(口の形)と開きの目標
+  const lab = new Int8Array(n).fill(-1), target = new Float32Array(n), segments = [];
+  const meanLevel = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += level[i]; return s / Math.max(1, b - a); };
+  const info = segs.map(({ k: q, a, b }) => {
+    const s = st[q], m = s.k === undefined ? null : morae[s.k];
+    return { type: s.t, a, b, m, v: s.t === 'V' ? m.v : null, c: s.t === 'C' ? m.c : null, open: 0 };
+  });
+  const loud = (x) => 0.6 + 0.4 * Math.min(1, x / 0.7);
+  for (const g of info) if (g.type === 'V') g.open = o.vowelOpen[g.v] * loud(meanLevel(g.a, g.b));
+  info.forEach((g, i) => {
+    const nextV = info.slice(i + 1).find((x) => x.type === 'V' || x.type === 'SIL'), prevV = info.slice(0, i).reverse().find((x) => x.type === 'V' || x.type === 'SIL');
+    const nv = nextV && nextV.type === 'V' ? nextV : null, pv = prevV && prevV.type === 'V' ? prevV : null;
+    const nx = info[i + 1];
+    if (g.type === 'C') { g.open = (nv ? nv.open : 0.5) * o.consOpen[g.c]; g.v = nv ? nv.v : pv ? pv.v : 'a'; }
+    else if (g.type === 'N') { g.open = nx && nx.type === 'C' && nx.c === 'lip' ? 0 : o.nasalOpen * (pv ? pv.open : 0.6); g.v = pv ? pv.v : nv ? nv.v : 'u'; }
+    else if (g.type === 'Q') { g.open = 0; g.v = pv ? pv.v : nv ? nv.v : 'a'; }
+    else if (g.type === 'SIL') {
+      // 言葉の途中の短い無音 = つまる音(か・た行など)の閉じ。息つぎではないので、子音と同じにすぼめるだけ(次が ま・ば・ぱ行なら閉じる)
+      const inner = i > 0 && nx && nx.m && !nx.m.pause && (g.b - g.a) * o.step < o.innerSil;
+      g.open = inner && nv && !(nx.type === 'C' && nx.c === 'lip') ? nv.open * o.consOpen.unvoiced : 0;
+      g.v = nv ? nv.v : pv ? pv.v : 'a'; g.inner = inner;
+    }
+  });
+  for (const g of info) {
+    const q = VOWELS.indexOf(g.v);
+    for (let i = g.a; i < g.b; i++) { lab[i] = q; target[i] = g.open; }
+    segments.push({ t0: +(g.a * o.step).toFixed(3), t1: +(g.b * o.step).toFixed(3), type: g.type, kana: g.m ? g.m.kana : '', vowel: g.v, cons: g.c, open: +g.open.toFixed(3), closed: g.open === 0 && g.type !== 'SIL', pause: g.type === 'SIL' && !g.inner });
+  }
+  // 閉じる子音(ま・ば・ぱ行・っ)は、最低 lipMin 秒は閉じる(短すぎると動画のコマに写らない): 前の区間の終わりを削る
+  // ほかの子音も、すぼめる時間が consMin 秒より短ければ同じように前へ伸ばす(拍ごとの開け閉めが見えるように)
+  for (const g of info) {
+    const shut = g.type !== 'SIL' && g.open === 0, cons = g.type === 'C' || (g.type === 'SIL' && g.inner);
+    if (!shut && !cons) continue;
+    const minN = Math.round((shut ? o.lipMin : o.consMin) / o.step);
+    for (let i = Math.max(0, g.b - minN); i < g.a; i++) target[i] = Math.min(target[i], g.open);
+  }
+  return { lab, target, segments };
 }

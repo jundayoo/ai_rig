@@ -129,9 +129,12 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
 ```
 $R tools/kf_lipsync.py analyze --audio <wav/mp3> [--mode track|live] [--fps 30] [--out 表.csv]   # コマごとの母音・開き・無音の表
 $R tools/kf_lipsync.py score --cases docs/qa/lipsync/cases_ai.json --out docs/qa/lipsync/score.md  # 正解のある音声(say の声 + 読みがなつきの音声)での当たり率
-$R tools/kf_lipsync.py render --audio <wav/mp3> --out <mp4> [--fps 30] [--bg '#00b140'] [--size 720] [--rev HEAD] [--compare]
-   # 音声 → 口パクした動画(音声つき・まばたきと揺れは自動のまま)。--compare = 前の作り(大きさだけ)と左右に並べる
+$R tools/kf_lipsync.py render --audio <wav/mp3> --text '<読みがな>' --out <mp4> [--fps 30] [--bg '#00b140'] [--size 720] [--rev HEAD] [--compare [<版>]]
+   # 音声 → 口パクした動画(音声つき・まばたきと揺れは自動のまま)。--compare = 前の作りと左右に並べる(値なし = 大きさだけ / <版> = その版の lipsync.js)
+$R tools/kf_lipsync.py graph --audio <wav/mp3> --text '<読みがな>' [--before <版>] --out <png>   # 音の山・口の開き・拍の区切りを 1 枚に
 ```
+
+- **読みがながあるなら必ず渡す**(`--text`。ひらがな・カタカナ、長音は ー、息つぎは 、。 ファイルのパスでもよい。`--cases` の表から引くこともできる): 強制アラインメントで拍(モーラ)ごとに時刻を割り当て、拍ごとに口を開け閉めする(ま・ば・ぱ行と っ は閉じる)。解説動画は台本の読みがあるのでこちら。読みが無い時は声だけで母音を決め、声の大きさの谷ですぼめる(当たりは落ちる)
 
 - `render` は、画面に出さないパペットを「口の値を入れて時間を進める → 描く」のコマ送りで撮る(口のなめらかな切り替えが入る)。終わりに、口の絵が 1 コマで動いた量・絵と声のずれ(コマ)を出す。他の作業で作業ツリーが作りかけの時は `--rev HEAD`(コミット済みの版で撮る)
 - 声が高くて短い音声(あいの TTS の 1 行だけ など)は、倍率を決めて渡すと当たりが上がる: `--opt '{"scale":1.25}'`(あいの TTS = 1.25。`analyze` の表の `scale` で、長い音声から自動で出た値を読める)
