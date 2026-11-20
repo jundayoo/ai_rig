@@ -279,6 +279,69 @@ export const SOFT = [
   { cons: 0.85, glide: 1, short: 0.1, even: 0.5, sigma: 0.035, rampClose: 0.085, rampOpen: 0.06 },
 ];
 
+// プロの型(opt.style = 'pro'。読みがなで割り当てた時だけ効く。時刻の割り当ては変えない。既定では使わない):
+// 日本のリミテッドアニメの口パクの型 = 口の絵は少ない枚数(とじ・中あき・あき)を、1 枚を 2〜3 コマ(24 fps。約 0.08〜0.125 秒)は保って入れ替える。
+// 語の途中は子音ごとにすぼめず大まかな開閉だけ、文の終わりは音より 2〜3 コマ遅れて閉じる(最後が閉じる音なら遅らせない)。ま・ば・ぱ行は必ず閉じる
+// pose = 母音 → [出す母音の名前, 開き](= 口の絵 1 枚)。あ = あき / い・え = 中あき(母音 a を開き 0.5 = 半開きの絵)/ う・お = まる(o の絵)の 3 枚 + とじ = 4 段。
+//   い・え を 1 枚にするのは絵がほぼ同じ大きさだから(あいの口の穴: 半開き 36×18・い 44×15 px)。う・お(19×18 px)は幅が半分で見分けがつくので残す
+// nasalAs = ん の時の形(前の母音の小さい方の絵)/ hold = 1 枚の最短の保持(秒)/ lipMin = 閉じる音の最低の秒 / endDelay = 文の終わりで閉じるのを遅らせる秒 / endShut = 息つぎの間に必ず閉じておく秒
+export const PRO = {
+  pose: { a: ['a', 0.9], i: ['a', 0.5], e: ['a', 0.5], u: ['o', 0.7], o: ['o', 0.7] },
+  nasalAs: { a: 'i', i: 'i', e: 'i', u: 'u', o: 'u' },
+  hold: 0.1, lipMin: 0.08, endDelay: 0.1, endShut: 0.06,
+};
+
+// info = 割り当てた区間(alignMorae の中の形)→ コマごとの口の絵(lab = 母音・target = 開き・keep = 閉じる音のコマ)
+function proMouth(info, n, o) {
+  const P = { ...PRO, ...(o.pro || {}) }, N = (sec) => Math.max(1, Math.round(sec / o.step));
+  const poses = [], SHUT = -1;
+  const id = ([v, op]) => { let k = poses.findIndex((q) => q[0] === v && q[1] === op); if (k < 0) k = poses.push([v, op]) - 1; return k; };
+  const s = new Int16Array(n).fill(SHUT), keep = new Uint8Array(n), pause = new Uint8Array(n);
+  let prev = SHUT, prevV = null;
+  info.forEach((g, i) => {
+    const nx = info[i + 1], lipNext = nx && nx.type === 'C' && nx.c === 'lip';
+    const nxt = info.slice(i + 1).find((x) => x.type === 'V' || (x.type === 'SIL' && !x.inner)), nv = nxt && nxt.type === 'V' ? nxt.v : null;
+    let q = SHUT, shut = false;
+    if (g.type === 'V') { q = id(P.pose[g.v]); prevV = g.v; }
+    else if (g.type === 'C') { if (g.c === 'lip') shut = true; else q = nv ? id(P.pose[nv]) : prev; }   // 子音ではすぼめない(次の母音の形を先に作る)。ま・ば・ぱ行だけ閉じる
+    else if (g.type === 'Q') shut = true;
+    else if (g.type === 'N') { if (lipNext) shut = true; else q = id(P.pose[P.nasalAs[prevV || nv || 'a']]); }
+    else if (g.inner) { if (lipNext) shut = true; else q = prev; }                                       // 言葉の途中の短い無音は前の形のまま
+    for (let k = g.a; k < g.b; k++) { s[k] = q; keep[k] = shut ? 1 : 0; pause[k] = g.type === 'SIL' && !g.inner ? 1 : 0; }
+    if (shut) for (let k = Math.max(0, g.b - N(P.lipMin)); k < g.a; k++) { s[k] = SHUT; keep[k] = 1; pause[k] = 0; }   // 閉じる音は最低 lipMin 秒(前の形の終わりを削る)
+    prev = q;
+  });
+  // 1 枚の最短の保持: hold より短い絵は、隣の長い方の絵に吸わせる(閉じる音と息つぎの閉じは消さない)
+  const hold = N(P.hold);
+  for (let pass = 0; pass < 20; pass++) {
+    let changed = false;
+    for (let a = 0; a < n;) {
+      let b = a; while (b < n && s[b] === s[a] && keep[b] === keep[a]) b++;
+      if (s[a] !== SHUT && b - a < hold) {
+        let pl = 0, nl = 0;
+        if (a > 0 && s[a - 1] !== SHUT) { let k = a - 1; while (k >= 0 && s[k] === s[a - 1]) { k--; pl++; } }
+        if (b < n && s[b] !== SHUT) { let k = b; while (k < n && s[k] === s[b]) { k++; nl++; } }
+        if (pl || nl) { const to = pl >= nl ? s[a - 1] : s[b]; for (let k = a; k < b; k++) s[k] = to; changed = true; }
+      }
+      a = b;
+    }
+    if (!changed) break;
+  }
+  // 文の終わり: 息つぎの頭 endDelay 秒は前の絵のまま(音より遅れて閉じる)。前が閉じる音なら遅らせない。息つぎの中に endShut 秒は閉じを残す
+  for (let a = 0; a < n;) {
+    let b = a; while (b < n && pause[b] === pause[a]) b++;
+    if (pause[a] && a > 0 && s[a - 1] !== SHUT) { const ext = Math.min(N(P.endDelay), b - a - N(P.endShut)); for (let k = a; k < a + ext; k++) s[k] = s[a - 1]; }
+    a = b;
+  }
+  // 閉じているコマの母音は、次に開く絵(先に形を作る)。無ければ前の絵
+  const lab = new Int8Array(n).fill(-1), target = new Float32Array(n);
+  for (let k = 0; k < n; k++) if (s[k] !== SHUT) { lab[k] = VOWELS.indexOf(poses[s[k]][0]); target[k] = poses[s[k]][1]; }
+  for (let k = n - 2; k >= 0; k--) if (lab[k] < 0) lab[k] = lab[k + 1];
+  for (let k = 1; k < n; k++) if (lab[k] < 0) lab[k] = lab[k - 1];
+  if (lab[0] < 0) lab.fill(0);
+  return { lab, target, keep };
+}
+
 // コマごとの特徴(10 ms ごと): 大きさ・無音・声帯・母音の確からしさ・大きさの谷
 function trackFeatures(samples, sampleRate, o) {
   const ls = new LipSync(sampleRate, o);
@@ -339,6 +402,8 @@ function makeTrack(samples, sampleRate, o, F, lab, target, segments, shut) {
     for (let i = 0, d = 1e9; i < n; i++) { d = shut[i] ? 0 : d + 1; behind[i] = d; }
     const ss = (x) => (x >= 1 ? 1 : x <= 0 ? 0 : x * x * (3 - 2 * x));
     for (let i = 0; i < n; i++) open[i] *= Math.min(ss(ahead[i] * o.step / S.rampClose), ss(behind[i] * o.step / S.rampOpen));
+  } else if (segments && shut && o.style === 'pro') {
+    open.set(target);                              // プロの型: 絵を保って入れ替える(ここではならさない。途中の形はパペットの visemes.smooth が作る)
   } else {
     let cur = 0;
     for (let i = 0; i < n; i++) { cur += (target[i] - cur) * (1 - Math.exp(-o.step / (target[i] > cur ? o.openAttack : o.openRelease))); open[i] = cur; }
@@ -598,5 +663,6 @@ function alignMorae(F, morae, o) {
     for (let i = Math.max(0, g.b - minN); i < g.a; i++) target[i] = Math.min(target[i], g.open);
     if (shut) for (let i = Math.max(0, Math.min(g.a, g.b - minN)); i < g.b; i++) shutAt[i] = 1;
   }
+  if (o.style === 'pro') { const p = proMouth(info, n, o); return { lab: p.lab, target: p.target, segments, shut: p.keep }; }
   return { lab, target, segments, shut: shutAt };
 }

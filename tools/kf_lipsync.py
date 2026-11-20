@@ -23,6 +23,7 @@
   $R tools/kf_lipsync.py wlip-calib [--cases docs/qa/lipsync/cases_ai.json] [--out models/ai4/wlipsync_profile.json]
       その声のプロファイル(MFCC の見本)を作る。読みがなで割り当てた区間(自作の強制アラインメント)から、母音ごとの MFCC を切り出す
   $R tools/kf_lipsync.py analyze --engine wlip …  /  render --softs 0,1 --wlip …  /  graph --softs 0,1 --wlip …   # 列・線に wLipSync を足す
+  $R tools/kf_lipsync.py style-score --audio <wav> --text <読みがな> [--softs 0,1,pro] [--opt '{"pro":{"hold":0.125}}']   # 自作の段(既定 / SOFT 1 / プロの型)の数字の表
   $R tools/kf_lipsync.py wlip-score --audio <wav> --text <読みがな> [--cases …]   # 自作(既定)/ 自作 SOFT 1 / wLipSync の数字の表(Markdown)
 
 Chrome(CDP 9477)を使うのは render だけ。analyze と score は node と ffmpeg だけ。
@@ -39,6 +40,14 @@ WLIP_PROFILE = ROOT / "models/ai4/wlipsync_profile.json"
 WLIP_WASM = ROOT / "runtime/vendor/wlipsync/dist/wlipsync.wasm"
 WLIP_LIB = ROOT / "runtime/lipsync_wlip.js"
 WLIP_NAME = "既製品 wLipSync"
+PRO_NAME = "プロの型"
+
+
+def soft_opt(lv):
+    """--softs の 1 つ("0"・"1"・"2"・"pro")→ lipsync.js の設定"""
+    return {"style": "pro"} if lv == "pro" else {"soft": int(lv)}
+
+
 OPT = {}    # --opt で runtime/lipsync.js の設定を上書きして試す(例: --opt '{"minHold":0.1}')
 
 NODE = r"""
@@ -327,7 +336,7 @@ def cmd_graph(args):
     tmp = Path(tempfile.mkdtemp(prefix="kflip_"))
     try:
         _, new = analyze(args.audio, "track", 100, tmp, text=text, meta=True)
-        extra = [(int(lv), analyze(args.audio, "track", 100, tmp, text=text, meta=True, opt={"soft": int(lv)})[1]) for lv in (args.softs.split(",") if args.softs else []) if int(lv)]
+        extra = [(3 if lv == "pro" else int(lv), analyze(args.audio, "track", 100, tmp, text=text, meta=True, opt=soft_opt(lv))[1]) for lv in (args.softs.split(",") if args.softs else []) if lv != "0"]
         old = analyze(args.audio, "track", 100, tmp, rev=args.before, meta=True)[1] if args.before else None
         wl = analyze_wlip(args.audio, 100, tmp, meta=True, wopt=json.loads(args.wopt))[1] if args.wlip else None
     finally:
@@ -341,7 +350,7 @@ def cmd_graph(args):
     except OSError:
         font = small = ImageFont.load_default()
     if extra or wl:
-        d.text((M, 28), "やわらかさの段: 赤 = 今  緑 = やわらか  青 = もっとやわらか" + ("   紫 = 既製品 wLipSync(読みがなは使えない。画面に出る時刻にそろえて描いた)" if wl else ""), fill=(40, 40, 40), font=small)
+        d.text((M, 28), "やわらかさの段: 赤 = 今  緑 = やわらか  青 = もっとやわらか" + ("   橙 = プロの型(絵 4 枚を保持して入れ替え)" if any(lv == 3 for lv, _ in extra) else "") + ("   紫 = 既製品 wLipSync(読みがなは使えない。画面に出る時刻にそろえて描いた)" if wl else ""), fill=(40, 40, 40), font=small)
     d.text((M, 8), f"灰 = 声の大きさ  赤 = 口の開き(今{'・読みがなで割り当て' if new.get('aligned') else ''})  青 = 口の開き({args.before or '-'})  字 = 拍(緑の帯 = 閉じる所)。時刻は声のまま(動画ではここから {lead * 1000:.0f} ms 早めて口に入れる)", fill=(40, 40, 40), font=small)
     X = lambda t, r: M + (t - r * per) / per * (W - 2 * M)
     for r in range(rows):
@@ -366,7 +375,7 @@ def cmd_graph(args):
             d.line([(X(i * step, r), Y(old["open"][max(0, min(len(old["open"]) - 1, i))])) for i in range(i0, i1)], fill=(60, 110, 230), width=2)
         d.line([(X(i * step, r), Y(new["open"][i])) for i in range(i0, i1)], fill=(225, 40, 40), width=3 if not extra else 2)
         for lv, mt in extra:
-            d.line([(X(i * step, r), Y(mt["open"][i])) for i in range(i0, i1)], fill=[(0, 0, 0), (20, 150, 60), (40, 90, 230)][lv], width=3)
+            d.line([(X(i * step, r), Y(mt["open"][i])) for i in range(i0, i1)], fill=[(0, 0, 0), (20, 150, 60), (40, 90, 230), (235, 130, 0)][lv], width=3)
         if wl:
             sh = round((wl["lead"] - lead) / step)    # wLipSync は解析が遅れる分だけ余計に早めて引く。自作と同じ「画面に出る時刻」で重ねる
             d.line([(X(i * step, r), Y(wl["open"][max(0, min(len(wl["open"]) - 1, i + sh))])) for i in range(i0, i1)], fill=(150, 50, 200), width=3)
@@ -521,7 +530,35 @@ def shown_metrics(truth, rows, shift, fps=100):
     flips = sum(1 for a, b in zip(rows, rows[1:]) if a["open"] >= 0.16 and b["open"] >= 0.16 and a["vowel"] != b["vowel"])
     onoff = sum(1 for a, b in zip(rows, rows[1:]) if (a["open"] >= 0.16) != (b["open"] >= 0.16))
     sp = sorted(abs(b - a) * fps for a, b in zip(op, op[1:]))
-    return {"hit": 100 * ok / max(1, n), "hit_vis": 100 * vis_ok / max(1, vis), "per": {v: 100 * a / max(1, b) for v, (a, b) in per.items()},
+    # 口の絵(レイヤー)で数える: 閉じ / あ / 半開き(え も同じ絵)/ い / お(う も同じ絵)。rig.json visemes の minOpen 0.16・fullAt 0.6
+    pic = lambda r: None if r["open"] < 0.16 else {"a": "a" if r["open"] >= 0.6 else "half", "e": "half", "i": "i", "o": "o", "u": "o"}[r["vowel"]]
+    pics = [pic(r) for r in rows]
+    runs = []
+    for q in pics:
+        if runs and runs[-1][0] == q:
+            runs[-1][1] += 1
+        else:
+            runs.append([q, 1])
+    held = [n_ / fps for q, n_ in runs[1:-1] if q]
+    picflips = sum(1 for a, b in zip(pics, pics[1:]) if a and b and a != b)
+    # 文の終わり: 声が終わってから(息つぎの頭)、画面の口が閉じるまでの秒。前が閉じる音の所は数えない
+    ends = []
+    for i, g in enumerate(segs):
+        if not g.get("pause") or i == 0 or segs[i - 1].get("pause") or segs[i - 1].get("closed"):
+            continue
+        j = i
+        while j + 1 < len(segs) and segs[j + 1].get("pause"):   # 長い息つぎは短い区間の続きで入っている
+            j += 1
+        if segs[j]["t1"] - g["t0"] < 0.2:
+            continue
+        k = max(0, round((g["t0"] - 0.1) * fps))
+        while k < len(rows) - 1 and rows[k]["open"] >= 0.16:
+            k += 1
+        ends.append(k / fps - g["t0"])
+    ends.sort()
+    return {"picflips": picflips / speech, "kinds": len({q for q in pics if q}), "hold_min": min(held, default=0), "hold_short": 100 * sum(v < 0.08 for v in held) / max(1, len(held)),
+            "hold_med": sorted(held)[len(held) // 2] if held else 0, "end": ends[len(ends) // 2] if ends else 0, "ends": len(ends), "speed_max": sp[-1],
+            "hit": 100 * ok / max(1, n), "hit_vis": 100 * vis_ok / max(1, vis), "per": {v: 100 * a / max(1, b) for v, (a, b) in per.items()},
             "seq": 100 * m / max(1, len(exp)), "extra": 100 * (len(got) - m) / max(1, len(got)), "opens": open_peaks(op, 1 / fps) / speech, "flips": flips / speech,
             "onoff": onoff / speech, "shut": f"{shut_ok}/{len(shut)}", "mora": sum(1 for s in segs if s["type"] in ("V", "N", "Q")) / speech,
             "speed95": sp[int(len(sp) * 0.95)], "travel": sum(sp) / fps / speech, "speech": speech, "n": n}
@@ -538,6 +575,34 @@ def lag_of(a, b, step, maxlag=0.2):
         if c > best:
             best, bl = c, L
     return bl * step, best
+
+
+def cmd_style_score(args):
+    """同じ音声・同じ読みがなで、自作の段(既定 / SOFT 1 / プロの型)を同じ物差しで並べる。時刻の割り当ては全部同じ"""
+    text = Path(args.text).read_text() if Path(args.text).is_file() else args.text
+    tmp = Path(tempfile.mkdtemp(prefix="kflip_"))
+    L = []; P = L.append
+    try:
+        F = 100
+        names = {"0": "自作(既定)", "1": "自作 SOFT 1", "2": "自作 SOFT 2", "pro": "プロの型"}
+        rows0, truth = analyze(args.audio, "track", F, tmp, text=text, meta=True)
+        M = {names[lv]: shown_metrics(truth, analyze(args.audio, "track", F, tmp, text=text, opt=soft_opt(lv)), 0.03, F) for lv in args.softs.split(",")}
+        m0 = next(iter(M.values()))
+        P(f"音声 {Path(args.audio).name}(声の出ている {m0['speech']:.1f} 秒・拍 {m0['mora']:.1f}/秒)。時刻の割り当て(読みがなの強制アラインメント)は全部の列で同じ。口は画面に出る値(100 コマ/秒)で数えた\n")
+        P("| | " + " | ".join(M) + " |\n|---|" + "---|" * len(M))
+        row = lambda name, f: P(f"| {name} | " + " | ".join(f(m) for m in M.values()) + " |")
+        row("開け閉め 回/秒(開きの山の数)", lambda m: f"**{m['opens']:.1f}**")
+        row("形が変わる 回/秒(口の絵の入れ替え。閉じをはさまない分)", lambda m: f"**{m['picflips']:.1f}**")
+        row("閉じ ↔ 開き 回/秒", lambda m: f"{m['onoff']:.1f}")
+        row("出てくる口の絵の種類(閉じを除く)", lambda m: f"{m['kinds']}")
+        row("1 枚の保持 秒(最短・真ん中)・0.08 秒より短い割合", lambda m: f"{m['hold_min']:.2f}・{m['hold_med']:.2f}・{m['hold_short']:.0f}%")
+        row("閉じるべき所(ま・ば・ぱ行・その前の ん・っ)で閉じた", lambda m: m["shut"])
+        row("文の終わり: 声が終わってから口が閉じるまで 秒(真ん中)", lambda m: f"{m['end']:+.2f}({m['ends']} か所)")
+        row("開きの動いた量 /秒(行き帰りの合計)", lambda m: f"{m['travel']:.1f}")
+        row("開きの変わる速さ 95%・最大(/秒。1 = 1 秒で閉 → 全開)", lambda m: f"{m['speed95']:.0f}・{m['speed_max']:.0f}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("\n".join(L))
 
 
 def cmd_wlip_score(args):
@@ -725,12 +790,13 @@ def cmd_render(args):
         if args.softs:                                # やわらかさの段を横に並べる(時刻の割り当ては同じ)
             cols, metas = {}, {}
             for lv in args.softs.split(","):
-                cols[f"s{lv}"], metas[f"s{lv}"] = analyze(args.audio, "track", args.fps * SUB, tmp, text=text, meta=True, opt={"soft": int(lv)})
-                name[f"s{lv}"] = SOFT_NAME[int(lv)]
+                cols[f"s{lv}"], metas[f"s{lv}"] = analyze(args.audio, "track", args.fps * SUB, tmp, text=text, meta=True, opt=soft_opt(lv))
+                name[f"s{lv}"] = PRO_NAME if lv == "pro" else SOFT_NAME[int(lv)]
         if args.wlip:                                 # 既製品 wLipSync の列を右に足す(読みがなは使えない。声だけで決める)
             cols["wlip"], metas["wlip"] = analyze_wlip(args.audio, args.fps * SUB, tmp, meta=True, wopt=json.loads(args.wopt))
             name["wlip"] = WLIP_NAME
-            for lv, nm in enumerate(["自作(今の既定)", "自作 やわらか(SOFT 1)", "自作 もっとやわらか(SOFT 2)"]):
+        if args.wlip or (args.softs and "pro" in args.softs.split(",")):
+            for lv, nm in {"0": "自作(今の既定)", "1": "自作 やわらか(SOFT 1)", "2": "自作 もっとやわらか(SOFT 2)", "pro": "自作 プロの型(絵 4 枚・保持 0.1 秒)"}.items():
                 name[f"s{lv}"] = nm
         n, geom = asyncio.run(shoot(cols, args.fps, args.size, args.bg, tmp, args.seed, args.rev, not args.no_smooth))
         out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
@@ -808,13 +874,13 @@ def main():
     r.add_argument("--compare", nargs="?", const="level", help="左に前・右に後を並べる。値なし = 前は声の大きさだけ / <git の rev> = 前はその版の lipsync.js")
     r.add_argument("--text", help="読みがな(ひらがな・カタカナ。長音は ー、息つぎは 、。)かそのファイル。あると強制アラインメント(拍ごとに時刻を割り当てる)")
     r.add_argument("--cases", help="読みがなの表(docs/qa/lipsync/cases_ai.json の形)。--audio と同じファイルの kana を使う")
-    r.add_argument("--softs", help="やわらかさの段を横に並べて比べる(例: 0,1,2。0 = 今まで / 1 = やわらか / 2 = もっとやわらか。--text が要る)")
+    r.add_argument("--softs", help="やわらかさの段を横に並べて比べる(例: 0,1,2 / 0,1,pro。0 = 今まで / 1 = やわらか / 2 = もっとやわらか / pro = プロの型。--text が要る)")
     r.add_argument("--seed", type=int, default=7)
     r.add_argument("--lead", type=float, default=0.03, help="口の値を声より何秒早く入れるか(口のなめらかな切り替えで遅れる分 + 人の口が音より先に動く分)")
     r.add_argument("--no-smooth", action="store_true", help="口のなめらかな切り替え(visemes.smooth)を切って撮る(比べる用)")
     r.add_argument("--rev", help="パペットをこの版(git の rev)の puppet.js・rig.json で作る(前の版と比べる時)")
     g = sub.add_parser("graph"); g.add_argument("--audio", required=True); g.add_argument("--out", required=True); g.add_argument("--text")
-    g.add_argument("--softs", help="やわらかさの段を重ねる(例: 0,1,2)")
+    g.add_argument("--softs", help="やわらかさの段を重ねる(例: 0,1,2 / 0,1,pro)")
     g.add_argument("--before", help="前の版(git の rev)の開きも青で重ねる"); g.add_argument("--row", type=float, default=5.5, help="1 段に描く秒")
     a.add_argument("--engine", default="own", choices=["own", "wlip"], help="wlip = 既製品 wLipSync(読みがなは使えない)")
     for q in (r, g):
@@ -822,13 +888,15 @@ def main():
     wc = sub.add_parser("wlip-calib"); wc.add_argument("--cases", default="docs/qa/lipsync/cases_ai.json"); wc.add_argument("--out", default=str(WLIP_PROFILE))
     wc.add_argument("--count", type=int, default=16, help="音素 1 つの見本の数")
     ws = sub.add_parser("wlip-score"); ws.add_argument("--audio", required=True); ws.add_argument("--text", required=True); ws.add_argument("--cases"); ws.add_argument("--out")
+    ss = sub.add_parser("style-score"); ss.add_argument("--audio", required=True); ss.add_argument("--text", required=True); ss.add_argument("--softs", default="0,1,pro")
+    ss.add_argument("--opt", default="{}")
     for q in (r, g, ws):
         q.add_argument("--wopt", default="{}", help="wLipSync の設定の上書き(runtime/lipsync_wlip.js の WLIP。例: '{\"smoothness\":0.08}')")
     for q in (a, s, r, g, wc, ws):
         q.add_argument("--opt", default="{}")
     args = ap.parse_args()
     OPT.update(json.loads(args.opt))
-    {"analyze": cmd_analyze, "score": cmd_score, "render": cmd_render, "graph": cmd_graph, "wlip-calib": cmd_wlip_calib, "wlip-score": cmd_wlip_score}[args.cmd](args)
+    {"analyze": cmd_analyze, "score": cmd_score, "render": cmd_render, "graph": cmd_graph, "wlip-calib": cmd_wlip_calib, "wlip-score": cmd_wlip_score, "style-score": cmd_style_score}[args.cmd](args)
 
 
 if __name__ == "__main__":
