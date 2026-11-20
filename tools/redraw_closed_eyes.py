@@ -41,6 +41,23 @@ KEEP: the same girl, same face, same art style, same thin brown line art, same c
 When finished, print done."""
 
 
+PROMPT_SURPRISED = """Edit the FIRST attached image using ONLY your built-in image_gen tool. Make ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+Two images are attached. The FIRST is a 1024x1024 crop of an anime girl's surprised face (big round eyes; her front bangs are hidden on purpose). The SECOND is a mask: WHITE = the only area you may change (her eyes and the skin around them), BLACK = must stay pixel-identical, including her raised eyebrows.
+
+EDIT: the same surprised face with BOTH EYES CLOSED, as in the middle of a blink:
+- Each closed eye is one soft dark-brown lash line, as WIDE as her big open eyes, curving DOWNWARD: a gentle U-shaped smile-down arc like a bowl (the middle of the line is LOWER than both ends), slightly thicker in the middle, with a few short lashes at the outer corner pointing down-outward. It must NOT look like happy closed eyes: NOT an upward arch, NOT ^ ^.
+- Place the line across the lower-middle of where the big open eye was.
+- No white of the eye, no iris, no pupil, no highlight, no double eyelid line.
+- Inside the mask, the rest is plain smooth skin continuing the surrounding skin exactly.
+
+KEEP: the same girl, same art style, same thin brown line art, same colors. Everything outside the white mask pixel-identical. No tears, no sweat, no bangs, no text.
+
+When finished, print done."""
+
+
 def laplace_fill(a, z):
     """z の中を、z の外の周りの肌の色からなめらかに埋めた RGB(z の外は元の色)"""
     from scipy.sparse import lil_matrix
@@ -189,4 +206,8 @@ def add():
 
 
 if __name__ == "__main__":
-    {"prep": prep, "add": add}[sys.argv[1]]()
+    if sys.argv[1] == "prep_surprised":      # びっくりだけ下向きの弧で描き直す(^^ に見えた。じゅん 2026-11-20)
+        (OUT / "prompt_surprised.txt").write_text(PROMPT_SURPRISED)
+        print(f"codex exec -s read-only --skip-git-repo-check -i {SRC}/eyes_surprised.png -i {OUT}/mask_surprised.png < {OUT}/prompt_surprised.txt")
+    else:
+        {"prep": prep, "add": add}[sys.argv[1]]()

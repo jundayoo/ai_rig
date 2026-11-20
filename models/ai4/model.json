@@ -90,10 +90,10 @@
   {
    "name": "m_blush_angry",
    "file": "layers/m_blush_angry.png",
-   "x": 377,
-   "y": 314,
-   "w": 211,
-   "h": 57,
+   "x": 379,
+   "y": 318,
+   "w": 206,
+   "h": 49,
    "visible": true,
    "opacity": 1.0
   },
@@ -390,10 +390,10 @@
   {
    "name": "m_mouth_angry",
    "file": "layers/m_mouth_angry.png",
-   "x": 455,
-   "y": 353,
-   "w": 53,
-   "h": 31,
+   "x": 463,
+   "y": 364,
+   "w": 36,
+   "h": 10,
    "visible": true,
    "opacity": 1.0
   },

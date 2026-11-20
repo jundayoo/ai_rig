@@ -1,0 +1,11 @@
+Edit the FIRST attached image using ONLY your built-in image_gen tool. Make ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+Three images are attached. The FIRST is a 1024x1024 crop of an anime girl's pouting face (her front bangs are hidden on purpose). The SECOND is a mask of the same size: WHITE = the only area you may change (her mouth), BLACK = must stay pixel-identical. The THIRD is a close-up REFERENCE of the exact mouth shape to copy (from a different artist).
+
+EDIT: replace her mouth with exactly the reference mouth shape, mirrored as in the reference: one short thin closed line that is a gentle, low arch (like a flattened upside-down U, slightly higher in the middle), and ONLY at its RIGHT end a tiny short vertical stroke that crosses the end of the line (sticking out a little above and a little below it), so the right end looks like a small hook or tick. The LEFT end simply ends, with no tick. NOT symmetric, NOT a cat mouth, NOT a w shape, no peak in the middle. Same width as her current mouth. Same thin dark-brown line color and thickness as her current mouth line. Closed mouth: no opening, no teeth.
+
+KEEP: everything outside the white mask pixel-identical: the same girl, same framing, eyes, eyebrows, nose, pink cheek blush, face outline, hair, hoodie, background. No text.
+
+When finished, print done.

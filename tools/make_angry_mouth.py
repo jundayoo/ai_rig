@@ -4,7 +4,8 @@
 
   make_angry_mouth.py prep   # source/expr960/pout/ に顔(前髪なし 1024)・マスク・見本・頼み方を書く
   (codex exec -s read-only --skip-git-repo-check -i 顔 -i マスク -i 見本 < pout/prompt.txt → pout/results/pout.png)
-  make_angry_mouth.py add    # 口 → m_mouth_angry(差し替え)、頬の赤み → m_blush_angry(赤みの濃さ + 描いた色)
+  make_angry_mouth.py prep_mouth  # 口だけ見本どおりに描き直す用(じゅん「見本どおりに」2026-11-20) → pout/results/pout_mouth.png
+  make_angry_mouth.py add    # 口 → m_mouth_angry(差し替え。pout_mouth.png があればその線だけ)、頬の赤み → m_blush_angry(赤みの濃さ + 描いた色)
 """
 import json
 import sys
@@ -57,6 +58,59 @@ def prep():
     print("->", OUT)
 
 
+PROMPT_MOUTH = """Edit the FIRST attached image using ONLY your built-in image_gen tool. Make ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+Three images are attached. The FIRST is a 1024x1024 crop of an anime girl's pouting face (her front bangs are hidden on purpose). The SECOND is a mask of the same size: WHITE = the only area you may change (her mouth), BLACK = must stay pixel-identical. The THIRD is a close-up REFERENCE of the exact mouth shape to copy (from a different artist).
+
+EDIT: replace her mouth with exactly the reference mouth shape, mirrored as in the reference: one short thin closed line that is a gentle, low arch (like a flattened upside-down U, slightly higher in the middle), and ONLY at its RIGHT end a tiny short vertical stroke that crosses the end of the line (sticking out a little above and a little below it), so the right end looks like a small hook or tick. The LEFT end simply ends, with no tick. NOT symmetric, NOT a cat mouth, NOT a w shape, no peak in the middle. Same width as her current mouth. Same thin dark-brown line color and thickness as her current mouth line. Closed mouth: no opening, no teeth.
+
+KEEP: everything outside the white mask pixel-identical: the same girl, same framing, eyes, eyebrows, nose, pink cheek blush, face outline, hair, hoodie, background. No text.
+
+When finished, print done."""
+
+
+def prep_mouth():
+    """口だけを見本どおりに描き直す用(今の顔・口のマスク・見本の口の拡大)"""
+    (OUT / "results").mkdir(parents=True, exist_ok=True)
+    L = model_layers()
+    rgb, _ = composite(L, BASE_NAMES + ["m_blush_angry"])
+    x0, y0, x1, y1 = BOX
+    Image.fromarray((rgb[y0:y1, x0:x1] * 255 + 0.5).astype(np.uint8)).resize((GEN, GEN), Image.LANCZOS).save(OUT / "base_mouth.png")
+    mo, _ = zones()
+    Image.fromarray((mo[y0:y1, x0:x1] * 255).astype(np.uint8)).resize((GEN, GEN), Image.NEAREST).save(OUT / "mask_mouth.png")
+    Image.open(GOAL).convert("RGB").crop((225, 308, 295, 357)).resize((GEN, round(GEN * 0.7)), Image.LANCZOS).save(OUT / "ref_mouth.png")
+    (OUT / "prompt_mouth.txt").write_text(PROMPT_MOUTH)
+    print("->", OUT)
+
+
+def line_mouth():
+    """prep_mouth で描いた口(results/pout_mouth.png)から線だけを取り出し、口の真ん中へ寄せた RGBA(960)。
+    描いた絵は口を右へずらして描いた(マスクの外)ので、線の塊を探して置き直す。顔の肌はそのまま見える(線の外は透明)"""
+    x0, y0, x1, y1 = BOX
+    g = np.asarray(Image.open(OUT / "results" / "pout_mouth.png").convert("RGB").resize((x1 - x0, y1 - y0), Image.LANCZOS), np.float32) / 255
+    full = np.zeros((960, 960, 3), np.float32)
+    full[y0:y1, x0:x1] = g
+    wx0, wy0, wx1, wy1 = 440, 345, 556, 386        # 口を探す窓(顔の輪郭・鼻は入らない)
+    w = full[wy0:wy1, wx0:wx1]
+    lum = w.mean(-1)
+    skin = np.median(w.reshape(-1, 3), axis=0)
+    a = np.clip((skin.mean() - lum - 0.12) / 0.3, 0, 1)        # 頬の赤み(少し暗い)は拾わない
+    lab, k = ndi.label(a > 0.25)
+    sizes = ndi.sum(a > 0.25, lab, range(1, k + 1))
+    keep = lab == 1 + int(np.argmax(sizes))       # いちばん大きい塊 = 口の線(はねもつながっている)
+    a *= ndi.binary_dilation(keep, iterations=2)
+    rgb = ((w - skin * (1 - a[..., None])) / np.maximum(a[..., None], 1e-3)).clip(0, 1)
+    ys, xs = np.nonzero(a > 0.25)
+    cx, cy = (xs.min() + xs.max()) / 2 + wx0, (ys.min() + ys.max()) / 2 + wy0
+    dx, dy = round(MOUTH[0] - cx), round(MOUTH[1] - cy)
+    print(f"口の線: 幅 {xs.max() - xs.min() + 1}px 高さ {ys.max() - ys.min() + 1}px、真ん中へ ({dx}, {dy}) 動かす")
+    out = np.zeros((960, 960, 4), np.float32)
+    out[wy0 + dy:wy1 + dy, wx0 + dx:wx1 + dx] = np.concatenate([rgb, a[..., None]], -1)
+    return out
+
+
 def add():
     L = model_layers()
     base, _ = composite(L, [n for n in BASE_NAMES if n != "m_mouth_angry"])   # 口は差し替えるので前の口は見ない(2 回目でも同じ結果)
@@ -85,13 +139,16 @@ def add():
 
     # 口: 楕円の中を不透明に差し替え(縁 1.5px でなじませる)
     mw = np.clip(ndi.gaussian_filter(mo.astype(np.float32), 1.5) * 2, 0, 1)
+    mouth_rgba = np.concatenate([full, mw[..., None]], -1)
+    if (OUT / "results" / "pout_mouth.png").exists():
+        mouth_rgba = line_mouth()
     # 頬: 描いた色 = base*(1-a) + C*a として、赤みの色 C 1 つと濃さ a を出す(顔と一緒に動く薄い膜)
     d = full - base
     red = ch & (d[..., 1] < -0.01)
     C = np.percentile(full[red], 5, axis=0) if red.any() else np.array([0.95, 0.6, 0.6])
     den = ((C - base) ** 2).sum(-1)
     a = np.clip(((full - base) * (C - base)).sum(-1) / np.maximum(den, 1e-6), 0, 1)
-    a *= np.clip(ndi.gaussian_filter(ch.astype(np.float32), 3) * 2, 0, 1)
+    a *= np.clip(ndi.gaussian_filter(ndi.binary_erosion(ch, iterations=6).astype(np.float32), 4) * 1.6, 0, 1)   # 楕円の縁で切れて見えないよう、内側から薄くする
     print("頬の色", (C * 255).round(), "濃さの最大", round(float(a.max()), 2))
     # 色: 描いた色になるように解く(赤みの中の薄い斜線も残る)。濃さの小さい所は C に寄せる
     blush_rgb = ((full - base * (1 - a[..., None])) / np.maximum(a[..., None], 1e-3)).clip(0, 1)
@@ -101,7 +158,7 @@ def add():
     m = json.loads((MODEL / "model.json").read_text())
     layers = [l for l in m["layers"] if l["name"] != "m_blush_angry"]
     names = [l["name"] for l in layers]
-    for name, rgba, anchor in (("m_mouth_angry", np.concatenate([full, mw[..., None]], -1), None),
+    for name, rgba, anchor in (("m_mouth_angry", mouth_rgba, None),
                                ("m_blush_angry", np.concatenate([blush_rgb, a[..., None]], -1), "blush")):
         ys, xs = np.nonzero(rgba[..., 3] > 0.004)
         t, b, le, r = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
@@ -118,4 +175,4 @@ def add():
 
 
 if __name__ == "__main__":
-    {"prep": prep, "add": add}[sys.argv[1]]()
+    {"prep": prep, "prep_mouth": prep_mouth, "add": add}[sys.argv[1]]()
