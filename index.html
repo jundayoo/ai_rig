@@ -37,6 +37,7 @@
   <div class="btns">
     <button id="auto">自動</button>
     <button id="follow">マウス追従</button>
+    <button id="camgaze" title="首がどこを向いても、目は画面の正面を見続ける">カメラ目線</button>
     <button id="mic">マイクで口パク</button>
     <button id="release">手動の値を解除</button>
   </div>
@@ -118,6 +119,7 @@ function syncUI() {
   }
   btnAuto.classList.toggle('on', puppet.auto);
   btnFollow.classList.toggle('on', followOn);
+  btnCam.classList.toggle('on', !!puppet.cameraGaze);
   exprBtns.forEach((b, i) => b.classList.toggle('on', exprNames[i] === puppet.expression));
 }
 const btnAuto = document.getElementById('auto');
@@ -125,6 +127,9 @@ btnAuto.onclick = () => { puppet.auto = !puppet.auto; };
 let followOn = q.has('follow') ? q.get('follow') === '1' : !transparent;
 const btnFollow = document.getElementById('follow');
 btnFollow.onclick = () => { followOn = !followOn; if (!followOn) puppet.lookAt(null); };
+const btnCam = document.getElementById('camgaze');
+btnCam.onclick = () => { puppet.setCameraGaze(!puppet.cameraGaze); };
+if (q.has('camgaze')) puppet.setCameraGaze(q.get('camgaze') === '1');
 document.getElementById('release').onclick = () => { puppet.releaseAll(); stopMic(); };
 // 表情のボタン(rig.json に expressions がある時だけ)。数字キーでも切り替え(0 = ふつう)
 const exprBox = document.getElementById('exprs');

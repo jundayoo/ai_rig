@@ -252,6 +252,7 @@ export class Puppet {
     this.W = model.canvas.w;
     this.H = model.canvas.h;
     this.clearColor = opts.clearColor || [0, 0, 0, 0];
+    this.cameraGaze = !!(rig.auto && rig.auto.cameraGaze && rig.auto.cameraGaze.on);
     // モデルごとの既定値(例: 口を閉じた絵が元なら mouthOpen は 0)
     for (const [k, v] of Object.entries(rig.defaults || {})) if (k in PARAMS) PARAMS[k].def = v;
     const ctxOpts = { alpha: true, premultipliedAlpha: true, stencil: true, antialias: false, preserveDrawingBuffer: true };
@@ -286,6 +287,9 @@ export class Puppet {
 
   // 口パクの母音(a / i / u / e / o)。開き具合は mouthOpen。rig.json に visemes がある時だけ効く
   setVowel(v) { if (this.rig.visemes?.shapes[v]) this.vowel = v; }
+
+  // カメラ目線の入り切り(rig.json に auto.cameraGaze がある時だけ効く)。自動でもマウス追従でも、首だけ動いて目は正面を見る
+  setCameraGaze(on) { this.cameraGaze = !!on; }
 
   // マウス追従: x,y は -1..1(右・上が +)。null で離す
   lookAt(x, y) {
@@ -734,6 +738,14 @@ export class Puppet {
     for (const k in PARAMS) {
       const p = PARAMS[k];
       this.values[k] = k in this.manual ? this.manual[k] : clamp(out[k], p.min, p.max);
+    }
+    // カメラ目線: 首がどこを向いても、目は見ている人(画面の正面)を見続ける。首の向きの分だけ、目線を逆へ打ち消す。
+    // rig.json の auto.cameraGaze.px = 首 ±1 で打ち消すのに要る黒目の動き [横, 縦] px。目線の範囲(±1 = eyes.iris.px)で頭打ち。手で入れた目線(set)はそのまま
+    const CG = this.cameraGaze && A.cameraGaze;
+    if (CG) {
+      const ip = this.rig.eyes.iris.px;
+      if (!('eyeX' in this.manual)) this.values.eyeX = clamp(-this.values.angleX * CG.px[0] / ip[0], -1, 1);
+      if (!('eyeY' in this.manual)) this.values.eyeY = clamp(-this.values.angleY * CG.px[1] / ip[1], -1, 1);
     }
   }
 
