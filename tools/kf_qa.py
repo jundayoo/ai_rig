@@ -4,6 +4,7 @@
   video: 首振りの往復(angleX -1→+1→-1、angleY +1→-1、ぐるっと 1 周)を、前(キーフォームなし = 小さい視差)と後で並べた動画
   sheet: 要所のコマを 1 枚に(左右の途中・±1 は見本と横並び・斜め・まばたき・口・表情 0〜9 と「-」)
   alive: 振り子とまばたきが動いているかを数字で(自動モードで 12 秒進めて、髪の振れとまばたきの回数を数える)
+  numbers: 報告用の数字(目印の動きの表 = 画面 %、絵から拾い直した値どうしの比べ、すき間の点検)
 
 使い方(ai_rig の中で):
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_qa.py video --out docs/qa/cubism/turn_before_after.mp4
@@ -142,16 +143,68 @@ async def alive(args):
             r = res[k]; print(f"| {name} | {r['blinks']} | {r['minOpen']} | {json.dumps(r['peak'])} |")
 
 
+async def numbers(args):
+    """報告用の数字: (1) 目印の動き(画面 %)と差、(2) 絵から同じ決まりで拾い直した値どうしの比べ、(3) すき間の点検"""
+    import numpy as np
+    from scipy import ndimage as ndi
+    from scipy.spatial import cKDTree
+    src = json.loads((MODEL / "keyforms.src.json").read_text())
+    T = json.loads((MODEL / "keyforms.targets.json").read_text())
+    KEYS = {"1,0": (1, 0), "-1,0": (-1, 0), "0,1": (0, 1), "0,-1": (0, -1)}
+    NAME = {"1,0": "横 a(+1)", "-1,0": "横 b(-1)", "0,1": "上(+1)", "0,-1": "下(-1)"}
+    names = ["画面左の目 中心", "画面右の目 中心", "鼻", "口(上くちびるの真ん中)", "あごの先", "前髪の真ん中の先", "前髪の左の切れ目", "前髪の右の切れ目", "前髪の分け目(根元)", "画面左の耳 真ん中", "画面右の耳 真ん中"]
+    async with Page() as pg:
+        await pg.puppet("n")
+        rows = {}
+        for key, (ax, ay) in KEYS.items():
+            items = [l for l in T["landmarks"] if l["key"] == key and l["name"] in names]
+            got = await pg.points("n", [[l["layer"], l["p"][0], l["p"][1]] for l in items], {"angleX": ax, "angleY": ay})
+            for l, g in zip(items, got): rows.setdefault(l["name"], {})[key] = (l, g)
+        pc = lambda v: f"{v / 9.6:+.1f}%"
+        print("(1) 目印の動き = 正面からどれだけ動くか(画面 960px に対する %)。目標 = 見本の中での動き、差 = あい − 目標(px)\n")
+        print("| 目印 | " + " | ".join(f"{NAME[k]} 目標 x, y | あい x, y | 差 px" for k in KEYS) + " |\n|---|" + "---|---|---|" * 4)
+        for n in names:
+            cells = []
+            for k in KEYS:
+                if k not in rows.get(n, {}): cells += ["—", "—", "—"]; continue
+                l, g = rows[n][k]; p, q = l["p"], l["q"]
+                tm, rm = (q[0] - p[0], q[1] - p[1]), (g[0] - p[0], g[1] - p[1])
+                cells += [f"{pc(tm[0])}, {pc(tm[1])}", f"{pc(rm[0])}, {pc(rm[1])}", f"{rm[0] - tm[0]:+.1f}, {rm[1] - tm[1]:+.1f}"]
+            print(f"| {n} | " + " | ".join(cells) + " |")
+        print("\n(2) 絵から同じ決まり(kf_detect)で拾い直した値(見本 → あい・差 px)。目印の計算を通さない点検。口は あ の口どうし\n")
+        print("| 向き | あごの先 | 口の真ん中 x・上くちびる y | 鼻 | あごの線どうしの距離 平均 / 最大 |\n|---|---|---|---|---|")
+        for key, (ax, ay) in KEYS.items():
+            ref = kd.detect(kd.load_ref(ROOT / src["refs"]["keys"][key], src["refs"]["map"])); ref.update(src["refs"].get("manual", {}).get(key, {}))
+            await pg.pose("n", {"angleX": ax, "angleY": ay, "mouthOpen": 1})
+            rig = kd.detect(np.asarray((await pg.shot("n")).convert("RGB")))
+            await pg.pose("n", {"angleX": ax, "angleY": ay})
+            rig0 = kd.detect(np.asarray((await pg.shot("n")).convert("RGB")))
+            d, _ = cKDTree(rig["jaw"]).query(ref["jaw"])
+            c = lambda a, b: f"({a[0]:.0f}, {a[1]:.0f}) → ({b[0]:.0f}, {b[1]:.0f})・({b[0] - a[0]:+.1f}, {b[1] - a[1]:+.1f})"
+            m = lambda r: (r["mouth"]["cx"], r["mouth"]["top"])
+            print(f"| {NAME[key]} | {c(ref['chin'], rig['chin'])} | {c(m(ref), m(rig))} | {c(ref['nose'], rig0['nose']) if 'nose' in ref and 'nose' in rig0 else '—'} | {d.mean():.2f} / {d.max():.1f} |")
+        # すき間: 正面の絵の中(輪郭から 14px 内側)で、向いた時に透けて背景が見える画素
+        await pg.pose("n")
+        inside = ndi.binary_erosion(np.asarray(await pg.shot("n", bg=(0, 0, 0, 0)))[..., 3] > 200, iterations=14)
+        bad, n = [], 0
+        for ax in (-1, -0.5, 0, 0.5, 1):
+            for ay in (-1, -0.5, 0, 0.5, 1):
+                await pg.pose("n", {"angleX": ax, "angleY": ay}); n += 1
+                h = int((inside & (np.asarray(await pg.shot("n", bg=(0, 0, 0, 0)))[..., 3] < 128)).sum())
+                if h: bad.append((ax, ay, h))
+        print(f"\n(3) すき間の点検: angleX × angleY の {n} 個の姿(かしげ無し)で、透けて背景が見える画素がある姿 = {len(bad)} 個 {bad}")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers"])
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ")
     a = ap.parse_args()
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise

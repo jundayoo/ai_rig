@@ -82,7 +82,7 @@ ai4 の首振り(angleX / angleY)は、Cubism と同じ考え方の「パーツ�
   - `tools/kf_tool.py build --symmetric`: 左右の形を「横 a と、裏返した横 b の真ん中」にそろえる(見本 2 枚は向きの大きさが違う。既定はそろえず、見本ごとに合わせる)
 - 描き足し: `tools/kf_hidden.py`(下を向いて前髪が下がった時に空く所 = 頭のてっぺんの髪 `hair top`。Codex の image_gen で描き、前髪のすぐ下の層に入れる。正面では前髪の下に全部隠れる。描かせた時の絵と文は `source/hidden/hair_top/`)
 - 表情の目の絵の外の端の髪の切れ端は `tools/kf_trim_eye_patches.py` で消してある(`import_mesh_expr.py` で作り直したら流し直す)
-- 確認: `tools/kf_qa.py video / sheet / alive` → `docs/qa/cubism/`(前後の動画・要所のコマ・振り子とまばたきの点検)。撮る・測るのは画面に出さないパペット(`tools/kf_cdp.py`)なので、開いている画面は変わらない
+- 確認: `tools/kf_qa.py video / sheet / alive / numbers` → `docs/qa/cubism/`(前後の動画・要所のコマ・振り子とまばたきの点検・報告用の数字の表)。撮る・測るのは画面に出さないパペット(`tools/kf_cdp.py`)なので、開いている画面は変わらない
 
 ```
 uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py build
