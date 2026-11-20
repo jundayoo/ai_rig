@@ -1020,6 +1020,7 @@ export class Puppet {
     // 瞳孔・ハイライトのずれ = その首の向きでのずれ + ばねの差
     const PT = this._pupilTarget(v), PL = this.pupilLag || ZERO2;
     S.lagX = PT[0] + (PL.x || 0); S.lagY = PT[1] + (PL.y || 0);
+    S.lagTX = PT[0];
     return S;
   }
 
@@ -1078,7 +1079,9 @@ export class Puppet {
       // 黒目の縁は動かさず、中(瞳孔・ハイライト)だけずらす
       const side = x >= this.rig.eyes.sideSplitX ? 1 : 0, [cx, cy] = F.centers[side], [rx, ry] = F.r;
       const k = 1 - smooth(F.lag.inner[0], F.lag.inner[1], Math.hypot((x - cx) / rx, (y - cy) / ry));
-      x += S.lagX * k; y += S.lagY * k;
+      // lag.away: 向いている方向と反対側の目(大きく見える方)だけ、止まった時の横のずれ(首と逆向き)に掛ける倍率。揺れる分はそのまま。無ければ 1
+      const away = F.lag.away != null && S.ax && (S.ax > 0 ? side === 0 : side === 1) ? F.lag.away : 1;
+      x += (S.lagX - S.lagTX * (1 - away)) * k; y += S.lagY * k;
     }
     out[0] = x + S.irisX; out[1] = y + S.irisY;
   }

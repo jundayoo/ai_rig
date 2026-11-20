@@ -5,6 +5,7 @@
           他の人のモデルなので、絵は保存しない。数字とグラフだけ
   puppet: あい(オフスクリーンの人形。kf_cdp)を同じ形の刺激(目線の段・自動まばたき・表情の切り替え)で動かして、同じ数字を書く
   report: 2 つの数字から docs/qa/motion/goal_eyes.md・グラフ(目標は数字のグラフだけ)・あいの要所のコマを書く
+  pupil:  首を振って止めた時の、黒目の中の瞳孔の位置(向いている方向 +)を見本とあいで並べる(F32。--before <版> --rev <版>。外れ = 終了コード 1)
 
 単位: 目標の動画は「頭の丸の半径 R」(髪の無い頭の上の輪郭に合わせた円)と、目ごとの「黒目の幅 W」。
       あいは rig の黒目の半径(irisFx.r)と、正面の瞳と瞳の間。黒目の中の動き(瞳孔・ハイライト)は黒目の幅に対する比で比べる。
@@ -1137,14 +1138,85 @@ def cmd_report(args):
     print(f"書いた: {OUT / 'goal_eyes.md'}・goal_eyes.json・goal_eyes_graphs.png・goal_eyes_ai_frames.png")
 
 
+# ---------------------------------------------------------------- 首を振った時の、黒目の中の瞳孔の位置(見本とあい。F32)
+PUPIL_KEYS = [("正面", None, 0, 0), ("右", "1,0", 1, 0), ("左", "-1,0", -1, 0), ("上", "0,1", 0, 1), ("下", "0,-1", 0, -1),
+              ("右上", "1,1", 1, 1), ("左上", "-1,1", -1, 1), ("右下", "1,-1", 1, -1), ("左下", "-1,-1", -1, -1)]
+
+
+def pupil_in_iris(a):
+    """1 枚の絵(RGB・ai4 の座標)から、目ごとの (瞳孔の中心 − 黒目の箱の中心) ÷ 黒目の幅・高さ、黒目の幅 px。瞳孔 = 黒目の内側でいちばん暗いかたまり。見本とあいで同じ拾い方"""
+    import kf_detect as kd
+    d = kd.detect(a); lum = a.astype(float) @ [0.3, 0.59, 0.11]; out = {}
+    for s in "LR":
+        x0, y0, x1, y1 = [int(round(v)) for v in d[f"iris{s}"]["box"]]; cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+        yy, xx = np.mgrid[y0:y1, x0:x1]; inner = ((xx + .5 - cx) / (w * 0.36)) ** 2 + ((yy + .5 - cy) / (h * 0.36)) ** 2 <= 1
+        L = lum[y0:y1, x0:x1]; m = inner & (L <= np.percentile(L[inner], 30))
+        lab, n = ndi.label(m); m = lab == (int(np.argmax(ndi.sum(m, lab, range(1, n + 1)))) + 1)
+        py, px = ndi.center_of_mass(m)
+        out[s] = ((px + x0 + .5 - cx) / w, (py + y0 + .5 - cy) / h, w)
+    return out
+
+
+async def _pupil_run(revs, model):
+    import kf_detect as kd
+    from kf_cdp import Page
+    src = json.loads((ROOT / f"models/{model}/keyforms.src.json").read_text()); R = src["refs"]; refs = {}
+    for nm, key, ax, ay in PUPIL_KEYS:
+        f = R["front"] if key is None else (R["keys"].get(key) or R.get("diag", {}).get(key))
+        refs[nm] = pupil_in_iris(kd.load_ref(ROOT / f, kd.ref_map(R, key))) if f else None
+    res = {}
+    async with Page() as pg:
+        for rv in revs:
+            await pg.puppet("pu", rev=None if rv == "work" else rv)
+            for nm, key, ax, ay in PUPIL_KEYS:
+                for tag, extra in (("キー", {}), ("追従の角", {"angleZ": -0.25 * ax, "eyeX": ax, "eyeY": ay})):
+                    await pg.pose("pu", {"angleX": ax, "angleY": ay, **extra})
+                    res[rv, nm, tag] = pupil_in_iris(np.asarray((await pg.shot("pu")).convert("RGB")))
+    return refs, res
+
+
+def cmd_pupil(args):
+    """首を振って止めた時の、黒目の中の瞳孔の横の位置(黒目の幅の %。向いている方向 +)を、見本とあいで並べる(F32)。
+    向いている側の目 = 顔が向いている側の目(斜め・横では細く見える方)。反対側の目 = 大きく見える方。
+    決まり: 横・斜めの 6 つの向き(キーだけ・追従の角)で、反対側の目の瞳孔が 0 以上(向いている方向寄り)で、見本との差が --tol(10)% 以内 = 黒目の幅 39px で 4px。拾い方の揺れが 1〜2px ある。外れ = 終了コード 1"""
+    revs = ([args.before] if args.before else []) + [args.rev]
+    for attempt in range(6):   # 見えているページが読み直されると、画面に出さないパペットも消える。最初からやり直す
+        try: refs, res = asyncio.run(_pupil_run(revs, args.model)); break
+        except Exception as e:
+            if attempt == 5: raise
+            print("やり直し:", str(e)[:80], file=sys.stderr)
+    tol = args.tol; bad = 0
+    def two(o, ax):
+        """(向いている側の目, 反対側の目)。正面・上下は (画面左, 画面右) を、鼻の方 + で"""
+        if o is None: return None
+        if ax == 0: return (o["L"][0] * 100, -o["R"][0] * 100)
+        f, a = ("R", "L") if ax > 0 else ("L", "R"); sg = 1 if ax > 0 else -1
+        return (sg * o[f][0] * 100, sg * o[a][0] * 100)
+    print("瞳孔の中心 − 黒目の箱の中心(黒目の幅の %)。横・斜め: 向いている方向 +、「向いている側の目 / 反対側の目」。正面・上下: 鼻の方 +、「画面左の目 / 画面右の目」\n")
+    cols = [f"あい {rv} {tag}" for rv in revs for tag in ("キーだけ", "追従の角")]
+    print("| 向き | 見本 | " + " | ".join(cols) + " | 反対側の目: 見本との差(" + args.rev + " キーだけ / 追従の角) |\n|---|---|" + "---|" * (len(cols) + 1))
+    fm = lambda t: "—" if t is None else f"{t[0]:+.0f} / {t[1]:+.0f}"
+    for nm, key, ax, ay in PUPIL_KEYS:
+        r = two(refs[nm], ax); cells = [fm(two(res[rv, nm, tag], ax)) for rv in revs for tag in ("キー", "追従の角")]; dif = "—"
+        if ax and r is not None:
+            ds = []
+            for tag in ("キー", "追従の角"):
+                v = two(res[args.rev, nm, tag], ax)[1]; ng = v < 0 or abs(v - r[1]) > tol; bad += ng; ds.append(f"{v - r[1]:+.0f}" + (" ×" if ng else ""))
+            dif = " / ".join(ds)
+        print(f"| {nm} | {fm(r)} | " + " | ".join(cells) + f" | {dif} |")
+    print(f"\n{args.rev}: 決まり(反対側の目の瞳孔が 0 以上 = 向いている方向寄り・見本との差 {tol:g}% 以内)から外れた所 = {bad} 個")
+    if bad: sys.exit(1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("video")
     pp = sub.add_parser("puppet"); pp.add_argument("--rev", default="HEAD"); pp.add_argument("--model", default="ai4")
     sub.add_parser("report")
+    pu = sub.add_parser("pupil"); pu.add_argument("--rev", default="work"); pu.add_argument("--before"); pu.add_argument("--model", default="ai4"); pu.add_argument("--tol", type=float, default=10)
     args = ap.parse_args()
-    {"video": cmd_video, "puppet": cmd_puppet, "report": cmd_report}[args.cmd](args)
+    {"video": cmd_video, "puppet": cmd_puppet, "report": cmd_report, "pupil": cmd_pupil}[args.cmd](args)
 
 
 if __name__ == "__main__":
