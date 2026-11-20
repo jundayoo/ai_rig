@@ -744,10 +744,16 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
                 q_ = hang_q(src, S, info, p_, k, it["layer"], it["field"]); r_ = hang_q(src, {k: (lambda _p, _m="outline": [0.0, 0.0])}, info, p_, k, it["layer"])
                 return np.array(q_) - np.array(r_) + [r_[0] - p_[0], 0]            # 髪の動き + 上下で寄せる分(spread)
             return it["follow"] * np.array(S[k](p_, it["field"]))
+        # diag.absFollow [層]: その層の止める点は、土台(親の斜めの形を通した位置)に差を足すのでなく、斜めの見本の輪郭から測った動きそのものを目標にする(正面の位置 + 動き)。
+        # 頭のデフォーマの子にした部品(頭のてっぺんの髪)は、土台に親の斜めの形(頭の回転 headRoll は斜めの見本から直接決まり、横 × rx + 縦 × ry にならない)が入るので、
+        # 差を足すやり方だと、その回転の差 × 支点からの距離ぶん横へずれる(F31。右下で頭のてっぺんの髪が −17px = 顔と逆へ。親なしの時は +2px)
+        absf = set(DG.get("absFollow", []))
         for it in fol:
-            dlt = move(it, key) - rx * move(it, f"{sx},0") - ry * move(it, f"0,{sy}")
             hw = 1.0 if src["parts"][it["layer"]].get("body") else float(info.head_w(it["layer"], np.array([it["p"][1]], float))[0])
             if hw <= 0.25: continue
+            if it["layer"] in absf and hw == 1.0:
+                it["q"] = (np.array(it["p"], float) + move(it, key)).tolist(); it["fromOutline"] = True; continue
+            dlt = move(it, key) - rx * move(it, f"{sx},0") - ry * move(it, f"0,{sy}")
             it["q"] = (it["add"] + dlt / hw).tolist(); it["fromOutline"] = True
     # あごの線: 見本の線(正面どうしのあごの先のずれの分だけ動かす)に、いちばん近い点どうしを合わせ直しながら解く
     jaw_ref = rk["jaw"][::2] + (np.array(g["chin"]) - np.array(r0["chin"])) + shift

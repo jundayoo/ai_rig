@@ -12,6 +12,7 @@
   diag: 斜めの目(見本 / 前 / 後 の絵・目の形の表・上下左右の目が --keep <版> と同じか)
   gaps: 前髪と後ろ髪の間の透け(空き)を、向き・かしげ・揺らした直後で数える(--out でいちばん透けた姿の拡大)
   outline: 髪の外の輪郭(行ごとの左右の端)の動きを見本と比べる(F18)。表と、--out で 見本 / 前(--before)/ 後 の 1 枚(青い点 = 見本どおりならここに来る線)
+  crown: 頭頂(頭のてっぺんの髪・後ろ髪の頭頂)の横の動き ÷ 顔の真ん中の横の動き(全キー)。0.2 を超えたら動きすぎ(F31)
   lockfollow: 横の房(もみあげ)の内の縁の動き ÷ 頭の動き(行ごと。手前の側)。目の高さ 0.6・目より下 0.38 より小さいと、房が頭について来ていない(F30)
   lockgap: 手前の側の横の房(前髪の絵)の内側の線と、顔の縁の間のすき間(px)。正面より増えたら、房が顔から離れている(F18)。--out で 前(--before)/ 後 の絵
   mirror: 左右の対(右↔左・右上↔左上・右下↔左下)と上・下で、動きが左右対称か(鏡に映した差 px)。--out で 対を並べた 見本 / 前(--before)/ 後 の 1 枚(F19)
@@ -609,6 +610,37 @@ async def lockfollow(args):
     if bad: sys.exit(1)
 
 
+async def crown(args):
+    """頭頂(頭の回転の中心の真上)の部品が動きすぎていないかの点検(F31。じゅん「デフォーマがおかしいんだ」「シンプルに動きすぎ」「真ん中だから基本ほぼ動かないはず　向きが変わるくらい」)。
+    頭のてっぺんの髪(hair top。あれば)と後ろ髪の頭頂の点の横の動きを、全部のキー(上下左右・斜め)で、顔の真ん中(目の高さ)の横の動きと比べる。
+    決まり: |頭頂の横の動き| ÷ |顔の真ん中の横の動き| が crown.ratio(0.2)以下(顔が 5px 以上横に動くキーで)・頭のてっぺんの髪と後ろ髪の頭頂のずれが crown.gap(8px)以下。外れ = 終了コード 1"""
+    import numpy as np
+    src = json.loads((MODEL / "keyforms.src.json").read_text()); Q = {"ratio": 0.2, "gap": 8, **src.get("crown", {})}
+    model = json.loads((MODEL / "model.json").read_text()); names = [l["name"] for l in model["layers"]]; bh = next(l for l in model["layers"] if l["name"] == "back hair")
+    cx = 482; a = np.asarray(Image.open(MODEL / bh["file"]).convert("RGBA"))[..., 3] > 128; top = bh["y"] + int(np.nonzero(a[:, cx - bh["x"]])[0].min())
+    pts = [("後ろ髪の頭頂", "back hair", cx, top + 10)] + ([("頭のてっぺんの髪", "hair top", cx, top + 28)] if "hair top" in names else []) + [("顔の真ん中", "face", cx, 290)]
+    keys = [("右", 1, 0), ("左", -1, 0), ("上", 0, 1), ("下", 0, -1), ("右上", 1, 1), ("右下", 1, -1), ("左上", -1, 1), ("左下", -1, -1)]
+    async with Page() as pg:
+        pup = ([("前", "cb", args.before)] if args.before else []) + [("後", "ca", None)]; res = {}
+        for nm, k, rev in pup:
+            await pg.puppet(k, rev=rev); items = [[l, x, y] for _, l, x, y in pts]; r0 = np.array(await pg.points(k, items, {}))
+            for kn, ax, ay in keys: res[nm, kn] = np.array(await pg.points(k, items, {"angleX": ax, "angleY": ay})) - r0
+    print("頭頂の点の動き(px。横, 縦)。かっこ = 横の動き ÷ 顔の真ん中の横の動き\n")
+    print("| 向き | " + " | ".join(f"{nm}: " + "・".join(n for n, *_ in pts[:-1]) + "・顔の真ん中" for nm, _, _ in pup) + " |\n|---|" + "---|" * len(pup)); bad = 0
+    for kn, ax, ay in keys:
+        cells = []
+        for nm, _, _ in pup:
+            m = res[nm, kn]; f = m[-1, 0]; cs = []
+            for i in range(len(pts) - 1):
+                r = abs(m[i, 0]) / abs(f) if abs(f) >= 5 else None; cs.append("({:+.1f}, {:+.1f})".format(*m[i]) + (f"({r:.2f})" if r is not None else ""))
+                if nm == "後" and r is not None and r > Q["ratio"]: bad += 1
+            if nm == "後" and len(pts) == 3 and np.hypot(*(m[0] - m[1])) > Q["gap"]: bad += 1
+            cells.append("・".join(cs) + "・({:+.1f}, {:+.1f})".format(*m[-1]))
+        print(f"| {kn} | " + " | ".join(cells) + " |")
+    print(f"\n後: 決まり(比 {Q['ratio']} 以下・2 つの頭頂のずれ {Q['gap']}px 以下)から外れた所 = {bad} 個")
+    if bad: sys.exit(1)
+
+
 async def mirror(args):
     """左右対称の点検(F19。じゅん「左右の斜めの動きが違うわ」「反転したほうが間違いない」)。
     絵の上の点 P と、鏡に映した点 P'(軸 = rig の head.center の x)を取り、右向きのキーでの P の動きと、左向きのキーでの P' の動きを比べる(横は符号を逆に、縦はそのまま)。
@@ -1068,7 +1100,7 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "lockfollow", "tilt", "cheek", "bangslip"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "lockfollow", "crown", "tilt", "cheek", "bangslip"])
     ap.add_argument("--before", help="shape / alive / compare / video / outline: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
@@ -1076,7 +1108,7 @@ if __name__ == "__main__":
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "lockfollow": lockfollow, "tilt": tilt, "cheek": cheek, "bangslip": bangslip}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "lockfollow": lockfollow, "crown": crown, "tilt": tilt, "cheek": cheek, "bangslip": bangslip}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
