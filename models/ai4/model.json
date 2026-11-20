@@ -10,10 +10,10 @@
   {
    "name": "back hair",
    "file": "layers/back_hair.png",
-   "x": 46,
-   "y": 51,
-   "w": 867,
-   "h": 869,
+   "x": 68,
+   "y": 50,
+   "w": 827,
+   "h": 902,
    "visible": true,
    "opacity": 1.0
   },
