@@ -33,7 +33,7 @@ def closed_line(l, closed):
     return full
 
 
-def closed_layer(l, closed):
+def closed_layer(l, closed, zone_only=False):
     a = np.asarray(Image.open(MODEL / l["file"]).convert("RGBA")).astype(float)
     R, B, A = a[..., 0], a[..., 2], a[..., 3]
     lum = a[..., :3].mean(-1)
@@ -114,6 +114,8 @@ def closed_layer(l, closed):
     al = w + ao * (1 - w)
     out[..., :3] = (fill * w + out[..., :3] * ao * (1 - w)) / np.maximum(al, 1e-6)
     out[..., 3] = al[..., 0] * 255
+    if zone_only:
+        return (hole * wcol[None, :]) > 0
     # 閉じ目の線を重ねる
     ln = closed_line(l, closed)
     la = ln[..., 3:] / 255
