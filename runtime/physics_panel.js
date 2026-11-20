@@ -19,8 +19,57 @@ export function mountPhysicsPanel(puppet, box, modelName) {
   const orig = JSON.parse(JSON.stringify(S));
   const inputs = [];
   const head = document.createElement('div');
-  head.innerHTML = '<b>振り子(揺れもの)</b><div class="note">キャラをつかんで横に揺さぶると髪が揺れます</div>';
+  head.innerHTML = '<b>振り子(揺れもの)</b><div class="note">キャラか下の振り子の図をつかんで横に揺さぶると髪が揺れます</div>';
   box.appendChild(head);
+
+  // 振り子のプレビュー(Cubism の物理演算の設定と同じ図): 黒 = 根元、青 = 節。根元はつかんだ横の動きで動く
+  const sel = document.createElement('select');
+  for (const n in S) sel.add(new Option(`${n}${S[n].chain ? `(${S[n].chain} 節)` : ''}`, n));
+  sel.value = S.tailL ? 'tailL' : Object.keys(S)[0];
+  const pv = document.createElement('canvas');
+  pv.style.cssText = 'width:100%;height:220px;display:block;margin:4px 0;background:#fff;border:1px solid #0002;border-radius:6px';
+  box.append(sel, pv);
+  const view = { scale: 1 };
+  const draw = () => {
+    requestAnimationFrame(draw);
+    if (!pv.isConnected || !pv.clientWidth) return;
+    const dpr = devicePixelRatio || 1, W = pv.clientWidth, H = pv.clientHeight;
+    if (pv.width !== Math.round(W * dpr)) { pv.width = Math.round(W * dpr); pv.height = Math.round(H * dpr); }
+    const g = pv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.font = '12px system-ui';
+    const s = puppet.springs[sel.value], c = s.cfg;
+    const len = c.tipY - c.rootY;
+    const top = 48;
+    view.scale = (H - top - 20) / len;
+    const ox = W / 2, sx = (puppet.shakeX || 0) * view.scale;
+    // 方眼
+    g.strokeStyle = '#0000000f'; g.lineWidth = 1;
+    for (let x = ox % 16; x < W; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+    g.strokeStyle = '#00000030';
+    g.beginPath(); g.moveTo(ox, 0); g.lineTo(ox, H); g.stroke();
+    g.beginPath(); g.moveTo(0, top); g.lineTo(W, top); g.stroke();
+    // 節の位置: 縦は根元からの長さ、横は根元の動き + 振り子のずれ
+    const N = s.co ? c.chain : 1;
+    const pts = [];
+    for (let j = 0; j <= N; j++) {
+      const off = s.co ? s.co[j] : (j ? s.out : 0);
+      pts.push([ox + sx + off * view.scale, top + (j / N) * len * view.scale]);
+    }
+    g.strokeStyle = '#555'; g.lineWidth = 2;
+    g.beginPath(); pts.forEach(([x, y], j) => (j ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+    pts.forEach(([x, y], j) => {
+      g.fillStyle = j ? '#2f7de1' : '#111';
+      g.beginPath(); g.arc(x, y, j ? 5 : 6, 0, Math.PI * 2); g.fill();
+      if (j) { g.fillText(String(j), x + 8, y + 4); }
+    });
+    const tip = pts[N], ang = Math.atan2(tip[0] - pts[0][0], tip[1] - pts[0][1]) * 180 / Math.PI;
+    g.fillStyle = '#222';
+    g.fillText(`Scale: ${view.scale.toFixed(2)}`, 8, 16);
+    g.fillText(`Angle: ${ang.toFixed(1)}`, 8, 32);
+  };
+  draw();
 
   for (const g of GROUPS) {
     const [a, b] = g.keys;
@@ -64,14 +113,10 @@ export function mountPhysicsPanel(puppet, box, modelName) {
   };
   mk('首を振って試す', () => move('angleX', 1.4));
   mk('首を傾げて試す', () => move('angleZ', 1.6));
-  // キャラをつかんで横に揺さぶる(Cubism の物理演算のプレビューと同じ)。離すと真ん中へなめらかに戻る
+  // つかんで横に揺さぶる(キャラ本体と振り子のプレビューの両方)。離すと真ん中へなめらかに戻る
   const cv = puppet.canvas;
   let drag = null, back = 0;
   const place = (x) => { puppet.shakeX = x; cv.style.transform = x ? `translateX(${x * cv.clientWidth / puppet.W}px)` : ''; };
-  cv.style.touchAction = 'none';
-  cv.style.cursor = 'grab';
-  cv.addEventListener('pointerdown', (e) => { cancelAnimationFrame(back); drag = { x0: e.clientX, s0: puppet.shakeX || 0 }; cv.setPointerCapture(e.pointerId); });
-  cv.addEventListener('pointermove', (e) => { if (drag) place(drag.s0 + (e.clientX - drag.x0) * puppet.W / cv.clientWidth); });
   const drop = () => {
     if (!drag) return;
     drag = null;
@@ -84,8 +129,17 @@ export function mountPhysicsPanel(puppet, box, modelName) {
     };
     back = requestAnimationFrame(step);
   };
-  cv.addEventListener('pointerup', drop);
-  cv.addEventListener('pointercancel', drop);
+  // modelPerCss(): 画面の 1px がモデルの何 px か
+  const grab = (el, modelPerCss) => {
+    el.style.touchAction = 'none';
+    el.style.cursor = 'grab';
+    el.addEventListener('pointerdown', (e) => { cancelAnimationFrame(back); drag = { x0: e.clientX, s0: puppet.shakeX || 0 }; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', (e) => { if (drag) place(drag.s0 + (e.clientX - drag.x0) * modelPerCss()); });
+    el.addEventListener('pointerup', drop);
+    el.addEventListener('pointercancel', drop);
+  };
+  grab(cv, () => puppet.W / cv.clientWidth);
+  grab(pv, () => 1 / view.scale);
 
   mk('元に戻す', () => {
     for (const n in orig) Object.assign(S[n], orig[n]);
