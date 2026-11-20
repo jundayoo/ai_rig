@@ -14,6 +14,8 @@
             --debug 絵.png で、切る線と関節を重ねた絵を出す
   rest --rev 版:  腕を下ろした姿が、腕を付ける前の版(BASE)と同じ絵か。つなぎ目の円と、描き足した所(腕の下の端)は外して測る。外れ = 終了コード 1
   seams --rev 版: 肩・肘をいろんな角度に回して、関節の芯(下ろした姿で関節から輪郭までの距離の円)に透明な点(すき間)が無いか。外れ = 終了コード 1
+  shape: 袖の形(肩の角度ごとの 下の縁・上の縁)を見本から測って rig.json の arms.<側>.shape に書く
+  refs --rev 版 [--out 絵]: 角度ごとの見本(arms.src.json の refs)と、同じ角度にした今の腕を比べる(服の輪郭の重なり・ずれ・足りない所・肩の線・手の位置)
   frames --rev 版: 身振り(rig.json の gestures)を 0.1 秒ごとに撮り、手が画面の外に出ていないか・目と口に重なっていないか。外れ = 終了コード 1
 
 使い方(ai_rig の中で): uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_arms.py <サブコマンド>
@@ -159,6 +161,20 @@ def register(a):
         res = np.linalg.norm((p1 @ M[:, :2].T + M[:, 2]) - p2, axis=1)[inl.ravel() == 1]
         print(f"{n}: 合った点 {int(inl.sum())}/{len(good)} 倍率 {np.hypot(M[0,0], M[1,0]):.4f} ずれの中央値 {np.median(res):.2f}px")
         C["reg"][n] = [[round(float(v), 6) for v in r] for r in M]
+    # 角度ごとの見本(refs): 動かした腕の側は合わないので、反対側と顔・胴(keepX より先)の点だけで合わせる
+    C["reg"].setdefault("refs", {})
+    for R in C.get("refs", []):
+        src = cv2.imread(str(ROOT / R["file"]))
+        k1, d1 = sift.detectAndCompute(cv2.cvtColor(src, cv2.COLOR_BGR2GRAY), None)
+        kx = R.get("keepX", 360)
+        ok = (lambda x: x > kx) if R["side"] == "r" else (lambda x: x < W - kx)
+        good = [p for p, q in cv2.BFMatcher().knnMatch(d1, d2, k=2) if p.distance < 0.75 * q.distance and ok(k2[p.trainIdx].pt[0])]
+        p1 = np.float32([k1[g.queryIdx].pt for g in good]); p2 = np.float32([k2[g.trainIdx].pt for g in good])
+        cv2.setRNGSeed(7)
+        M, inl = cv2.estimateAffinePartial2D(p1, p2, method=cv2.RANSAC, ransacReprojThreshold=2.0)
+        res = np.linalg.norm((p1 @ M[:, :2].T + M[:, 2]) - p2, axis=1)[inl.ravel() == 1]
+        print(f"見本 {R['file'].split('/')[-1]}: 合った点 {int(inl.sum())}/{len(good)} 倍率 {np.hypot(M[0,0], M[1,0]):.4f} 回り {np.degrees(np.arctan2(M[1,0], M[0,0])):.2f}° ずれの中央値 {np.median(res):.2f}px")
+        C["reg"]["refs"][R["file"]] = [[round(float(v), 6) for v in r] for r in M]
     # 腕ごとの細かいずれ: 今の絵の袖(つなぐ所の少し上)を、写した絵の中で ±8px 探す
     ext = cv2.cvtColor(np.uint8(warp(C["art"]["ext"], C["reg"]["ext"])[..., :3]), cv2.COLOR_RGB2GRAY)
     cur = cv2.cvtColor(rest, cv2.COLOR_BGR2GRAY)
@@ -317,6 +333,9 @@ def cut(a):
     m["layers"][at:at] = new
     (MODEL / "model.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n")
     rig = json.loads((MODEL / "rig.json").read_text())
+    for s2 in SIDES:                                                            # 袖の形(shape。道具 shape が書く)は残す
+        for kk in ("shape", "web"):
+            if kk in rig.get("arms", {}).get(s2, {}): joints[s2][kk] = rig["arms"][s2][kk]
     rig["arms"] = joints
     rig["_armsDoc"] = ("腕の関節(下ろした姿の位置。絵から測った。元は arms.src.json、道具 kf_arms.py cut が書く)。shoulder/elbow/wrist = 回す中心、"
                        "elbowR/shoulderR = つなぎ目の重なりの半径(点検 kf_arms.py seams が見る円)。"
@@ -516,6 +535,280 @@ def frames(a):
     return 1 if bad else 0
 
 
+VIEW = [-760, -640, 2200, 2040]     # 見本と比べる時に映す範囲(モデルの座標。上げた腕が画面の外へ出る分も入る)
+
+
+def warp_view(path, M):
+    """見本の絵を VIEW の範囲に写す(RGB。外は白)"""
+    import cv2
+    src = cv2.imread(str(ROOT / path))
+    M = np.float32(M).copy(); M[0, 2] -= VIEW[0]; M[1, 2] -= VIEW[1]
+    s = float(np.hypot(M[0, 0], M[1, 0]))
+    w = cv2.warpAffine(src, M, (VIEW[2], VIEW[3]), flags=cv2.INTER_AREA if s < 0.8 else cv2.INTER_LANCZOS4, borderValue=(255, 255, 255))
+    return np.float32(w[..., ::-1])
+
+
+def ref_masks(rgb, side):
+    """見本の絵から、服(黒い布と水色の線。胴につながった所)と、上げた腕の手(肌)を拾う"""
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    cloth = (mx < 125) | ((rgb[..., 2] > 140) & (rgb[..., 0] < 140) & (rgb[..., 2] - rgb[..., 0] > 60))
+    seed = np.zeros(cloth.shape, bool); seed[700 - VIEW[1]:720 - VIEW[1], 470 - VIEW[0]:490 - VIEW[0]] = True
+    cloth = ndi.binary_fill_holes(keep_cc(ndi.binary_opening(cloth, iterations=1), seed))
+    skin = ~(mn > 246) & ~is_hair(rgb) & ~cloth & (mx > 150) & ((rgb[..., 0] - rgb[..., 2]) < 90)
+    lab, n = ndi.label(ndi.binary_opening(skin, iterations=2))
+    best, hand = 0, np.zeros(cloth.shape, bool)
+    for i in range(1, n + 1):
+        m = lab == i; area = int(m.sum())
+        if area < 600: continue
+        cy, cx = ndi.center_of_mass(m); cx += VIEW[0]; cy += VIEW[1]
+        if np.hypot(cx - 482, cy - 330) < 230: continue                      # 顔・首
+        if (cx > 600 if side == "r" else cx < 360) and cy > 1000: continue      # 下ろしたままの反対の手
+        if not ndi.binary_dilation(m, iterations=6)[cloth].any(): continue      # 袖口に付いていない肌は手ではない
+        if area > best: best, hand = area, ndi.binary_fill_holes(m)
+    return cloth, hand
+
+
+NPROF = 21
+
+
+def edge_profile(m, sh, c, sg):
+    """腕だけの形 m(VIEW の範囲)で、軸(肩 sh → c)に直角な断面の 下の縁・上の縁(軸からの距離 px。外側が +)を、軸に沿って NPROF 個"""
+    v = c - sh; L = float(np.linalg.norm(v)); u = v / L; n = np.float32([-u[1], u[0]]) * sg
+    out = np.full((NPROF, 2), np.nan, np.float32)
+    k = np.arange(-300, 301)
+    for i, t in enumerate(np.linspace(0, 1, NPROF)):
+        q = sh + v * t
+        xs = np.clip(np.round(q[0] + n[0] * k - VIEW[0]).astype(int), 0, VIEW[2] - 1); ys = np.clip(np.round(q[1] + n[1] * k - VIEW[1]).astype(int), 0, VIEW[3] - 1)
+        on = m[ys, xs]
+        if not on.any(): continue
+        j = 300
+        if not on[j]:
+            idx = np.where(on)[0]; j = int(idx[np.abs(idx - 300).argmin()])
+        lo = hi = j
+        while lo > 0 and on[lo - 1]: lo -= 1
+        while hi < 600 and on[hi + 1]: hi += 1
+        out[i] = (lo - 300, hi - 300)
+    return out, L
+
+
+def shape(a):
+    """袖の形を見本から測って rig.json の arms.<側>.shape に書く(runtime/arms.js の shapeWarp が読む)。
+    見本ごとに: 服の形から胴(今のリグの胴を 5px 太らせた物)を引いて腕だけにし、軸(肩 → 手の真ん中)に直角な断面の 下の縁・上の縁 を測る。
+    腕の長さの違い(見本の絵ごとのばらつき)は、下ろした腕の長さに合わせて割る。付け根(t < root)は胴と混ざるので最初に測れた所の値、
+    手首の近く(t > tip)は下ろした形のまま。見本の無い側(左腕)は、見本のある側の「下ろした形からの差」を写す"""
+    import asyncio
+    Page = _page()
+    C = cfg_load(); rig = json.loads((MODEL / "rig.json").read_text())
+    for s in SIDES:
+        rig["arms"][s].pop("shape", None); rig["arms"][s].pop("web", None)      # 測る時は形の変形なしで
+
+    async def run():
+        res = {}
+        async with Page() as pg:
+            await pg.puppet("now", None)
+            await pg.ev("(()=>{const p=window.__kfq.now;for(const s of ['r','l']){delete p.rig.arms[s].shape;delete p.rig.arms[s].web}return 1})()")
+
+            async def cover(names):
+                await pg.pose("now", {}, pre=only_js(names))
+                c = np.asarray(await pg.shot_view("now", VIEW))[..., 3] >= 128
+                await pg.ev(RESTORE_JS); return c
+            torso = ndi.binary_dilation(await cover(["topwear"]), iterations=5)
+            for s in SIDES:
+                sg = 1 if s == "r" else -1
+                sh = np.float32(rig["arms"][s]["shoulder"])
+                c0 = np.float32(ndi.center_of_mass(await cover([f"hand_rest-{s}"]))[::-1]) + VIEW[:2]
+                p0, L0 = edge_profile(await cover([f"arm_upper-{s}", f"arm_fore-{s}"]), sh, c0, sg)
+                keys = []
+                for R in C.get("refs", []):
+                    if R["side"] != s or R.get("joint") != "shoulder": continue
+                    rc, rh = ref_masks(warp_view(R["file"], C["reg"]["refs"][R["file"]]), s)
+                    c1 = np.float32(ndi.center_of_mass(rh)[::-1]) + VIEW[:2]
+                    v0, v1 = c0 - sh, c1 - sh
+                    ang = float(np.degrees(np.arctan2(v0[0] * v1[1] - v0[1] * v1[0], v0 @ v1))) * sg
+                    pr, L = edge_profile(rc & ~torso, sh, c1, sg)
+                    keys.append((ang, pr * (L0 / L), R["file"].split("/")[-1], L))
+                res[s] = (c0, p0, sorted(keys, key=lambda k: k[0]))
+            # 脇の布: 行ごとの、今の胴の縁 − 見本の服の縁(胴から外へたどった端)。腕が通っている行(cap より大きい)は、すぐ下の測れた行の値
+            tor = await cover(["topwear"])
+            Wc = C["shape"]; webs = {}
+            for s in SIDES:
+                sg = 1 if s == "r" else -1
+                sh = np.float32(rig["arms"][s]["shoulder"])
+                ys = list(range(int(sh[1]) + Wc["webFromDy"], 951, 20)) + [955]
+                mid = 483 - VIEW[0]
+
+                def edge(m, y):
+                    row = m[y - VIEW[1]]; x = mid
+                    while 0 < x < VIEW[2] - 1 and row[x - sg]: x -= sg
+                    return x + VIEW[0]
+                E = [edge(tor, y) for y in ys]
+                keys = []
+                for R in C.get("refs", []):
+                    if R["side"] != s or R.get("joint") != "shoulder": continue
+                    rc, rh = ref_masks(warp_view(R["file"], C["reg"]["refs"][R["file"]]), s)
+                    ang = next(k[0] for k in res[s][2] if k[2] == R["file"].split("/")[-1])
+                    d = np.float32([(E[i] - edge(rc, y)) * sg for i, y in enumerate(ys)])
+                    ok = d <= Wc["webCap"]
+                    last = 0.0
+                    for i in range(len(ys) - 1, -1, -1):                        # 下から上へ: 腕の行は下の値を持ち上げる
+                        if ok[i]: last = max(0.0, float(d[i]))
+                        d[i] = last
+                    if not ok.any(): d[:] = 0
+                    keys.append((ang, ndi.gaussian_filter1d(d, 1.0, mode="nearest")))
+                webs[s] = (ys, E, sorted(keys, key=lambda k: k[0]))
+            res["web"] = webs
+        return res
+    res = asyncio.run(run())
+    webs = res.pop("web")
+    T = np.linspace(0, 1, NPROF)
+    root, tip = C["shape"]["root"], C["shape"]["tip"]
+
+    def clean(pr, rest):
+        pr = pr.copy()
+        i0 = int(np.argmax(T >= C["shape"]["rootFrom"]))
+        pr[:i0] = pr[i0]                                                        # 付け根: 胴と混ざる所は、最初に測れた所の値
+        far = (T > tip[0]) | np.isnan(pr[:, 0])
+        pr[far] = rest[far]                                                     # 手首の近く・測れない所: 下ろした形のまま
+        for c in (0, 1):
+            pr[:, c] = ndi.gaussian_filter1d(ndi.median_filter(pr[:, c], 3, mode="nearest"), 0.8, mode="nearest")
+        return pr
+    src = next((s for s in SIDES if res[s][2]), None)
+    for s in SIDES:
+        c0, p0, keys = res[s]
+        p0 = np.where(np.isnan(p0), np.nanmedian(p0, axis=0), p0)
+        if not keys and src:                                                    # 見本の無い側: 見本のある側の、下ろした形からの差を写す
+            q0 = np.where(np.isnan(res[src][1]), np.nanmedian(res[src][1], axis=0), res[src][1])
+            keys = [(ang, p0 + (clean(pr, q0) - q0), f + "(反対側から写した)", L) for ang, pr, f, L in res[src][2]]
+            out = [{"angle": round(ang, 1), "lo": [round(float(v), 1) for v in pr[:, 0]], "hi": [round(float(v), 1) for v in pr[:, 1]], "ref": f} for ang, pr, f, L in keys]
+        else:
+            out = []
+            for ang, pr, f, L in keys:
+                pr = clean(pr, p0)
+                out.append({"angle": round(ang, 1), "lo": [round(float(v), 1) for v in pr[:, 0]], "hi": [round(float(v), 1) for v in pr[:, 1]], "ref": f})
+        rig["arms"][s]["shape"] = {"axis": [round(float(c0[0]), 1), round(float(c0[1]), 1)], "t": [round(float(t), 3) for t in T],
+                                   "rest": {"lo": [round(float(v), 1) for v in p0[:, 0]], "hi": [round(float(v), 1) for v in p0[:, 1]]},
+                                   "keys": out, "fade": {"root": root, "tip": tip}}
+        ys, E, wk = webs[s]
+        if not wk and src:                                                      # 見本の無い側: 量は見本のある側と同じ(縁は自分の胴の縁)
+            wk = webs[src][2]
+        rig["arms"][s]["web"] = {"y": ys, "edge": [int(v) for v in E], "width": C["shape"]["webWidth"],
+                                 "keys": [{"angle": round(ang, 1), "d": [round(float(v), 1) for v in d]} for ang, d in wk]}
+        rig["layers"]["topwear"]["armWeb"] = True
+        print(f"脇の布 {s}: " + " / ".join(f"{ang:.0f}° 外へ {d.min():.0f}〜{d.max():.0f}px" for ang, d in wk))
+        print(f"袖の形 {s}: 見本 {len(out)} 個(" + "・".join(f"{k['angle']:.0f}°" for k in out) + ")")
+        for k in out:
+            w0 = p0[:, 1] - p0[:, 0]; w1 = np.float32(k["hi"]) - np.float32(k["lo"])
+            print(f"  {k['angle']:.0f}°: 太さ(下ろした形 → 見本)1/4 の所 {w0[5]:.0f} → {w1[5]:.0f}・1/2 {w0[10]:.0f} → {w1[10]:.0f}・3/4 {w0[15]:.0f} → {w1[15]:.0f} px")
+    rig["_armShapeDoc"] = ("arms.<側>.web = 脇の布(腕を上げると胴の横の線が外へ出る量。y = 行、edge = その行の胴の縁の x、keys[].d = 角度ごとの外へ出る px、width = 縁からこの幅の布が伸びる)。layers.topwear.armWeb = この層にかける。"
+                           "arms.<側>.shape = 袖の形(F39。道具 kf_arms.py shape が角度ごとの見本から測って書く。手で直さない)。axis = 軸の先(下ろした手の真ん中)、t = 軸に沿った位置(0 = 肩)、"
+                           "rest / keys[].lo・hi = その位置での 下の縁・上の縁(軸からの距離 px。外側が +)、keys[].angle = 見本の肩の角度、fade = 付け根と手首の近くで変形を弱める範囲(t)")
+    (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
+
+
+def refs(a):
+    """角度ごとの見本(arms.src.json の refs。生成した絵)と、今の腕を同じ角度にした姿を比べて数字にする。
+    見本の腕の角度 = 肩の点から手の真ん中への向きが、下ろした姿から何度回ったか。リグの肩をその角度にして(肘・手首は 0)、
+    服の輪郭の重なり・輪郭のずれ・見本にあってリグに無い所(脇の布など)・その逆・肩の上の線の高さ・手の位置を出す。
+    --out 絵 で、リグの絵に見本の輪郭(赤)・足りない所(青)・余る所(黄)を重ねた絵を出す"""
+    import asyncio
+    Page = _page()
+    C = cfg_load(); rig = json.loads((MODEL / "rig.json").read_text())
+    cloth_layers = ["topwear"] + [f"arm_{k}-{s}" for k in ("upper", "fore") for s in SIDES]
+    YY, XX = np.mgrid[0:VIEW[3], 0:VIEW[2]]
+    MX, MY = XX + VIEW[0], YY + VIEW[1]                                        # モデルの座標
+
+    async def run():
+        rows, sheets = [], []
+        async with Page() as pg:
+            await pg.puppet("now", _rev(a))
+
+            async def cover(P, names):
+                await pg.pose("now", P, pre=only_js(names))
+                c = np.asarray(await pg.shot_view("now", VIEW))[..., 3] >= 128
+                await pg.ev(RESTORE_JS)
+                return c
+            for R in C.get("refs", []):
+                s = R["side"]; Pn = "arm" + s.upper() + "_"; J = rig["arms"][s]; sh = np.float32(J["shoulder"])
+                rgb = warp_view(R["file"], C["reg"]["refs"][R["file"]])
+                rc, rh = ref_masks(rgb, s)
+                if not rh.any():
+                    rows.append((R["file"], None)); continue
+                hands = [f"hand_rest-{s}"]
+                h0 = await cover({}, hands)
+                c0 = np.float32(ndi.center_of_mass(h0)[::-1]) + VIEW[:2]
+                c1 = np.float32(ndi.center_of_mass(rh)[::-1]) + VIEW[:2]
+                v0, v1 = c0 - sh, c1 - sh
+                ang = float(np.degrees(np.arctan2(v0[0] * v1[1] - v0[1] * v1[0], v0 @ v1))) * (1 if s == "r" else -1)
+                P = {Pn + "shoulder": ang}
+                gc = await cover(P, cloth_layers); gh = await cover(P, hands)
+                side = (MX < 470) if s == "r" else (MX > 490)                   # 動かした腕の側だけ比べる
+                side &= ~((MY >= 950) & ((MX > 150) if s == "r" else (MX < W - 150)))   # 画面の下(950 行より下)の胴は、モデルに絵が無いので比べない
+                A, B = rc & side, gc & side
+                iou = (A & B).sum() / max(1, (A | B).sum())
+                dB = ndi.distance_transform_edt(~(B ^ ndi.binary_erosion(B)))   # リグの輪郭までの距離
+                dA = ndi.distance_transform_edt(~(A ^ ndi.binary_erosion(A)))
+                ea, eb = (A ^ ndi.binary_erosion(A)) & side, (B ^ ndi.binary_erosion(B)) & side
+                d_ref, d_rig = dB[ea], dA[eb]
+                miss, extra = A & ~ndi.binary_dilation(B, iterations=3), B & ~ndi.binary_dilation(A, iterations=3)
+                gcen = np.float32(ndi.center_of_mass(gh)[::-1]) + VIEW[:2]
+
+                def pit(m):
+                    """脇(腕の下の線と胴の横の線が出会う角): 服の形のへこみ(凸包との差)のいちばん深い点。肩より下・腕の下の側だけ"""
+                    import cv2
+                    pts = cv2.findNonZero(m.astype(np.uint8))
+                    hull = np.zeros(m.shape, np.uint8); cv2.fillConvexPoly(hull, cv2.convexHull(pts), 1)
+                    dent = (hull > 0) & ~m & (MY > sh[1] - 20)
+                    lab, n = ndi.label(dent)
+                    if not n: return np.float32([np.nan, np.nan])
+                    big = lab == (1 + int(np.argmax(ndi.sum(dent, lab, range(1, n + 1)))))
+                    depth = ndi.distance_transform_edt(hull > 0) * big
+                    y, x = np.unravel_index(int(depth.argmax()), depth.shape)
+                    return np.float32([x + VIEW[0], y + VIEW[1]])
+
+                def width(m, c, t):
+                    """腕の太さ: 肩の点から手の真ん中へ t(0〜1)進んだ所で、腕の向きに直角に服を横切る長さ"""
+                    v = c - sh; L = np.linalg.norm(v); u = v / L; nrm = np.float32([-u[1], u[0]]); q = sh + v * t
+                    k = np.arange(-260, 261)
+                    xs = np.round(q[0] + nrm[0] * k - VIEW[0]).astype(int); ys = np.round(q[1] + nrm[1] * k - VIEW[1]).astype(int)
+                    on = m[np.clip(ys, 0, VIEW[3] - 1), np.clip(xs, 0, VIEW[2] - 1)]
+                    i = 260                                                # 真ん中から、服が切れる所まで両側へ
+                    lo = hi = i
+                    while lo > 0 and on[lo - 1]: lo -= 1
+                    while hi < len(on) - 1 and on[hi + 1]: hi += 1
+                    return float(hi - lo + 1) if on[i] else 0.0
+                pa, pb = pit(A), pit(B)
+                rows.append((R["file"].split("/")[-1], dict(ang=ang, iou=iou, ref_mean=d_ref.mean(), ref_p95=np.percentile(d_ref, 95), ref_max=d_ref.max(),
+                             rig_p95=np.percentile(d_rig, 95), miss=int(miss.sum()), extra=int(extra.sum()), pit=(pa - sh, pb - sh),
+                             w=[(width(rc, c1, t), width(gc, gcen, t)) for t in (0.25, 0.5, 0.75)],
+                             hand=float(np.hypot(*(gcen - c1))), length=float(np.linalg.norm(v1) / np.linalg.norm(gcen - sh)))))
+                if a.out:
+                    await pg.pose("now", P)
+                    im = np.asarray((await pg.shot_view("now", VIEW, bg=(1, 1, 1, 1))).convert("RGB"), np.float32)
+                    im[miss] = im[miss] * 0.4 + np.float32([40, 90, 255]) * 0.6
+                    im[extra] = im[extra] * 0.4 + np.float32([255, 220, 0]) * 0.6
+                    im[ndi.binary_dilation(rc ^ ndi.binary_erosion(rc), iterations=1)] = (255, 0, 0)
+                    x0, x1 = (0, 1300) if s == "r" else (VIEW[2] - 1300, VIEW[2])
+                    sheets.append((np.hstack([rgb[:, x0:x1], im[:, x0:x1]]), f"{R['file'].split('/')[-1]}  {ang:.0f} 度"))
+        return rows, sheets
+    rows, sheets = asyncio.run(run())
+    print("| 見本 | 腕の角度 | 服の重なり(IoU) | 見本の輪郭 → リグ 平均 / 95% / 最大 px | リグの輪郭 → 見本 95% px | 足りない px²(見本にあってリグに無い) | 余る px² | 脇の位置(肩の点から。見本 / リグ) | 腕の太さ 1/4・1/2・3/4 の所(見本 / リグ)px | 腕の長さ 見本 ÷ リグ |")
+    print("|---|---|---|---|---|---|---|---|---|---|")
+    for f, r in rows:
+        if r is None: print(f"| {f} | 手が拾えない | | | | | | | | |"); continue
+        pa, pb = r["pit"]
+        print(f"| {f} | {r['ang']:.1f}° | {r['iou']:.3f} | {r['ref_mean']:.1f} / {r['ref_p95']:.1f} / {r['ref_max']:.0f} | {r['rig_p95']:.1f} | {r['miss']} | {r['extra']} | "
+              f"({pa[0]:+.0f},{pa[1]:+.0f}) / ({pb[0]:+.0f},{pb[1]:+.0f}) | " + "・".join(f"{x:.0f}/{y:.0f}" for x, y in r["w"]) + f" | {r['length']:.3f} |")
+    if a.out and sheets:
+        from PIL import ImageDraw, ImageFont
+        hs = [Image.fromarray(np.uint8(x)).resize((x.shape[1] // 2, x.shape[0] // 2), Image.LANCZOS) for x, _ in sheets]
+        o = Image.new("RGB", (max(h.width for h in hs), sum(h.height for h in hs)), "white"); y = 0
+        f = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", 28)
+        for h, (_, t) in zip(hs, sheets):
+            o.paste(h, (0, y)); ImageDraw.Draw(o).text((16, y + 12), t + " 左=見本 右=リグ(赤=見本の輪郭 青=足りない 黄=余る)", fill=(0, 0, 0), font=f); y += h.height
+        o.save(a.out)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -525,8 +818,10 @@ def main():
     p = sub.add_parser("seams"); p.add_argument("--rev", default="work")
     p.add_argument("--only", nargs="+", help="点検そのものの確かめ用: このレイヤーだけ描く(例: arm_fore-r だけ → すき間が出るはず)")
     p = sub.add_parser("frames"); p.add_argument("--rev", default="work"); p.add_argument("--out", help="コマの絵の置き場所(NAME が身振りの名前に替わる)")
+    p = sub.add_parser("refs"); p.add_argument("--rev", default="work"); p.add_argument("--out")
+    sub.add_parser("shape")
     a = ap.parse_args()
-    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames}[a.cmd](a) or 0)
+    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames, "refs": refs, "shape": shape}[a.cmd](a) or 0)
 
 
 if __name__ == "__main__":

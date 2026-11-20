@@ -5,11 +5,60 @@ const rot = (p, c, deg) => {
   p[0] = c[0] + dx * cs - dy * sn; p[1] = c[1] + dx * sn + dy * cs;
 };
 
+// 袖の形(J.shape。道具 kf_arms.py shape が角度ごとの見本から測って書く): 肩の角度ごとに、腕の軸(肩 → axis)に直角な向きの
+// 下の縁 lo・上の縁 hi(軸からの距離 px。外側が +)を持つ。下ろした形 rest の縁の間の割合を保ったまま、その角度の縁の間へ移す。
+// 腕を上げると袖の布が下へたるんで太く見える・付け根が広がる、を見本どおりに出す(固い部品を回すだけだと細い棒のままになる)
+const sstep = (a, b, x) => { const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return t * t * (3 - 2 * t); };
+const at = (T, V, t) => {
+  if (t <= T[0]) return V[0];
+  const n = T.length - 1;
+  if (t >= T[n]) return V[n];
+  let i = 1; while (T[i] < t) i++;
+  return V[i - 1] + (V[i] - V[i - 1]) * (t - T[i - 1]) / (T[i] - T[i - 1]);
+};
+export function shapeWarp(x, y, J, angle, out) {
+  out[0] = x; out[1] = y;
+  const S = J.shape;
+  if (!S || !(angle > 0) || !S.keys.length) return out;
+  const sx = J.shoulder[0], sy = J.shoulder[1], vx = S.axis[0] - sx, vy = S.axis[1] - sy, L = Math.hypot(vx, vy);
+  const ux = vx / L, uy = vy / L, sg = J.side === 'l' ? -1 : 1, nx = -uy * sg, ny = ux * sg;      // n = 軸に直角で外側が +
+  const t = ((x - sx) * ux + (y - sy) * uy) / L, n = (x - sx) * nx + (y - sy) * ny;
+  const w = sstep(S.fade.root[0], S.fade.root[1], t) * (1 - sstep(S.fade.tip[0], S.fade.tip[1], t));
+  if (w <= 0) return out;
+  // 角度の前後の見本(0 度 = 下ろした形)
+  let k = 0; while (k < S.keys.length && S.keys[k].angle < angle) k++;
+  const A = k === 0 ? { angle: 0, lo: S.rest.lo, hi: S.rest.hi } : S.keys[k - 1], B = S.keys[Math.min(k, S.keys.length - 1)];
+  const f = B.angle > A.angle ? Math.min(1, (angle - A.angle) / (B.angle - A.angle)) : 1;
+  const lo0 = at(S.t, S.rest.lo, t), hi0 = at(S.t, S.rest.hi, t);
+  const lo = at(S.t, A.lo, t) + (at(S.t, B.lo, t) - at(S.t, A.lo, t)) * f, hi = at(S.t, A.hi, t) + (at(S.t, B.hi, t) - at(S.t, A.hi, t)) * f;
+  const n2 = lo + (n - lo0) / (hi0 - lo0) * (hi - lo), d = (n2 - n) * w;
+  out[0] = x + nx * d; out[1] = y + ny * d;
+  return out;
+}
+
+// 脇の布(J.web。道具 kf_arms.py shape が見本から測って書く): 腕を上げると、袖の付け根の布に引かれて胴の横の線が外へ出る。
+// 胴の点 (x, y) の横の動き(px)を返す。行 y ごとに 胴の縁の x(edge)と、角度ごとの外へ出る量(keys[].d)を持つ。
+// 縁の点は全部の量・縁から width だけ内側で 0(その間の布が伸びる)。縁より外の点(輪郭の線)は縁と同じ量
+export function webShift(x, y, J, angle) {
+  const Wb = J.web;
+  if (!Wb || !(angle > 0) || !Wb.keys.length) return 0;
+  const Y = Wb.y, n = Y.length - 1;
+  if (y < Y[0] || y > Y[n]) return 0;
+  let k = 0; while (k < Wb.keys.length && Wb.keys[k].angle < angle) k++;
+  const A = k === 0 ? null : Wb.keys[k - 1], B = Wb.keys[Math.min(k, Wb.keys.length - 1)];
+  const a0 = A ? A.angle : 0, f = B.angle > a0 ? Math.min(1, (angle - a0) / (B.angle - a0)) : 1;
+  const d0 = A ? at(Y, A.d, y) : 0, d = d0 + (at(Y, B.d, y) - d0) * f;
+  const sg = J.side === 'l' ? -1 : 1, inward = (x - at(Y, Wb.edge, y)) * sg;            // 縁から内側へ何 px か
+  const w = inward <= 0 ? 1 : inward >= Wb.width ? 0 : 1 - inward / Wb.width;
+  return -sg * d * w + 0;       // + 0: −0 を 0 にそろえる
+}
+
 // seg: 'upper'(上腕)| 'fore'(前腕)| 'hand'(手)。J: { side: 'r' | 'l', shoulder, elbow, wrist }。ang: { shoulder, elbow, wrist, short }
 export function armPoint(x, y, seg, J, ang, out) {
   // 画面の座標は y が下向き = rot の + は見た目で時計回り。右腕は +、左腕は −
   // 下ろした姿の座標のまま 手首 → 肘 → 肩 の順に回す(先の関節から回すと、親の回転に子がついて行く)
   const s = J.side === 'l' ? -1 : 1, p = [x, y];
+  if (J.shape && seg !== 'hand') shapeWarp(x, y, J, ang.shoulder, p);     // 袖の形(回す前の座標で)
   if (seg === 'hand') rot(p, J.wrist, s * ang.wrist);
   // short(0〜1): 前腕がこちら(見ている人の方)へ向いて短く見える分。前腕は肘 → 手首の向きにだけ縮め、手は形を変えずに手首について行く。
   // 腕を上げる途中で入れると、手が体の近くを通って上がる(入れないと、前腕が真横へ大きく振れて画面の外へ出る)

@@ -3,7 +3,7 @@
 // - 透過は premultiplied alpha(ONE, ONE_MINUS_SRC_ALPHA)
 // - 動きは rig.json の設定で決まる。パラメータは puppet.set(name, value)
 // - puppet.update(dt) は同じ dt の列なら同じ結果(乱数は種つき)
-import { armPoint, handAlpha } from './arms.js';
+import { armPoint, handAlpha, webShift } from './arms.js';
 import { GesturePlayer } from './gestures.js';
 
 export const PARAMS = {
@@ -186,6 +186,7 @@ attribute vec2 aRest;
 attribute vec2 aUV;
 attribute vec2 aClip;
 uniform vec2 uCanvas;
+uniform vec2 uOrigin;
 varying vec2 vUV;
 varying vec2 vRest;
 varying vec2 vClip;
@@ -193,7 +194,7 @@ void main() {
   vUV = aUV;
   vRest = aRest;
   vClip = aClip;
-  vec2 c = aPos / uCanvas * 2.0 - 1.0;
+  vec2 c = (aPos - uOrigin) / uCanvas * 2.0 - 1.0;
   gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
 }`;
 
@@ -661,7 +662,10 @@ export class Puppet {
     gl.clearColor(cc[0] * cc[3], cc[1] * cc[3], cc[2] * cc[3], cc[3]);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.prog);
-    gl.uniform2f(this.u.canvas, this.W, this.H);
+    // view: 映す範囲 [x, y, 幅, 高さ](モデルの座標)。無ければモデルの画面そのまま。画面の外へ出た腕なども撮れるように(点検の道具が使う)
+    const VW = this.view || [0, 0, this.W, this.H];
+    gl.uniform2f(this.u.canvas, VW[2], VW[3]);
+    gl.uniform2f(this.u.origin, VW[0], VW[1]);
     gl.uniform1f(this.u.bias, this.mipBias || 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -694,7 +698,7 @@ export class Puppet {
     this.prog = p;
     this.a = { pos: gl.getAttribLocation(p, 'aPos'), rest: gl.getAttribLocation(p, 'aRest'), uv: gl.getAttribLocation(p, 'aUV'), clip: gl.getAttribLocation(p, 'aClip') };
     this.u = {
-      canvas: gl.getUniformLocation(p, 'uCanvas'),
+      canvas: gl.getUniformLocation(p, 'uCanvas'), origin: gl.getUniformLocation(p, 'uOrigin'),
       tex: gl.getUniformLocation(p, 'uTex'),
       bias: gl.getUniformLocation(p, 'uBias'),
       alpha: gl.getUniformLocation(p, 'uAlpha'),
@@ -1254,6 +1258,15 @@ export class Puppet {
     }
     // 体(呼吸)と、首振りにつられて体も少しだけ同じ向きへ(body.angleX: 上の端 topY で px、下の端 bottomY で 0)
     const BA = r.body?.angleX;
+    // 脇の布(F39): 腕を上げると、胴の横の線が外へ引かれる(rig.json の arms.<側>.web。layers の armWeb: true の層 = 胴)
+    if (c.armWeb && r.arms) {
+      for (const sd of ['r', 'l']) {
+        const J = r.arms[sd];
+        if (!J || !J.web) continue;
+        if (J.side !== sd) J.side = sd;
+        x += webShift(x, y, J, S.v[sd === 'r' ? 'armR_shoulder' : 'armL_shoulder']);
+      }
+    }
     // 腕(F39): 肩 → 肘 → 手首を回してから、肩の高さの体の動き(呼吸・angleX)に固いまま乗せる(腕の中で体の動きの量を変えない = 部品がゆがまない)
     if (c.arm && r.arms) {
       const sd = c.arm.side, J = r.arms[sd], V = S.v, P = sd === 'r' ? 'armR_' : 'armL_';

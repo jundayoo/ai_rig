@@ -113,6 +113,16 @@ class Page:
         js = ("(()=>{const p=" + self._p(key) + f";p.clearColor=[{','.join(str(v) for v in bg)}];p.resize(Math.round(p.H*{scale}));p.render();return p.canvas.toDataURL('image/png')}})()")
         return Image.open(io.BytesIO(base64.b64decode((await self.ev(js)).split(",")[1])))
 
+    async def shot_view(self, key, box, scale=1.0, bg=(0, 0, 0, 0)):
+        """モデルの座標の箱 box = [x, y, 幅, 高さ] を撮る(画面の外も入る。puppet.js の view)。撮った後は元の画面に戻す"""
+        from PIL import Image
+        x, y, w, h = box
+        js = ("(()=>{const p=" + self._p(key) + f";p.clearColor=[{','.join(str(v) for v in bg)}];const cw=p.canvas.width,ch=p.canvas.height;"
+              f"p.view=[{x},{y},{w},{h}];p.canvas.width=Math.round({w}*{scale});p.canvas.height=Math.round({h}*{scale});p.render();"
+              "const u=p.canvas.toDataURL('image/png');p.view=null;p.canvas.width=cw;p.canvas.height=ch;return u})()")
+        d = await self.ev(js)
+        return Image.open(io.BytesIO(base64.b64decode(d.split(",", 1)[1])))
+
     async def points(self, key, items, values):
         """items = [[レイヤー名, x, y], ...] が、その値でどこに描かれるか(揺れものの分は無し)"""
         base = {"breath": 0, "angleX": 0, "angleY": 0, "angleZ": 0, "eyeOpenL": 1, "eyeOpenR": 1, "mouthOpen": 0}

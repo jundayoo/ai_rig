@@ -50,3 +50,65 @@ test('縮みと手首の回転を一緒に入れても、手は手首のまわ�
   // (260,950) = 手首の 50 下。手首 90 度 → 手首の左 50 = (210,900)。そこから前腕の縮み 0.5 の分(+5,−100)だけ動く
   near(armPoint(260, 950, 'hand', J, { shoulder: 0, elbow: 0, wrist: 90, short: 0.5 }, [0, 0]), [215, 800]);
 });
+
+// ---- 袖の形(shape): 肩の角度ごとに、腕の軸に直角な向きの 下の縁・上の縁 を見本の形に合わせる
+import { shapeWarp } from '../runtime/arms.js';
+// 軸 = 肩 (300,400) → (300,1000)(真下。長さ 600)。右腕なので 直角の向き n = 画面の左が +
+const SH = {
+  side: 'r', shoulder: [300, 400], elbow: [300, 700], wrist: [300, 1000],
+  shape: {
+    axis: [300, 1000], t: [0, 0.5, 1], rest: { lo: [-50, -50, -50], hi: [50, 50, 50] },
+    keys: [{ angle: 90, lo: [-80, -80, -80], hi: [60, 60, 60] }], fade: { root: [-0.1, 0.05], tip: [0.85, 0.97] },
+  },
+};
+test('角度 0 では形を変えない', () => near(shapeWarp(270, 700, SH, 0, [0, 0]), [270, 700]));
+test('形の無い腕(shape なし)は変えない', () => near(shapeWarp(270, 700, J, 90, [0, 0]), [270, 700]));
+test('見本の角度では、縁が見本の縁へ行く(腕の真ん中 t = 0.5)', () => {
+  near(shapeWarp(350, 700, SH, 90, [0, 0]), [380, 700]);     // 下の縁(n = −50 = 画面の右 50)→ −80
+  near(shapeWarp(250, 700, SH, 90, [0, 0]), [240, 700]);     // 上の縁(n = +50 = 画面の左 50)→ +60
+  near(shapeWarp(300, 700, SH, 90, [0, 0]), [310, 700]);     // 軸の上の点は、縁の間の同じ割合の所へ(−80〜60 の真ん中 = −10)
+});
+test('角度の途中は、下ろした形と見本の形の間', () => near(shapeWarp(350, 700, SH, 45, [0, 0]), [365, 700]));
+test('見本より大きい角度は、いちばん大きい見本の形のまま', () => near(shapeWarp(350, 700, SH, 150, [0, 0]), [380, 700]));
+test('手首の近く(tip の終わりより先)と、肩より根元側(root の始まりより手前)は変えない', () => {
+  near(shapeWarp(350, 990, SH, 90, [0, 0]), [350, 990]);
+  near(shapeWarp(350, 330, SH, 90, [0, 0]), [350, 330]);
+});
+test('軸に沿った位置(t)は変えない(直角の向きにだけ動かす)', () => {
+  const p = shapeWarp(340, 640, SH, 90, [0, 0]);
+  assert.ok(Math.abs(p[1] - 640) < 1e-6);
+});
+test('左腕は外側が画面の右(鏡の向き)', () => {
+  const L = { ...SH, side: 'l' };
+  near(shapeWarp(250, 700, L, 90, [0, 0]), [220, 700]);      // 左腕の下の縁(内側 = 画面の左 50)→ 80
+});
+
+// ---- 脇の布(web): 腕を上げると、胴の横の線が外へ引かれる
+import { webShift } from '../runtime/arms.js';
+const WB = { side: 'r', web: { y: [600, 800], edge: [300, 320], width: 40, keys: [{ angle: 90, d: [0, 0] }, { angle: 170, d: [40, 20] }] } };
+test('脇の布: 角度 0・web なしは動かない', () => {
+  assert.equal(webShift(300, 600, WB, 0), 0);
+  assert.equal(webShift(300, 600, J, 170), 0);
+});
+test('脇の布: 見本の角度で、胴の縁の点は見本の縁まで外へ(右腕 = 画面の左へ)', () => {
+  assert.equal(webShift(300, 600, WB, 170), -40);
+  assert.equal(webShift(320, 800, WB, 170), -20);
+  assert.equal(webShift(310, 700, WB, 170), -30);          // 行の間は、縁も量もつなぐ
+});
+test('脇の布: 縁から width だけ内側で 0 になる(その間はなめらかに減る)・縁より外は縁と同じ量', () => {
+  assert.equal(webShift(340, 600, WB, 170), 0);
+  assert.equal(webShift(400, 600, WB, 170), 0);
+  assert.equal(webShift(320, 600, WB, 170), -20);
+  assert.equal(webShift(290, 600, WB, 170), -40);
+});
+test('脇の布: 角度の途中は見本の間・行の範囲の外は動かない', () => {
+  assert.equal(webShift(300, 600, WB, 130), -20);
+  assert.equal(webShift(300, 500, WB, 170), 0);
+  assert.equal(webShift(300, 900, WB, 170), 0);
+});
+test('脇の布: 左腕は画面の右へ', () => {
+  const L = { side: 'l', web: { y: [600, 800], edge: [660, 640], width: 40, keys: [{ angle: 170, d: [40, 20] }] } };
+  assert.equal(webShift(660, 600, L, 170), 40);
+  assert.equal(webShift(640, 600, L, 170), 20);
+  assert.equal(webShift(620, 600, L, 170), 0);
+});
