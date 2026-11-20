@@ -35,7 +35,7 @@ band = np.zeros((H, W), bool)
 band[bottom - BAND + 1:] = True
 # 服の左右の縁から EDGE 画素の内側だけ消す(縁の裏の髪は、体が横に揺れた時の穴埋めに残す)
 from scipy import ndimage as ndi
-EDGE = 20
+EDGE = 120  # 2026-11-20: 髪の揺れの上限を 90px に広げたので 20 → 120(20 だと揺れた時に消した所が服の横からのぞいて穴に見えた)
 inner = ndi.binary_erosion(tw >= 128, structure=np.ones((1, 2 * EDGE + 1), bool), border_value=0)
 hidden = band & inner
 bh[..., 3][hidden] = 0

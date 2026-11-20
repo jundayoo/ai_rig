@@ -154,6 +154,9 @@
   }
  },
  "layers": {
+  "hair top": {
+   "role": "backHair"
+  },
   "back hair": {
    "role": "backHair",
    "springMix": {
@@ -796,12 +799,7 @@
   },
   "tailL": {
    "rootY": 231,
-   "tipY": 758,
-   "pin": [
-    758,
-    918,
-    0.6
-   ],
+   "tipY": 918,
    "rootX": 340,
    "hz": 0.6,
    "damping": 0.8,
@@ -813,12 +811,7 @@
   },
   "tailR": {
    "rootY": 231,
-   "tipY": 758,
-   "pin": [
-    758,
-    918,
-    0.6
-   ],
+   "tipY": 918,
    "rootX": 622,
    "hz": 0.67,
    "damping": 0.8,
