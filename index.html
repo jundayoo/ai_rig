@@ -189,6 +189,19 @@ for (const [name, c] of Object.entries(BGS)) {
   b.onclick = () => setBg(c);
   bgs.appendChild(b);
 }
+// 色の段(rig.json の color.<組>.levels)を切り替えるボタン。?hair=weak のように URL でも選べる(じゅん「ちょい弱も見たいな」)
+for (const [g, G] of Object.entries(puppet.rig.color || {})) {
+  const LV = { none: '今', weak: '弱', mid: '中', strong: '強' };
+  const row = document.createElement('div'); row.className = 'btns'; row.style.marginTop = '6px';
+  const btns = {};
+  const pick = (lv) => { puppet.setColor(g, lv === 'none' ? null : lv); for (const [k, b] of Object.entries(btns)) b.classList.toggle('on', k === lv); puppet.render(); };
+  for (const lv of ['none', ...Object.keys(G.levels || {})]) {
+    const b = document.createElement('button'); b.textContent = (g === 'hair' ? '髪 ' : g + ' ') + (LV[lv] || lv);
+    b.onclick = () => pick(lv); btns[lv] = b; row.appendChild(b);
+  }
+  bgs.parentNode.appendChild(row);
+  pick(q.get(g) || G.use || 'none');
+}
 
 addEventListener('pointermove', (e) => {
   if (!followOn) return;
