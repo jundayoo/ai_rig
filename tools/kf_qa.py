@@ -12,6 +12,7 @@
   diag: 斜めの目(見本 / 前 / 後 の絵・目の形の表・上下左右の目が --keep <版> と同じか)
   gaps: 前髪と後ろ髪の間の透け(空き)を、向き・かしげ・揺らした直後で数える(--out でいちばん透けた姿の拡大)
   outline: 髪の外の輪郭(行ごとの左右の端)の動きを見本と比べる(F18)。表と、--out で 見本 / 前(--before)/ 後 の 1 枚(青い点 = 見本どおりならここに来る線)
+  lockgap: 手前の側の横の房(前髪の絵)の内側の線と、顔の縁の間のすき間(px)。正面より増えたら、房が顔から離れている(F18)。--out で 前(--before)/ 後 の絵
   mirror: 左右の対(右↔左・右上↔左上・右下↔左下)と上・下で、動きが左右対称か(鏡に映した差 px)。--out で 対を並べた 見本 / 前(--before)/ 後 の 1 枚(F19)
   maxref: 向ける MAX は見本の向きまで(F17)。マウス追従の角で、見本に無い成分(かしげ angleZ・目線)がどれだけ足されているかの表。
           --out <mp4> で、角めぐりを「かしげ 今のまま / 半分 / 0」で並べた動画と、角 4 つの止め絵(同じ名前の .png)。値は変えない(動画の中だけ)
@@ -510,6 +511,60 @@ async def outline(args):
     sh.save(args.out); print("書いた:", args.out, sh.size, "(青い点 = あいの正面の輪郭に、見本の輪郭の動きを足した位置。輪郭がここに来れば見本どおり)")
 
 
+async def lockgap(args):
+    """手前の側の横の房と顔の縁の間のすき間の点検(F18。じゅん「右向いてるのに左の横髪が逆にいくっていうw」)。
+    耳より前に垂れる横の房は頭の前側にあるので、顔と同じ向きに動く。横を向いた時、手前の側(向いた向きと逆の側)の房が顔から離れると、間に耳や後ろ髪が見える。
+    顔の絵だけ・前髪の絵だけを別々に撮り、顔の縦の 60〜88%(目の下〜ほほ)の行ごとに、顔のいちばん外の画素から外へ、前髪の画素に当たるまでの px を数える
+    (顔の縁に前髪が重なっていれば 0)。正面(左右とも)の値を超えたら「離れた」"""
+    import numpy as np
+    only = lambda names: "for(const L of p.layers){if(L.meta.__o===undefined)L.meta.__o=L.meta.opacity??1;L.meta.opacity=" + json.dumps(names) + ".includes(L.name)?L.meta.__o:0}"
+    all_on = "for(const L of p.layers){if(L.meta.__o!==undefined)L.meta.opacity=L.meta.__o}"
+    poses = [("正面", {}, 0), ("右", {"angleX": 1}, 1), ("左", {"angleX": -1}, -1), ("右 0.5", {"angleX": 0.5}, 1), ("左 0.5", {"angleX": -0.5}, -1),
+             ("右上", {"angleX": 1, "angleY": 1}, 1), ("右下", {"angleX": 1, "angleY": -1}, 1), ("左上", {"angleX": -1, "angleY": 1}, -1), ("左下", {"angleX": -1, "angleY": -1}, -1),
+             ("右上 追従の角", {"angleX": 1, "angleY": 1, "angleZ": -0.25, "eyeX": 1, "eyeY": 1}, 1), ("右下 追従の角", {"angleX": 1, "angleY": -1, "angleZ": -0.25, "eyeX": 1, "eyeY": -1}, 1),
+             ("左上 追従の角", {"angleX": -1, "angleY": 1, "angleZ": 0.25, "eyeX": -1, "eyeY": 1}, -1), ("左下 追従の角", {"angleX": -1, "angleY": -1, "angleZ": 0.25, "eyeX": -1, "eyeY": -1}, -1)]
+    def gap(Fc, Hr, side):
+        """side: -1 = 画面左の側、+1 = 画面右の側。返り: (最大, 平均, すき間のある行の数, 行の数)"""
+        ys = np.nonzero(Fc.any(1))[0]; y0, y1 = ys.min(), ys.max(); out = []
+        for y in range(int(y0 + 0.60 * (y1 - y0)), int(y0 + 0.88 * (y1 - y0)), 3):
+            xs = np.nonzero(Fc[y])[0]
+            if not len(xs): continue
+            x = xs.min() if side < 0 else xs.max(); g = 0
+            while g < 80 and 0 <= x + side * g < Hr.shape[1] and not Hr[y, x + side * g]: g += 1
+            out.append(g)
+        out = np.array(out); return int(out.max()), float(out.mean()), int((out > 0).sum()), len(out)
+    async with Page() as pg:
+        pup = ([("前", "lb", args.before)] if args.before else []) + [("後", "la", None)]
+        for _, k, rev in pup: await pg.puppet(k, rev=rev)
+        res, tiles = {}, []
+        for name, params, turn in poses:
+            row = []
+            for nm, k, _ in pup:
+                await pg.pose(k, params); sh = lambda pre: pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];{pre};return 1}})()")
+                await sh(only(["face"])); Fc = np.asarray(await pg.shot(k, bg=(0, 0, 0, 0)))[..., 3] > 128
+                await sh(only(["front hair"])); Hr = np.asarray(await pg.shot(k, bg=(0, 0, 0, 0)))[..., 3] > 128
+                await sh(all_on)
+                res[nm, name] = [gap(Fc, Hr, sd) for sd in ((-1, 1) if turn == 0 else (-turn,))]
+                if args.out != "out.png" and name in ("右", "左", "右上", "左上", "右下", "左下"):
+                    row.append(label((await pg.shot(k)).convert("RGB").crop((250, 150, 714, 480)).resize((371, 264), Image.LANCZOS), f"{nm} {name}", size=20, fill=(220, 0, 60) if nm == "後" else (90, 90, 90)))
+            if row: tiles.append(row)
+    names = [nm for nm, _, _ in pup]; f = lambda g: f"{g[0]} / {g[1]:.1f} / {g[2]}"
+    print("手前の側の横の房と顔の縁の間のすき間(px。最大 / 平均 / すき間のある行の数。行 = 顔の縦の 60〜88% を 3px おき)。正面は 画面左の側・画面右の側\n")
+    print("| 向き | 手前の側 | " + " | ".join(f"あい {n}" for n in names) + " |\n|---|---|" + "---|" * len(names))
+    for name, _, turn in poses:
+        side = "左右とも" if turn == 0 else ("画面左" if turn > 0 else "画面右")
+        print(f"| {name} | {side} | " + " | ".join("・".join(f(g) for g in res[n, name]) for n in names) + " |")
+    base = {n: max(g[0] for g in res[n, "正面"]) for n in names}
+    for n in names:
+        over = [(name, res[n, name][0][0]) for name, _, t in poses if t and res[n, name][0][0] > base[n]]
+        print(f"\nあい {n}: 正面の最大 {base[n]}px を超えた向き = " + ("なし" if not over else "・".join(f"{a} {b}px" for a, b in over)))
+    if args.out != "out.png":
+        sh_ = Image.new("RGB", (371 * len(tiles[0]) * 2, 264 * 3), (255, 255, 255))
+        for i, row in enumerate(tiles):
+            for c, t in enumerate(row): sh_.paste(t, ((i % 2) * 371 * len(row) + c * 371, (i // 2) * 264))
+        sh_.save(args.out); print("書いた:", args.out, sh_.size)
+
+
 async def mirror(args):
     """左右対称の点検(F19。じゅん「左右の斜めの動きが違うわ」「反転したほうが間違いない」)。
     絵の上の点 P と、鏡に映した点 P'(軸 = rig の head.center の x)を取り、右向きのキーでの P の動きと、左向きのキーでの P' の動きを比べる(横は符号を逆に、縦はそのまま)。
@@ -838,7 +893,7 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap"])
     ap.add_argument("--before", help="shape / alive / compare / video / outline: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
@@ -846,7 +901,7 @@ if __name__ == "__main__":
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise

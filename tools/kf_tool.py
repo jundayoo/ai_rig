@@ -21,7 +21,8 @@ keyforms.src.json(手で書く元。models/ai4/):
   parts      { レイヤー名: { deformer, alpha, order } }(そのまま cubism.json に写す)
   landmarks  [{ name, layer, p: [x, y], q: { "1,0": [x, y] } か d: { "1,0": [dx, dy] }, w }](手で読んだ目印)
   adjust     [{ name, key, dq: [dx, dy], why }](自動の目印の目標を手で少し直す)
-  pins       [{ layer, points: [[x, y], ...], keys: [...], follow: f }](そのキーで動かさない点。follow があると「頭と一緒に動く点」)
+  pins       [{ layer, points: [[x, y], ...], keys: [...], follow: f, field }](そのキーで動かさない点。follow があると「頭と一緒に動く点」。
+             field = 動きの決め方: "outline"(既定。見本の髪の外の輪郭どおり = 後ろ髪の塊・頭のてっぺん)/ "head"(顔と同じ向き = 目の動き × ratio)/ "inside"(顔と同じ向き、ただし外の輪郭より外へ出ない = 耳より前に垂れる横の房))
   follow     { outline: { cols, rows }, ratio, neckY, tipY, tip, spread }(頭についた髪の動き。outline がある時は、見本の髪の外の輪郭(正面 → その向き)から測った場。
              無い時は 目の中心の動きの平均 × ratio。
              pins の hang: true(垂れた後ろ髪)は neckY より下で減らして毛先 tipY で tip 倍。spread = 上を向くと内へ・下を向くと外へ寄せる割合)
@@ -312,25 +313,37 @@ def follow_field(src, refs):
 
 
 def follow_motion(src, lms, refs=None):
-    """頭についた髪(後ろ髪の上の方・前髪の外の線・頭のてっぺんの髪)が頭と一緒に動く量。返り: ({キー: 点 p → [dx, dy]}, 測った記録)。
-    follow.outline がある時は、見本の髪の外の輪郭から測った場(follow_field。場所で違う。斜めの見本があれば斜めのキーも)。
-    無い時は、目の中心の動きの平均 × follow.ratio(どこでも同じ)"""
-    F = src.get("follow"); S = {}
+    """頭についた髪が頭と一緒に動く量。返り: ({キー: (点 p, 決め方) → [dx, dy]}, 測った記録)。決め方(止める点の field):
+      "outline"(既定) = 見本の髪の外の輪郭から測った場(follow.outline がある時。後ろ髪の塊・頭のてっぺん・前髪のてっぺんの弧。横を向くと顔と逆へ動く)
+      "head"          = 目の真ん中の動き × follow.ratio(どこでも同じ。顔と同じ向き)
+      "inside"        = 顔と同じ向きに動く(head)が、外の輪郭より外へは出ない(耳より前に垂れる横の房。手前の房は顔について行き、奥の房は輪郭の中に収まる)
+    follow.outline が無い時は、どれも head と同じ"""
+    F = src.get("follow"); S = {}; cx = (F or {}).get("centerX", 482)
     fields, stat = follow_field(src, refs) if F and F.get("outline") and refs else ({}, {})
+    mid = lambda r: np.mean([r["eyeL"]["c"], r["eyeR"]["c"]], 0)
+    def make(v, w):
+        def f(p, mode="outline"):
+            if mode == "head" or w is None: return list(v)
+            o = (w.apply(np.array([p], float))[0] - np.array(p, float)).tolist()
+            if mode == "inside":
+                sg = 1.0 if p[0] >= cx else -1.0
+                return [sg * min(sg * v[0], sg * o[0]), v[1]]
+            return o
+        return f
     for key in list(KEYS) + list(DIAG):
-        if key in fields:
-            S[key] = (lambda w: (lambda p: (w.apply(np.array([p], float))[0] - np.array(p, float)).tolist()))(fields[key])
-        elif key in KEYS:
+        if key in KEYS:
             eyes = [l for l in lms if l["key"] == key and l["name"] in ("画面左の目 中心", "画面右の目 中心")]
             v = (np.mean([[l["q"][0] - l["p"][0], l["q"][1] - l["p"][1]] for l in eyes], 0) * F["ratio"]).tolist() if F else [0.0, 0.0]
-            S[key] = (lambda v: (lambda p: v))(v)
+        elif refs and key in refs and F: v = ((mid(refs[key]) - mid(refs["front"])) * F["ratio"]).tolist()
+        else: continue
+        S[key] = make(v, fields.get(key))
     return S, stat
 
 
-def hang_q(src, S, info, p, key, layer):
+def hang_q(src, S, info, p, key, layer, mode="outline"):
     """垂れた髪の点(止める点の hang: true)が、その向きで描かれる位置。follow.neckY より上は頭についた髪の動きそのまま、そこから follow.tipY(毛先)で follow.tip 倍まで減らす。
     上を向くと内へ・下を向くと外へ、真ん中からの離れ × follow.spread だけ寄せる。首より下の動きの元は、首の高さでの頭についた髪の動き(場は下の端で止まる)"""
-    F = src.get("follow", {}); ay = int(key.split(",")[1]); s = S[key](p)
+    F = src.get("follow", {}); ay = int(key.split(",")[1]); s = S[key](p, mode)
     f = float(np.interp(p[1], [F.get("neckY", 440), F.get("tipY", 918)], [1, F.get("tip", 0.25)]))
     t = float(np.clip((p[1] - F.get("neckY", 440)) / (F.get("tipY", 918) - F.get("neckY", 440)), 0, 1))
     spread = -ay * F.get("spread", 0) * t * (p[0] - F.get("centerX", 482))
@@ -365,16 +378,16 @@ def hand_landmarks(src, S, info):
         f = lm.get("follow", 0)
         for key in KEYS:
             if key in lm.get("q", {}): q = lm["q"][key]
-            elif key in lm.get("d", {}): sk = S[key](lm["p"]); q = [lm["p"][0] + lm["d"][key][0] + f * sk[0], lm["p"][1] + lm["d"][key][1] + f * sk[1]]
+            elif key in lm.get("d", {}): sk = S[key](lm["p"], lm.get("field", "outline")); q = [lm["p"][0] + lm["d"][key][0] + f * sk[0], lm["p"][1] + lm["d"][key][1] + f * sk[1]]
             else: continue
             out.append({"name": lm["name"], "layer": lm["layer"], "p": lm["p"], "key": key, "q": q, "w": lm.get("w", 1.0), "wx": lm.get("wx", 1), "wy": lm.get("wy", 1), "ref": lm.get("ref", {}).get(key)})
     for pin in src.get("pins", []):
         f = pin.get("follow", 0)
         for key in pin.get("keys", list(KEYS)):
             for i, p in enumerate(pin["points"]):
-                sk = S[key](p)
-                out.append({"name": f"止める点 {pin['layer']} {i}", "layer": pin["layer"], "p": p, "key": key, "q": hang_q(src, S, info, p, key, pin["layer"]) if pin.get("hang") else [p[0] + f * sk[0], p[1] + f * sk[1]],
-                            "w": pin.get("w", 1.0), "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True, "follow": f, "hang": bool(pin.get("hang"))})
+                fm = pin.get("field", "outline"); sk = S[key](p, fm)
+                out.append({"name": f"止める点 {pin['layer']} {i}", "layer": pin["layer"], "p": p, "key": key, "q": hang_q(src, S, info, p, key, pin["layer"], fm) if pin.get("hang") else [p[0] + f * sk[0], p[1] + f * sk[1]],
+                            "w": pin.get("w", 1.0), "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True, "follow": f, "hang": bool(pin.get("hang")), "field": fm})
     return out
 
 
@@ -598,7 +611,7 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
             d.base = d.off.copy()
     # 目印: 横のキーの目印の一覧を型にして(名前・点・重み)、見本から決まる物は「見本の中での動き」を目標に、ほかは土台のまま
     tmpl = [l for l in lms if l["key"] == "1,0"]
-    items = [{"name": l["name"], "layer": l["layer"], "p": l["p"], "w": l["w"], "pin": l.get("pin", False), "abs": None, "follow": l.get("follow", 0), "hang": l.get("hang", False)} for l in tmpl]
+    items = [{"name": l["name"], "layer": l["layer"], "p": l["p"], "w": l["w"], "pin": l.get("pin", False), "abs": None, "follow": l.get("follow", 0), "hang": l.get("hang", False), "field": l.get("field", "outline")} for l in tmpl]
     by = {i["name"]: i for i in items}
     tgt = lambda p, a, b: [p[0] + b[0] - a[0] + shift[0], p[1] + b[1] - a[1] + shift[1]]      # あいの正面の点 + 見本の中での動き
     split = info.rig["eyes"]["sideSplitX"]; white = info.alpha("eyewhite") > 128
@@ -661,9 +674,9 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
         def move(it, k):
             p_ = it["p"]
             if it["hang"]:
-                q_ = hang_q(src, S, info, p_, k, it["layer"]); r_ = hang_q(src, {k: (lambda _p: [0.0, 0.0])}, info, p_, k, it["layer"]); sp = -int(k.split(",")[1])
+                q_ = hang_q(src, S, info, p_, k, it["layer"], it["field"]); r_ = hang_q(src, {k: (lambda _p, _m="outline": [0.0, 0.0])}, info, p_, k, it["layer"])
                 return np.array(q_) - np.array(r_) + [r_[0] - p_[0], 0]            # 髪の動き + 上下で寄せる分(spread)
-            return it["follow"] * np.array(S[k](p_))
+            return it["follow"] * np.array(S[k](p_, it["field"]))
         for it in fol:
             dlt = move(it, key) - rx * move(it, f"{sx},0") - ry * move(it, f"0,{sy}")
             hw = 1.0 if src["parts"][it["layer"]].get("body") else float(info.head_w(it["layer"], np.array([it["p"][1]], float))[0])
