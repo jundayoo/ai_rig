@@ -777,7 +777,9 @@ PUPPET_JS = r"""(()=>{const p=window.__kfq['eyes'];const r=p.rig,F=r.irisFx,dt=1
 const reset=()=>{p.auto=false;p.lookAt(null);p.releaseAll();for(const k of ['angleX','angleY','angleZ','eyeX','eyeY','irisWobble','irisSwirl','irisPulse','breath'])p.set(k,0);
   p.set('eyeOpenL',1);p.set('eyeOpenR',1);p.set('mouthOpen',0);p.set('irisSize',1);p.set('pupilSize',1);p.setExpression(null);for(const n in p.exprW)p.exprW[n]=0;p.time=0;};
 const [cx,cy]=F.centers[0],[rx,ry]=F.r,[px,py]=F.pupil.centers[0];
-const IP=[['irides',cx,cy],['irides',cx-0.3*rx,cy-0.4*ry],['irides',px,py],['irides',px+F.pupil.r[0],py],['irides',cx+rx,cy]];
+// 黒目が 3 層(虹彩・瞳孔・ハイライト)のモデルは、瞳孔とハイライトの点をその層で読む(F38)
+const PN=p.byName['irides_pupil']?'irides_pupil':'irides',HN=p.byName['irides_hl']?'irides_hl':'irides';
+const IP=[['irides',cx,cy],[HN,cx-0.3*rx,cy-0.4*ry],[PN,px,py],[PN,px+F.pupil.r[0],py],['irides',cx+rx,cy]];
 const pts=()=>IP.map(([n,x,y])=>p.pointAt(n,x,y));
 // 1) 目線の段(自動の目線と同じ式: gaze.tau)。目線の値と黒目の真ん中の動き
 reset();p.releaseAll();p.auto=true;p.blink.next=1e9;p.blink.t=-1;p.gaze.x=0;p.gaze.y=0;p.gaze.tx=0;p.gaze.ty=0;p.gaze.next=1e9;
@@ -1153,6 +1155,14 @@ def pupil_in_iris(a):
         L = lum[y0:y1, x0:x1]; m = inner & (L <= np.percentile(L[inner], 30))
         lab, n = ndi.label(m); m = lab == (int(np.argmax(ndi.sum(m, lab, range(1, n + 1)))) + 1)
         py, px = ndi.center_of_mass(m)
+        # 暗いかたまりに、瞳孔の横の虹彩の暗い模様・黒目の縁取りがつながって入ることがある(瞳孔だけが黒目の中で動くモデル = 層を分けた後 では入らず、
+        # 黒目の中を変形でずらすモデルでは入る = 同じ瞳孔の位置でも値が変わる)。瞳孔の大きさの窓(黒目の幅 × 0.2・高さ × 0.25 の楕円)の中だけで重心を取り直して、瞳孔に寄せる(F38)
+        for _ in range(12):
+            win = m & (((xx - x0 - px) / (w * 0.2)) ** 2 + ((yy - y0 - py) / (h * 0.25)) ** 2 <= 1)
+            if not win.any(): break
+            ny, nx = ndi.center_of_mass(win)
+            if abs(ny - py) + abs(nx - px) < 0.01: break
+            py, px = ny, nx
         out[s] = ((px + x0 + .5 - cx) / w, (py + y0 + .5 - cy) / h, w)
     return out
 

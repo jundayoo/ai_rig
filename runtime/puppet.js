@@ -179,12 +179,15 @@ const VS = `
 attribute vec2 aPos;
 attribute vec2 aRest;
 attribute vec2 aUV;
+attribute vec2 aClip;
 uniform vec2 uCanvas;
 varying vec2 vUV;
 varying vec2 vRest;
+varying vec2 vClip;
 void main() {
   vUV = aUV;
   vRest = aRest;
+  vClip = aClip;
   vec2 c = aPos / uCanvas * 2.0 - 1.0;
   gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
 }`;
@@ -210,8 +213,13 @@ uniform float uTone;
 uniform vec4 uToneP;
 uniform vec4 uToneQ;
 uniform vec3 uToneTo;
+uniform float uUseClip;
+uniform vec4 uClipC;
+uniform vec4 uClipR;
+uniform float uClipSplit;
 varying vec2 vUV;
 varying vec2 vRest;
+varying vec2 vClip;
 void main() {
   vec4 c = texture2D(uTex, vUV, uBias);
   if (uTone > 0.5 && c.a > 0.0) {
@@ -240,6 +248,11 @@ void main() {
     m += texture2D(uMask, (mp + vec2(0.0, 0.9)) / uMaskRect.zw).a * 0.15;
     m += texture2D(uMask, (mp - vec2(0.0, 0.9)) / uMaskRect.zw).a * 0.15;
     c *= smoothstep(0.2, 0.8, m);
+  }
+  if (uUseClip > 0.5) {
+    // 瞳孔・ハイライトの層は、黒目の楕円で切る(黒目の縁の外へ出さない)。vClip = 虹彩の元の位置の座標。uClipR = 楕円の半径と、切り始め・切り終わりの比
+    vec2 cc = vClip.x >= uClipSplit ? uClipC.zw : uClipC.xy;
+    c *= 1.0 - smoothstep(uClipR.z, uClipR.w, length((vClip - cc) / uClipR.xy));
   }
   if (uMaskOnly > 0.5 && c.a < 0.004) discard;
   gl_FragColor = c;
@@ -456,18 +469,27 @@ export class Puppet {
     return [-L.k[0] * W * v.angleX, L.k[1] * W * v.angleY];
   }
   _pupilStep(dt) {
-    const L = this.rig.irisFx?.lag, P = this.pupilLag;
-    if (!L || L.on === false) { P.x = P.y = P.vx = P.vy = 0; return; }
+    const L = this.rig.irisFx?.lag, P = this.pupilLag, Q = this.hlLag;
+    if (!L || L.on === false) { P.x = P.y = P.vx = P.vy = 0; Q.x = Q.y = Q.vx = Q.vy = 0; return; }
     // P.x / P.y は「目標(今の首の向きでのずれ)との差」。目標が動いた分だけ差が開き、ばねで 0 へ戻る
     const T = this._pupilTarget(this.values), prev = this._pupilPrev || T;
-    P.x -= T[0] - prev[0]; P.y -= T[1] - prev[1];
+    const dx = T[0] - prev[0], dy = T[1] - prev[1];
     this._pupilPrev = [T[0], T[1]];
-    const w = 2 * Math.PI * L.hz, n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
-    for (let i = 0; i < n; i++) {
-      P.vx += h * (-w * w * P.x - 2 * L.zeta * w * P.vx); P.x += h * P.vx;
-      P.vy += h * (-w * w * P.y - 2 * L.zeta * w * P.vy); P.y += h * P.vy;
-    }
+    const step = (S, k, hz, zeta) => {
+      S.x -= dx * k; S.y -= dy * k;
+      const w = 2 * Math.PI * hz, n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+      for (let i = 0; i < n; i++) {
+        S.vx += h * (-w * w * S.x - 2 * zeta * w * S.vx); S.x += h * S.vx;
+        S.vy += h * (-w * w * S.y - 2 * zeta * w * S.vy); S.y += h * S.vy;
+      }
+    };
+    step(P, 1, L.hz, L.zeta);
+    // ハイライトの層は瞳孔とは別のばね(irisFx.hl { on, follow, hz, zeta })。目標 = 瞳孔の目標 × follow
+    const H = this._hlCfg();
+    if (H) step(Q, H.follow ?? 1, H.hz ?? L.hz, H.zeta ?? L.zeta); else { Q.x = Q.y = Q.vx = Q.vy = 0; }
   }
+  // ハイライトを瞳孔とは別に動かす設定(層が分かれていて、irisFx.hl.on が false でない時だけ)
+  _hlCfg() { const H = this.rig.irisFx?.hl; return this.irisSplit && H && H.on !== false ? H : null; }
 
   // 表情(rig.json の expressions の名前)。null でふつうの顔。切り替えはふわっと(exprTau 秒。exprCurve があれば 2 段の曲線 + 部品ごとの遅れ)
   setExpression(name) { this.exprTarget = name && this.rig.expressions?.[name] ? name : null; }
@@ -531,6 +553,7 @@ export class Puppet {
     this.lid = { o: 1, v: 0, from: 1 };          // まぶたの開き(開く時の跳ねのばね)
     this.mouthS = null;                            // 口の形のなめらかな切り替え(visemes.smooth)の状態
     this.pupilLag = { x: 0, y: 0, vx: 0, vy: 0 };   // 瞳孔・ハイライトの遅れ(目標からのずれ px)
+    this.hlLag = { x: 0, y: 0, vx: 0, vy: 0 };      // ハイライトの層の遅れ(瞳孔とは別のばね。irisFx.hl)
   }
 
   // dt 秒進める。中で 1/120 秒以下の刻みに分けて物理を回す
@@ -660,7 +683,7 @@ export class Puppet {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     this.prog = p;
-    this.a = { pos: gl.getAttribLocation(p, 'aPos'), rest: gl.getAttribLocation(p, 'aRest'), uv: gl.getAttribLocation(p, 'aUV') };
+    this.a = { pos: gl.getAttribLocation(p, 'aPos'), rest: gl.getAttribLocation(p, 'aRest'), uv: gl.getAttribLocation(p, 'aUV'), clip: gl.getAttribLocation(p, 'aClip') };
     this.u = {
       canvas: gl.getUniformLocation(p, 'uCanvas'),
       tex: gl.getUniformLocation(p, 'uTex'),
@@ -678,6 +701,10 @@ export class Puppet {
       toneP: gl.getUniformLocation(p, 'uToneP'),
       toneQ: gl.getUniformLocation(p, 'uToneQ'),
       toneTo: gl.getUniformLocation(p, 'uToneTo'),
+      useClip: gl.getUniformLocation(p, 'uUseClip'),
+      clipC: gl.getUniformLocation(p, 'uClipC'),
+      clipR: gl.getUniformLocation(p, 'uClipR'),
+      clipSplit: gl.getUniformLocation(p, 'uClipSplit'),
     };
   }
 
@@ -760,6 +787,8 @@ export class Puppet {
     });
     // 描く順。underlays は指定のレイヤーの直後に差分をもう一度(下敷きとして)描く
     const byName = this.byName = Object.fromEntries(this.layers.map((L) => [L.name, L]));
+    // 黒目が 虹彩・瞳孔・ハイライト の層に分かれているか(rig.json の layers の irisPart)
+    this.irisSplit = this.layers.some((L) => L.cfg.irisPart);
     this.order = [];
     for (const L of this.layers) {
       this.order.push({ L });
@@ -1050,6 +1079,10 @@ export class Puppet {
     const PT = this._pupilTarget(v), PL = this.pupilLag || ZERO2;
     S.lagX = PT[0] + (PL.x || 0); S.lagY = PT[1] + (PL.y || 0);
     S.lagTX = PT[0]; S.lagTY = PT[1];
+    // ハイライトの層のずれ(irisFx.hl が無い・切ってある時は瞳孔と同じ)
+    const HC = this._hlCfg(), HL = this.hlLag || ZERO2, hf = HC ? HC.follow ?? 1 : 1;
+    S.hlTX = PT[0] * hf; S.hlTY = PT[1] * hf;
+    S.hlX = HC ? S.hlTX + (HL.x || 0) : S.lagX; S.hlY = HC ? S.hlTY + (HL.y || 0) : S.lagY;
     return S;
   }
 
@@ -1067,18 +1100,32 @@ export class Puppet {
 
   // 黒目の中だけの動き(瞳孔の拡大 → ぐるぐる → 黒目ごとの大きさ → うるうる → 目線)。out に [x, y]
   // 結果は白目で切り抜く時の座標にも使う(白目と同じ「目を閉じる前」の座標)
-  _irisLocal(x, y, S, out) {
-    const F = this.rig.irisFx, I = S.iris;
+  // 黒目が 3 層(虹彩・瞳孔・ハイライト)に分かれているモデル(layers の irisPart: "pupil" / "hl")は、c = その層の設定:
+  //   瞳孔の層 = 瞳孔の真ん中から丸ごと拡大(pupilSize)→ 遅れ(lag)で丸ごとずらす / ハイライトの層 = 自分の遅れ(hl)でずらす / 虹彩の層 = どちらも無し
+  //   その後に、3 層とも同じ 黒目ごとの動き(ぐるぐる・大きさ・横向き・うるうる・目線)。out[2], out[3] = 黒目ごとの動きの前の座標(黒目の楕円で切る時に使う)
+  _irisLocal(x, y, S, out, c) {
+    const F = this.rig.irisFx, I = S.iris, part = c && c.irisPart, split = this.irisSplit;
     if (F) {
       const side = x >= this.rig.eyes.sideSplitX ? 1 : 0;
       const [cx, cy] = F.centers[side], [rx, ry] = F.r;
-      if (I.pupil !== 1) {
+      if (part === 'pupil') {
+        const [px, py] = F.pupil.centers[side];
+        if (I.pupil !== 1) { x = px + (x - px) * I.pupil; y = py + (y - py) * I.pupil; }
+        if (F.lag && (S.lagX || S.lagY)) { const o = this._lagOff(side, S, S.lagX, S.lagY, S.lagTX, S.lagTY); x += o[0]; y += o[1]; }
+      } else if (part === 'hl') {
+        if (F.lag && (S.hlX || S.hlY)) {
+          // 黒目の縁に乗っている小さい点は動かさない(inner より外へ向けて 0)
+          const inn = (F.hl && F.hl.inner) || F.lag.inner, k = 1 - smooth(inn[0], inn[1], Math.hypot((x - cx) / rx, (y - cy) / ry));
+          const o = this._lagOff(side, S, S.hlX, S.hlY, S.hlTX, S.hlTY); x += o[0] * k; y += o[1] * k;
+        }
+      } else if (!split && I.pupil !== 1) {
         // 瞳孔のまわりを虫眼鏡のように: 瞳孔の楕円の中は pupil 倍、outer(瞳孔の半径の何倍か)で元に戻る
         const P = F.pupil, [px, py] = P.centers[side];
         const d = Math.hypot((x - px) / P.r[0], (y - py) / P.r[1]);
         const k = lerp(I.pupil, 1, smooth(1, P.outer, d));
         x = px + (x - px) * k; y = py + (y - py) * k;
       }
+      out[2] = x; out[3] = y;
       if (I.swirl) {
         // 黒目の楕円の中で、真ん中ほど大きく回す(縁は動かない)。swirlSpin(度/秒)で渦ごと回り続ける
         // 回り続ける分は黒目の縁の外(1.15)まで丸ごと回し、ねじれは外の透明な所(〜1.5)に逃がす(縁でねじると破片になる)
@@ -1104,17 +1151,26 @@ export class Puppet {
         y += A * 0.7 * Math.sin(ox * W.freq * 1.3 + t * 1.27);
       }
     }
-    if (F && F.lag && (S.lagX || S.lagY)) {
-      // 黒目の縁は動かさず、中(瞳孔・ハイライト)だけずらす
+    if (F && F.lag && !split && (S.lagX || S.lagY)) {
+      // 黒目の絵が 1 枚のモデル: 黒目の縁は動かさず、中(瞳孔・ハイライト)だけ変形でずらす
       const side = x >= this.rig.eyes.sideSplitX ? 1 : 0, [cx, cy] = F.centers[side], [rx, ry] = F.r;
       const k = 1 - smooth(F.lag.inner[0], F.lag.inner[1], Math.hypot((x - cx) / rx, (y - cy) / ry));
-      // lag.away: 向いている方向と反対側の目(大きく見える方)だけ、止まった時の横のずれ(首と逆向き)に掛ける倍率。揺れる分はそのまま。無ければ 1
-      const away = F.lag.away != null && S.ax && (S.ax > 0 ? side === 0 : side === 1) ? F.lag.away : 1;
-      // lag.down: 下を向いた時(angleY < 0)の、止まった時の縦のずれ(首と逆 = 上へ)に掛ける倍率。両目とも。揺れる分はそのまま。無ければ 1
-      const down = F.lag.down != null && S.ay < 0 ? F.lag.down : 1;
-      x += (S.lagX - S.lagTX * (1 - away)) * k; y += (S.lagY - S.lagTY * (1 - down)) * k;
+      const o = this._lagOff(side, S, S.lagX, S.lagY, S.lagTX, S.lagTY);
+      x += o[0] * k; y += o[1] * k;
     }
     out[0] = x + S.irisX; out[1] = y + S.irisY;
+  }
+
+  // 遅れのずれ [x, y]。(X, Y) = 今のずれ、(TX, TY) = そのうち止まった時の分
+  _lagOff(side, S, X, Y, TX, TY) {
+    const G = this.rig.irisFx.lag;
+    // lag.away: 向いている方向と反対側の目(大きく見える方)だけ、止まった時の横のずれ(首と逆向き)に掛ける倍率。揺れる分はそのまま。無ければ 1
+    const away = G.away != null && S.ax && (S.ax > 0 ? side === 0 : side === 1) ? G.away : 1;
+    // lag.down: 下を向いた時(angleY < 0)の、止まった時の縦のずれ(首と逆 = 上へ)に掛ける倍率。両目とも。揺れる分はそのまま。無ければ 1
+    const down = G.down != null && S.ay < 0 ? G.down : 1;
+    const o = this._lagO || (this._lagO = [0, 0]);
+    o[0] = X - TX * (1 - away); o[1] = Y - TY * (1 - down);
+    return o;
   }
 
   // 1 点を動かす。out に [x, y]
@@ -1124,7 +1180,7 @@ export class Puppet {
     if (c.eye) {
       const E = r.eyes;
       const s = x >= E.sideSplitX ? S.eyeScaleL : S.eyeScaleR;
-      if (c.iris) { this._irisLocal(x, y, S, out); x = out[0]; y = out[1]; }
+      if (c.iris) { this._irisLocal(x, y, S, out, c); x = out[0]; y = out[1]; }
       y = E.lineY + (y - E.lineY) * s;
       const X = S.ex;
       if (X && (X.eyeTilt || X.eyeSmile) && r.irisFx) {
@@ -1401,12 +1457,16 @@ export class Puppet {
     // 黒目: 白目で切り抜く座標 = 黒目の中だけ動かした位置(目を閉じる・頭の動きの前)
     if (c.iris && c.eye) {
       if (!L.mrest) { L.mrest = new Float32Array(rest.length); L.bMask = gl.createBuffer(); }
+      // 瞳孔・ハイライトの層(clip): 黒目の楕円で切る座標 = 黒目ごとの動きの前(虹彩の元の位置)
+      if (c.clip && !L.crest) { L.crest = new Float32Array(rest.length); L.bClip = gl.createBuffer(); }
       for (let k = 0; k < rest.length; k += 2) {
-        this._irisLocal(rest[k], rest[k + 1], S, tmp);
+        this._irisLocal(rest[k], rest[k + 1], S, tmp, c);
         L.mrest[k] = tmp[0]; L.mrest[k + 1] = tmp[1];
+        if (L.crest) { L.crest[k] = tmp[2]; L.crest[k + 1] = tmp[3]; }
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, L.bMask);
       gl.bufferData(gl.ARRAY_BUFFER, L.mrest, gl.DYNAMIC_DRAW);
+      if (L.crest) { gl.bindBuffer(gl.ARRAY_BUFFER, L.bClip); gl.bufferData(gl.ARRAY_BUFFER, L.crest, gl.DYNAMIC_DRAW); }
     }
   }
 
@@ -1510,6 +1570,15 @@ export class Puppet {
       gl.activeTexture(gl.TEXTURE0);
     }
     gl.uniform1f(this.u.alpha, alpha);
+    // 黒目の楕円で切る(rig.json の layers.<層>.clip = [ここまで全部出す, ここから外は出さない]。黒目の楕円の半径に対する比)
+    const CL = L.bClip && this.rig.irisFx ? L.cfg.clip : null;
+    gl.uniform1f(this.u.useClip, CL ? 1 : 0);
+    if (CL) {
+      const F = this.rig.irisFx;
+      gl.uniform4f(this.u.clipC, F.centers[0][0], F.centers[0][1], F.centers[1][0], F.centers[1][1]);
+      gl.uniform4f(this.u.clipR, F.r[0], F.r[1], CL[0], CL[1]);
+      gl.uniform1f(this.u.clipSplit, this.rig.eyes.sideSplitX);
+    }
     const T = L.tone;
     gl.uniform1f(this.u.tone, T ? 1 : 0);
     if (T) {
@@ -1535,6 +1604,10 @@ export class Puppet {
     gl.enableVertexAttribArray(a.rest); gl.vertexAttribPointer(a.rest, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, L.bUV);
     gl.enableVertexAttribArray(a.uv); gl.vertexAttribPointer(a.uv, 2, gl.FLOAT, false, 0, 0);
+    if (a.clip >= 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.bClip || L.bRest);
+      gl.enableVertexAttribArray(a.clip); gl.vertexAttribPointer(a.clip, 2, gl.FLOAT, false, 0, 0);
+    }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, L.bIdx);
     gl.drawElements(gl.TRIANGLES, L.nIdx, gl.UNSIGNED_SHORT, 0);
   }

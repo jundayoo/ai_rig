@@ -118,6 +118,26 @@
    "opacity": 1.0
   },
   {
+   "name": "irides_pupil",
+   "file": "layers/irides_pupil.png",
+   "x": 399,
+   "y": 266,
+   "w": 167,
+   "h": 58,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "irides_hl",
+   "file": "layers/irides_hl.png",
+   "x": 399,
+   "y": 266,
+   "w": 167,
+   "h": 58,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "eyelash_lower",
    "file": "layers/eyelash_lower.png",
    "x": 394,

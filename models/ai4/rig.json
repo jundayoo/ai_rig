@@ -203,6 +203,30 @@
    "iris": true,
    "maskBy": "eyewhite"
   },
+  "irides_pupil": {
+   "role": "feature",
+   "cell": 3,
+   "eye": true,
+   "iris": true,
+   "irisPart": "pupil",
+   "maskBy": "eyewhite",
+   "clip": [
+    0.82,
+    0.94
+   ]
+  },
+  "irides_hl": {
+   "role": "feature",
+   "cell": 3,
+   "eye": true,
+   "iris": true,
+   "irisPart": "hl",
+   "maskBy": "eyewhite",
+   "clip": [
+    1.04,
+    1.14
+   ]
+  },
   "eyelash": {
    "role": "feature",
    "cell": 8,
@@ -353,7 +377,9 @@
    "eye": [
     "eye",
     "closed_",
-    "irides"
+    "irides",
+    "irides_pupil",
+    "irides_hl"
    ]
   },
   "tauPart": {
@@ -373,6 +399,8 @@
    "hide": [
     "eyewhite",
     "irides",
+    "irides_pupil",
+    "irides_hl",
     "eyelash",
     "eyelash_lower",
     "eye_close-r",
@@ -393,6 +421,8 @@
    "hide": [
     "eyewhite",
     "irides",
+    "irides_pupil",
+    "irides_hl",
     "eyelash",
     "eyelash_lower",
     "eyebrow",
@@ -427,6 +457,8 @@
    "hide": [
     "eyewhite",
     "irides",
+    "irides_pupil",
+    "irides_hl",
     "eyelash",
     "eyelash_lower",
     "eyebrow",
@@ -457,6 +489,8 @@
    "hide": [
     "eyewhite",
     "irides",
+    "irides_pupil",
+    "irides_hl",
     "eyelash",
     "eyelash_lower",
     "eyebrow",
@@ -482,6 +516,8 @@
    "hide": [
     "eyewhite",
     "irides",
+    "irides_pupil",
+    "irides_hl",
     "eyelash",
     "eyelash_lower",
     "eyebrow",
@@ -525,6 +561,8 @@
    "hide": [
     "eyewhite",
     "irides",
+    "irides_pupil",
+    "irides_hl",
     "eyelash",
     "eyelash_lower",
     "eye_close-r",
@@ -777,6 +815,8 @@
    "hide": [
     "eyewhite",
     "irides",
+    "irides_pupil",
+    "irides_hl",
     "eyelash",
     "eyelash_lower",
     "eye_close-r",
@@ -808,6 +848,8 @@
    "hide": [
     "eyewhite",
     "irides",
+    "irides_pupil",
+    "irides_hl",
     "eyelash",
     "eyelash_lower",
     "eye_close-r",
@@ -1224,17 +1266,17 @@
   "pupil": {
    "centers": [
     [
-     423.7,
-     295.5
+     425.2,
+     295.2
     ],
     [
-     539,
-     295.5
+     539.4,
+     295.2
     ]
    ],
    "r": [
-    5.5,
-    10.5
+    6.5,
+    10.1
    ],
    "outer": 2.3
   },
@@ -1272,9 +1314,20 @@
     0.45,
     0.85
    ]
+  },
+  "hl": {
+   "on": true,
+   "follow": 1,
+   "hz": 2,
+   "zeta": 0.25,
+   "inner": [
+    0.64,
+    0.72
+   ]
   }
  },
- "_irisLagDoc": "irisFx.lag: 瞳孔・ハイライトの遅れ(じゅん「虹彩とか瞳孔がぷるんとするやついいよなー」→「瞳孔が遅れて揺れる」F24)。黒目の絵は 1 枚のまま、黒目の中(inner = 黒目の楕円の半径に対する比。この内側は丸ごと、外へ向けて 0)だけをずらす(縁は動かない)。k = 首の向き ±1 あたりのずれ ÷ 黒目の幅(首と逆向き。目標の動画の 3〜5%。じゅんが比べ choice_pupil_lag で「強」を選んだ: 0.12 × 42 = 5px・zeta 0.2。前は 0.05・0.3 で「なんもわからんw」)。hz・zeta = そこへ寄るばね(目標の揺れ 2.7 Hz 前後。首を振って止めると、瞳孔が遅れて揺れてから止まる)。on: false で切る",
+ "_irisPartsDoc": "黒目は 3 層(虹彩 irides・瞳孔 irides_pupil・ハイライト irides_hl。tools/kf_irisparts.py make が元の 1 枚 layers/irides.orig.png から作る。じゅん「あ、瞳孔分かれてないんや」→「瞳孔とハイライトを分ける」F38)。layers の irisPart: \"pupil\" = 瞳孔の真ん中(irisFx.pupil.centers)から丸ごと拡大(pupilSize・ドキドキ)し、遅れ(irisFx.lag。away・down も)で丸ごとずらす / \"hl\" = ハイライト。irisFx.hl { on, follow, hz, zeta, inner } = 瞳孔とは別のばねで動かす(止まった時のずれ = 瞳孔のずれ × follow。1 = 止まれば瞳孔と同じ所 = 大きい点は瞳孔の上に乗ったまま。hz を瞳孔より低く = 首を振った時に光が瞳孔より少し遅れて残る。inner = 黒目の楕円の半径に対する比 [ここまで丸ごと動く, ここから外は動かない] = 真ん中の大きい点は丸ごと動き、黒目の縁に乗った小さい点々は動かない。間に点が無い値にする: kf_irisparts.py check が見る)。on: false で、ハイライトは瞳孔と同じばねで動く/ irisPart なし = 虹彩(瞳孔の拡大も遅れも無し)。3 層とも、その後に同じ 黒目ごとの動き(ぐるぐる・irisSize・横向きの細り・うるうる・目線)と白目の切り抜き。layers の clip: [a, b] = 黒目の楕円(irisFx.centers / r)の半径に対する比で、a まで全部出して b から外は出さない(瞳孔を大きくしても黒目の縁取りの外へ出ない)",
+ "_irisLagDoc": "irisFx.lag: 瞳孔・ハイライトの遅れ(じゅん「虹彩とか瞳孔がぷるんとするやついいよなー」→「瞳孔が遅れて揺れる」F24)。最初は黒目の絵が 1 枚で、黒目の中(inner = 黒目の楕円の半径に対する比。この内側は丸ごと、外へ向けて 0)だけを変形でずらしていた(縁は動かない)。今は瞳孔の層を丸ごとずらす(_irisPartsDoc)。k = 首の向き ±1 あたりのずれ ÷ 黒目の幅(首と逆向き。目標の動画の 3〜5%。じゅんが比べ choice_pupil_lag で「強」を選んだ: 0.12 × 42 = 5px・zeta 0.2。前は 0.05・0.3 で「なんもわからんw」)。hz・zeta = そこへ寄るばね(目標の揺れ 2.7 Hz 前後。首を振って止めると、瞳孔が遅れて揺れてから止まる)。on: false で切る",
  "_blinkBounceDoc": "auto.blink.bounce: まばたきの後、目が開く時の跳ね(F24「開く時の跳ね」)。閉じる・閉じたままは今までどおりで、開く所だけ ばね hz・zeta で 1 へ(目標の動画: 3.1 Hz・ζ 0.55 = 行き過ぎ +13%・0.19 秒で最大・0.56 秒で落ち着く)。目の開き eyeOpen は 1.25 まで出せる(1 より上 = ふだんより大きく開く)。on: false で切る(今までの open 秒の smoothstep)",
  "_irisFxDoc": "黒目の変形。centers/r = 黒目の楕円(左右)、pupil = 瞳孔の楕円と、拡大が元に戻る距離(瞳孔の半径の倍数)。swirlDeg = ぐるぐる 1 の時に真ん中が回る角度、swirlSpin = 渦が回り続ける速さ(度/秒)、wobble = うるうるの揺れ(px・速さ・波の細かさ)。表情の iris: {size, pupil, wobble, swirl} で表情ごとにも足せる。pulse = ドキドキ(心拍 bpm・瞳孔の開き amp・黒目の開き size)、turn = 横を向いた時に黒目を横に細くする割合(手前の目 near・奥の目 far、angleX ±1 の時)",
  "_springDoc": "springs: 揺れもの。chain: N があると N 節の振り子のくさり(Cubism の物理演算風。根元から毛先へ遅れてしなる)、無ければ 1 つのばね × (根元からの距離)^exp。hz = 一番ゆっくりの揺れの速さ、damping = 止まりやすさ、gain = 頭の動きに振られる強さ、maxPx = ずれの上限、pin = 服に乗る所から下の揺れを [始まり, 終わり, 残す割合] で弱める。headDrive { layer, point, mix }(chain だけ。書かなければ 0。後ろ髪 tailL / tailR と横の房 sideL / sideR に mix 0.6・hz 1.0・damping 0.35 = 比べ動画 choice_sway でじゅんが選んだ「中」。前は hz 0.6〜0.82・damping 0.8・headDrive なし): 節を振る入力に、頭(layer の絵の point。目など)の横の動きを mix だけ混ぜる。止まった形は変えず、動いている間だけ、頭について行かない垂れた髪も頭に振られて、遅れて同じ向きへ振れる(髪の参考動画 F20。比べ用の 3 段は docs/qa/cubism/choice_sway.json)",
@@ -1309,6 +1362,8 @@
    "eyelash_lower",
    "eyewhite",
    "irides",
+   "irides_pupil",
+   "irides_hl",
    "eyebrow",
    "eye_close-l",
    "eye_close-r"

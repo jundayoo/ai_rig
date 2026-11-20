@@ -101,6 +101,8 @@
 "m_blush_angry":{"deformer":"face"},
 "eyewhite":{"deformer":"eyes"},
 "irides":{"deformer":"eyes"},
+"irides_pupil":{"deformer":"eyes"},
+"irides_hl":{"deformer":"eyes"},
 "eyelash":{"deformer":"eyes"},
 "eyelash_lower":{"deformer":"eyes"},
 "eye_close-r":{"deformer":"eyes"},

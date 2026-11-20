@@ -238,6 +238,12 @@
   "irides": {
    "deformer": "eyes"
   },
+  "irides_pupil": {
+   "deformer": "eyes"
+  },
+  "irides_hl": {
+   "deformer": "eyes"
+  },
   "eyelash": {
    "deformer": "eyes"
   },
