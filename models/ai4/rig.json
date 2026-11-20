@@ -365,7 +365,12 @@
     "eyelash",
     "eye_close-r",
     "eye_close-l"
-   ]
+   ],
+   "params": {
+    "eyeTilt": 0.22,
+    "eyeSmile": 1.0,
+    "eyeOpen": 0.39
+   }
   },
   "surprised": {
    "label": "びっくり",
@@ -382,7 +387,23 @@
     "eye_close-l",
     "mouth_close",
     "mouth_open"
-   ]
+   ],
+   "params": {
+    "browY": 0.48,
+    "browTilt": -0.12,
+    "browArch": 0.7,
+    "irisSize": 0.74,
+    "eyeOpen": 1.06
+   },
+   "deform": {
+    "show": [
+     "mouth_round"
+    ],
+    "hide": [
+     "mouth_close",
+     "mouth_open"
+    ]
+   }
   },
   "sad": {
    "label": "しょんぼり",
@@ -399,7 +420,20 @@
     "eye_close-l",
     "mouth_close",
     "mouth_open"
-   ]
+   ],
+   "params": {
+    "browY": -0.82,
+    "browTilt": -0.6,
+    "browArch": -1.0,
+    "eyeTilt": -0.19,
+    "mouthForm": -0.81,
+    "eyeSmile": 0.39,
+    "eyeOpen": 0.67
+   },
+   "deform": {
+    "show": [],
+    "hide": []
+   }
   },
   "half": {
    "label": "ジト目",
@@ -413,7 +447,16 @@
     "eyebrow",
     "eye_close-r",
     "eye_close-l"
-   ]
+   ],
+   "params": {
+    "eyeTilt": 0.27,
+    "eyeSmile": 0.19,
+    "eyeOpen": 0.6
+   },
+   "deform": {
+    "show": [],
+    "hide": []
+   }
   },
   "shy": {
    "label": "てれ",
@@ -428,7 +471,21 @@
     "eyebrow",
     "eye_close-r",
     "eye_close-l"
-   ]
+   ],
+   "params": {
+    "browY": -0.59,
+    "browTilt": -0.33,
+    "browArch": -0.86,
+    "eyeTilt": 0.22,
+    "eyeSmile": 0.22,
+    "eyeOpen": 0.68
+   },
+   "deform": {
+    "show": [
+     "blush"
+    ],
+    "hide": []
+   }
   },
   "oh": {
    "label": "おっ",
@@ -438,7 +495,8 @@
    "hide": [
     "mouth_close",
     "mouth_open"
-   ]
+   ],
+   "params": {}
   },
   "angry": {
    "label": "おこ",
@@ -676,6 +734,21 @@
       0
      ]
     ]
+   },
+   "params": {
+    "browY": -1.0,
+    "browTilt": 1.0,
+    "browArch": -0.72,
+    "eyeTilt": 1.0,
+    "mouthForm": -1.0,
+    "eyeSmile": 0.12,
+    "eyeOpen": 0.86
+   },
+   "deform": {
+    "show": [
+     "m_blush_angry"
+    ],
+    "hide": []
    }
   },
   "sad2": {
@@ -695,6 +768,17 @@
    "brow": {
     "y": -0.6,
     "tilt": -5.5
+   },
+   "params": {
+    "eyeTilt": -0.2,
+    "eyeOpen": 0.77,
+    "browY": -0.02,
+    "browTilt": -0.19,
+    "mouthForm": -0.8
+   },
+   "deform": {
+    "show": [],
+    "hide": []
    }
   },
   "surprise2": {
@@ -715,6 +799,21 @@
    "brow": {
     "y": 3.0,
     "tilt": 0
+   },
+   "params": {
+    "eyeTilt": 0.38,
+    "irisSize": 0.85,
+    "eyeOpen": 1.03,
+    "browY": 0.12
+   },
+   "deform": {
+    "show": [
+     "m_mouth_o"
+    ],
+    "hide": [
+     "mouth_close",
+     "mouth_open"
+    ]
    }
   },
   "kira": {
@@ -1155,5 +1254,20 @@
  "_irisLagDoc": "irisFx.lag: 瞳孔・ハイライトの遅れ(じゅん「虹彩とか瞳孔がぷるんとするやついいよなー」→「瞳孔が遅れて揺れる」F24)。黒目の絵は 1 枚のまま、黒目の中(inner = 黒目の楕円の半径に対する比。この内側は丸ごと、外へ向けて 0)だけをずらす(縁は動かない)。k = 首の向き ±1 あたりのずれ ÷ 黒目の幅(首と逆向き。目標の動画の 3〜5%。あい 0.05 × 42 = 2.1px)。hz・zeta = そこへ寄るばね(目標の揺れ 2.7 Hz 前後。首を振って止めると、瞳孔が遅れて揺れてから止まる)。on: false で切る",
  "_blinkBounceDoc": "auto.blink.bounce: まばたきの後、目が開く時の跳ね(F24「開く時の跳ね」)。閉じる・閉じたままは今までどおりで、開く所だけ ばね hz・zeta で 1 へ(目標の動画: 3.1 Hz・ζ 0.55 = 行き過ぎ +13%・0.19 秒で最大・0.56 秒で落ち着く)。目の開き eyeOpen は 1.25 まで出せる(1 より上 = ふだんより大きく開く)。on: false で切る(今までの open 秒の smoothstep)",
  "_irisFxDoc": "黒目の変形。centers/r = 黒目の楕円(左右)、pupil = 瞳孔の楕円と、拡大が元に戻る距離(瞳孔の半径の倍数)。swirlDeg = ぐるぐる 1 の時に真ん中が回る角度、swirlSpin = 渦が回り続ける速さ(度/秒)、wobble = うるうるの揺れ(px・速さ・波の細かさ)。表情の iris: {size, pupil, wobble, swirl} で表情ごとにも足せる。pulse = ドキドキ(心拍 bpm・瞳孔の開き amp・黒目の開き size)、turn = 横を向いた時に黒目を横に細くする割合(手前の目 near・奥の目 far、angleX ±1 の時)",
- "_springDoc": "springs: 揺れもの。chain: N があると N 節の振り子のくさり(Cubism の物理演算風。根元から毛先へ遅れてしなる)、無ければ 1 つのばね × (根元からの距離)^exp。hz = 一番ゆっくりの揺れの速さ、damping = 止まりやすさ、gain = 頭の動きに振られる強さ、maxPx = ずれの上限、pin = 服に乗る所から下の揺れを [始まり, 終わり, 残す割合] で弱める。headDrive { layer, point, mix }(chain だけ。書かなければ 0。後ろ髪 tailL / tailR と横の房 sideL / sideR に mix 0.6・hz 1.0・damping 0.35 = 比べ動画 choice_sway でじゅんが選んだ「中」。前は hz 0.6〜0.82・damping 0.8・headDrive なし): 節を振る入力に、頭(layer の絵の point。目など)の横の動きを mix だけ混ぜる。止まった形は変えず、動いている間だけ、頭について行かない垂れた髪も頭に振られて、遅れて同じ向きへ振れる(髪の参考動画 F20。比べ用の 3 段は docs/qa/cubism/choice_sway.json)"
+ "_springDoc": "springs: 揺れもの。chain: N があると N 節の振り子のくさり(Cubism の物理演算風。根元から毛先へ遅れてしなる)、無ければ 1 つのばね × (根元からの距離)^exp。hz = 一番ゆっくりの揺れの速さ、damping = 止まりやすさ、gain = 頭の動きに振られる強さ、maxPx = ずれの上限、pin = 服に乗る所から下の揺れを [始まり, 終わり, 残す割合] で弱める。headDrive { layer, point, mix }(chain だけ。書かなければ 0。後ろ髪 tailL / tailR と横の房 sideL / sideR に mix 0.6・hz 1.0・damping 0.35 = 比べ動画 choice_sway でじゅんが選んだ「中」。前は hz 0.6〜0.82・damping 0.8・headDrive なし): 節を振る入力に、頭(layer の絵の point。目など)の横の動きを mix だけ混ぜる。止まった形は変えず、動いている間だけ、頭について行かない垂れた髪も頭に振られて、遅れて同じ向きへ振れる(髪の参考動画 F20。比べ用の 3 段は docs/qa/cubism/choice_sway.json)",
+ "exprParams": {
+  "browY": 26.05,
+  "browTilt": 28.83,
+  "browArch": 14.06,
+  "eyeTilt": 23.86,
+  "eyeSmile": 14.75,
+  "mouthForm": 4.66,
+  "browHalfW": 38.0,
+  "eyeBottom": 318.8,
+  "mouthHalfW": 18.0
+ },
+ "exprDeform": {
+  "on": true
+ },
+ "_exprDeformDoc": "表情をパーツの変形で作る(じゅん「パーツを動かしてそのまま表情が切り替わるのよ　スプライトじゃないのよ」F25。設計 docs/plan_expr_deform.md)。exprDeform.on: false で、今までの絵の入れ替え(show / hide)に戻る。exprParams = パラメータ ±1 の量(browY・browArch・eyeSmile・mouthForm は px、browTilt・eyeTilt は度。browHalfW・eyeBottom・mouthHalfW は変形の物差し)。expressions.<名前>.params = その表情のパラメータの値(−1〜+1。eyeOpen は目の開きの倍率)。どちらも tools/kf_expr.py apply が表情の絵から測って書く(手で形をいじらない。sad2・surprise2 の眉と sad2 の口だけ、絵に無いので前の brow の値から)。expressions.<名前>.deform { show, hide } = 変形の時にも入れ替える絵(丸い口・ほお紅・ふくれたほっぺ)。params と deform の両方がある表情だけ変形で出す(smile の ^^ と oh の丸い口は絵のまま)"
 }
