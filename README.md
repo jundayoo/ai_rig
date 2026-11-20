@@ -96,6 +96,33 @@ uv run -q --with websockets --with pillow --with numpy --with scipy python tools
 uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_qa.py sheet --out docs/qa/cubism/sheet.png
 ```
 
+## 道具(解析: 拾った目印・健診・OK の守り・動画の動き)
+
+指摘ごとに足した点検(`kf_qa.py` の 16 個など)を、1 コマンドで全体を見る・戻りを見つける・拾い間違いに気づくための道具。どれも既存の道具を呼ぶだけで、モデルの設定は書き換えない。撮る・測るのは画面に出さないパペット(`kf_cdp.py`)。版は git の rev(`work` = 作業ツリー)。共通の小物は `tools/kf_lab.py`(版ごとのファイルの書き出し・点検の表の読み取りと比べ)。
+
+```
+R="uv run -q --with websockets --with pillow --with numpy --with scipy python"   # zsh では関数にするか、そのまま打つ
+$R tools/kf_detectsheet.py [--rev <版>] [--model ai4]          # 見本 9 枚に、拾った目印を色分けで描いた 1 枚 → docs/qa/detect/detect_<版>.png
+$R tools/kf_report.py --before <版> [--after <版>]             # 健診 → docs/qa/report/<日付>_<前>_<後>/index.md(絵・全部の数字・動いた所の要約)
+$R tools/kf_golden.py check --rev <版>                          # じゅんが OK した所の数字が崩れていないか(崩れ = 終了コード 1)
+$R tools/kf_golden.py record --from <版> [--only <項目>]         # 記録し直す(じゅんの OK をもらった時)。add で項目を足す
+uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_motion.py \
+   --video <動画> --regions <四角の json> [--rev <版>] [--out docs/qa/motion/<名前>]  # 参考動画とあいの、髪の動き方の数字を並べる
+```
+
+- `kf_detectsheet.py`: 目の箱・黒目・まぶた・鼻・口・あごの先・あごの線・顔の肌の輪郭・髪の境目・髪の外の線・keyforms の目印の目標(自動 = 緑の + / 手 = 紫の ×)。あごのまわりは右下に拡大し、白い輪 = 顔の肌のいちばん低い所。拾えない点と怪しい点(あごの先がいちばん低い所から離れている = F21 の型)は赤字で一覧。`--rev` でその版の `kf_detect.py` と見本で拾う(直す前の拾い方を見る)。Chrome は使わない
+- `kf_report.py`: ① 9 方向とマウス追従の角 4 つ(rig.json の `auto.follow` の式どおりの angleZ・目線)を「見本 / 前 / 後 / 差」で ② `kf_tool.py check`(目印のずれ・折り返し)・`kf_qa.py` の numbers shape ratios gaps fareye diag outline lockgap mirror cheek maxref alive・`kf_neck_art.py check` を前と後で流して 1 つの表に ③ 前 → 後で動いた数字だけを大きい順に。物差し(道具のコード)はどちらも作業ツリーの今の物、設定と見本はそれぞれの版の物。`--only cheek,diag` で絞る。1 回 1 分くらい
+- `kf_golden.py`: `docs/findings/golden.json` に「どの台帳番号の・何の数字を・どの版で・どれだけの幅で守るか」を書く。測り方は 3 種類(既存の点検の表のセル / パペットの点の位置や動き / 設定ファイルの値。書き方は道具の先頭)。直しを入れる前後に `check` を流し、崩れた項目は台帳の `jun_ok` を見て、わざと変えたのか戻りなのかを決める。わざと変えてじゅんの OK をもらったら `record` し直す
+- `kf_motion.py`: 四角(0 コマ目の座標)ごとに点を追い、頭に対する 比・遅れ(秒)・行き過ぎ・止まった後の揺れ残り(秒)・かしげ(度)を出す。あいのパペットにも同じ振り方(頭の振れ ÷ 目と目の間 をそろえた往復 → 止める)をさせて同じ数字を出し、`pairs` の組で並べる。他の人のモデルの動画は数字だけ(コマの絵は保存しない)。四角の例: `docs/qa/motion/x_pink_twintail_regions.json`
+
+新しいキャラで最初に流す順番:
+
+1. `kf_detectsheet.py --model <キャラ>` → 見本 9 枚で目印が正しく拾えているかを目で見る(赤字が出たら、`kf_detect.py` を直すか `refs.manual` に手で読んだ値を書く。ここが間違っていると、後の形は全部間違う)
+2. `kf_tool.py build`(形を解く)→ `kf_report.py --before <解く前の版> --after work` で全体を見る(絵の差・数字の表・動いた所)
+3. じゅんに見せて OK をもらった所を `kf_golden.py add --from <版> …`(か、最初は `record --from <版>` で既定の項目)で記録する
+4. 以後、直すたびに `kf_golden.py check --rev work`(崩れが無いか)と `kf_report.py --before HEAD --after work`(何が動いたか)を流してから commit する
+5. 髪の動きの参考動画があれば `kf_motion.py` で参考とあいを並べ、比・遅れ・揺れ残りの差を見て揺れものの設定を決める
+
 ## スタジオ(AI が操作して、じゅんが見る画面)
 
 `python3 tools/serve.py 8791` で立ち上げて http://127.0.0.1:8791/studio.html?model=ai4 を開く。人は見るだけで、操作は AI が `tools/rig.py` から送る(画面のボタン・デフォーマの木を押しても同じ操作が送られる)。
