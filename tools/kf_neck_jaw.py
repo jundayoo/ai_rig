@@ -18,6 +18,7 @@
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_neck_jaw.py [--before <版>] [--rev <版>] [--out 絵.png]   # 表(見本・前・後)と、測った所を描いた絵
   … tools/kf_neck_jaw.py --before <版> --sheet 絵.png    # 見本 / 前 / 後 の 3 段(右上・左上・上・右・マウス追従の角 2 つ)も書く
   … tools/kf_neck_jaw.py --before <版> --graph 絵.png    # 縁の輪郭のグラフ(高さ × 位置。見本・前・後を重ねる)
+  … --poses side                                 # 横向き(右・左)で同じ事(既定 diag = 右上・左上)。check にも付けられる
   … tools/kf_neck_jaw.py check [--rev <版>]     # 右上・左上のつなぎ目と、縁の開き方が見本から許す幅の中か(外れ = 終了コード 1)
 """
 import argparse, asyncio, json, sys
@@ -34,13 +35,15 @@ import kf_detect as kd
 
 ROOT = kf_cdp.ROOT
 MODEL = ROOT / "models/ai4"
-POSES = [("右上", "1,1", {"angleX": 1, "angleY": 1}), ("左上", "-1,1", {"angleX": -1, "angleY": 1})]
+POSE_SETS = {"diag": [("右上", "1,1", {"angleX": 1, "angleY": 1}), ("左上", "-1,1", {"angleX": -1, "angleY": 1})],
+             "side": [("右", "1,0", {"angleX": 1}), ("左", "-1,0", {"angleX": -1})]}
+POSES = POSE_SETS["diag"]          # --poses side で横向き(右・左)
 KEYS = ["つなぎ目の幅", "前のすき間", "後ろの縁の上がり", "耳までの距離", "後ろの縁の見える長さ", "前の縁の見える長さ", "あごの先 → 襟", "影の三角の高さ", "影の先の高さ"]
 # check: 見本との差の許す幅(px)。キーフォームの形で合わせる物だけ見る。
 # 縁の見える長さ・あごの先 → 襟 は体(襟)の高さ、影は首の絵、耳までの距離は耳の絵と形の違いで、首の形では合わせない(表には出す)。
 # 後ろの縁の上がりは、あごの線の丸さがキャラで違うので広め(縁を外へ開くほど、立ち上がるあごの線の上の方に当たる)
 TOL = {"つなぎ目の幅": 10, "前のすき間": 5, "後ろの縁の上がり": 12}
-# 輪郭の check: 後ろの縁の上の端の開き(まっすぐな所より何 px 外か)= 見本 ±3 で、必ず +3 以上(上で外へ開く)。あごの先の 5px 下の行の幅 = 見本 ±6
+# 輪郭の check: 後ろの縁の上の開き(まっすぐな所より何 px 外か。見本とあいの両方に縁がある、いちばん上の行で比べる)= 見本 ±3 で、必ず +3 以上(上で外へ開く)。あごの先の 5px 下の行の幅 = 見本 ±6
 TOL_FLARE, MIN_FLARE, TOL_W5 = 3, 3, 6
 font = lambda n: ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", n)
 
@@ -163,7 +166,7 @@ def tile(img, marks, text, col, box=(-150, -85, 90, 95), zoom=3):
 
 def load_refs():
     src = json.loads((MODEL / "keyforms.src.json").read_text()); R = src["refs"]
-    return {key: kd.load_ref(ROOT / R["diag"][key], kd.ref_map(R, key)) for _, key, _ in POSES}
+    return {key: kd.load_ref(ROOT / (R.get("diag", {}).get(key) or R["keys"][key]), kd.ref_map(R, key)) for _, key, _ in POSES}
 
 
 async def shots(revs):
@@ -183,6 +186,9 @@ async def sheet(out, before, rev):
     src = json.loads((MODEL / "keyforms.src.json").read_text()); R = src["refs"]; rig = json.loads((MODEL / "rig.json").read_text())
     cols = [("右上", "1,1", {"angleX": 1, "angleY": 1}), ("左上", "-1,1", {"angleX": -1, "angleY": 1}), ("上", "0,1", {"angleY": 1}), ("右", "1,0", {"angleX": 1}),
             ("右上の追従の角", "1,1", L.follow_params(rig, 1, 1)), ("左上の追従の角", "-1,1", L.follow_params(rig, -1, 1))]
+    if POSES is POSE_SETS["side"]:
+        cols = [("右", "1,0", {"angleX": 1}), ("左", "-1,0", {"angleX": -1}), ("右の追従の端", "1,0", L.follow_params(rig, 1, 0)), ("左の追従の端", "-1,0", L.follow_params(rig, -1, 0)),
+                ("右上", "1,1", {"angleX": 1, "angleY": 1}), ("上", "0,1", {"angleY": 1}), ("右下", "1,-1", {"angleX": 1, "angleY": -1})]
     rows = [("見本", (0, 90, 200)), ("前", (90, 90, 90)), ("後", (220, 0, 60))]; W, H, Z = 240, 190, 2
     sh = Image.new("RGB", (W * Z * len(cols), H * Z * 3), (255, 255, 255))
     async with Page() as pg:
@@ -199,7 +205,7 @@ async def sheet(out, before, rev):
                 c = cs[j] or cs[2] or cs[0]; c = cs[2] if j == 1 and cs[2] else c      # 前と後は同じ所を切る(動いた分が見える)
                 x0 = int(c[0] - W / 2 + (-25 if params.get("angleX", 0) > 0 else 25 if params.get("angleX", 0) < 0 else 0)); y0 = int(c[1] - 80)
                 t = Image.fromarray(im).crop((x0, y0, x0 + W, y0 + H)).resize((W * Z, H * Z), Image.LANCZOS)
-                ImageDraw.Draw(t).text((8, 6), f"{rn} {name if j or '追従' not in name else name[:2]}", font=font(20), fill=colr, stroke_width=3, stroke_fill=(255, 255, 255))
+                ImageDraw.Draw(t).text((8, 6), f"{rn} {name if j or '追従' not in name else name.split('の')[0]}", font=font(20), fill=colr, stroke_width=3, stroke_fill=(255, 255, 255))
                 sh.paste(t, (i * W * Z, j * H * Z))
     sh.save(out); print("書いた:", out, sh.size)
 
@@ -276,8 +282,10 @@ def graph(out, cols, res):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("cmd", nargs="?", default="table"); ap.add_argument("--before"); ap.add_argument("--rev"); ap.add_argument("--out")
-    ap.add_argument("--sheet"); ap.add_argument("--graph")
+    ap.add_argument("--sheet"); ap.add_argument("--graph"); ap.add_argument("--poses", default="diag", choices=list(POSE_SETS))
     a = ap.parse_args()
+    global POSES
+    POSES = POSE_SETS[a.poses]
     rev = None if a.rev in (None, "work") else a.rev
     if a.sheet: asyncio.run(sheet(a.sheet, a.before or "HEAD", rev))
     revs = ({"前": a.before} if a.before and a.cmd != "check" else {}) | {"後" if a.before else "あい": rev}
@@ -309,8 +317,11 @@ def main():
         cells = []; cells2 = []
         for pn, _, _ in POSES:
             fa, fr = flare(res[pn][last]["_prof"]), flare(res[pn]["見本"]["_prof"])
-            ng = fa is None or fr is None or abs(fa["top"] - fr["top"]) > TOL_FLARE or fa["top"] < MIN_FLARE; bad += ng
-            cells.append("測れない" if fa is None or fr is None else f"{fa['top']:+.0f}(見本 {fr['top']:+.0f})" + (" NG" if ng else ""))
+            # 同じ行で比べる: 両方の縁がある、いちばん上の行の 2px 下(上の端の高さは、あごの線の丸さでキャラごとに違う)
+            ts = max(fa["top_t"], fr["top_t"]) + 2 if fa and fr else None
+            va, vr = (fa["f"].get(ts), fr["f"].get(ts)) if ts is not None else (None, None)
+            ng = va is None or vr is None or abs(va - vr) > TOL_FLARE or va < MIN_FLARE; bad += ng
+            cells.append("測れない" if va is None or vr is None else f"{va:+.0f}(見本 {vr:+.0f}。{ts:+d} の行)" + (" NG" if ng else ""))
             A, B = res[pn][last]["_prof"], res[pn]["見本"]["_prof"]; w = lambda P: P["back"][5] - P["front"][5] if 5 in P["back"] and 5 in P["front"] else None
             ng = w(A) is None or w(B) is None or abs(w(A) - w(B)) > TOL_W5; bad += ng
             cells2.append("測れない" if w(A) is None or w(B) is None else f"{w(A) - w(B):+d}" + (" NG" if ng else ""))
