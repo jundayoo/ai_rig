@@ -108,11 +108,14 @@ $R tools/kf_golden.py check --rev <版>                          # じゅんが 
 $R tools/kf_golden.py record --from <版> [--only <項目>]         # 記録し直す(じゅんの OK をもらった時)。add で項目を足す
 uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_motion.py \
    --video <動画> --regions <四角の json> [--rev <版>] [--out docs/qa/motion/<名前>]  # 参考動画とあいの、髪の動き方の数字を並べる
+uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_eyes.py video|puppet [--rev <版>]|report
+   # 目標の動画とあいの目まわり(まばたき・開く時の跳ね・黒目の中の揺れ・層の視差・表情の切り替え)→ docs/qa/motion/goal_eyes.md
 ```
 
 - `kf_detectsheet.py`: 目の箱・黒目・まぶた・鼻・口・あごの先・あごの線・顔の肌の輪郭・髪の境目・髪の外の線・keyforms の目印の目標(自動 = 緑の + / 手 = 紫の ×)。あごのまわりは右下に拡大し、白い輪 = 顔の肌のいちばん低い所。拾えない点と怪しい点(あごの先がいちばん低い所から離れている = F21 の型)は赤字で一覧。`--rev` でその版の `kf_detect.py` と見本で拾う(直す前の拾い方を見る)。Chrome は使わない
 - `kf_report.py`: ① 9 方向とマウス追従の角 4 つ(rig.json の `auto.follow` の式どおりの angleZ・目線)を「見本 / 前 / 後 / 差」で ② `kf_tool.py check`(目印のずれ・折り返し)・`kf_qa.py` の numbers shape ratios gaps fareye diag outline lockgap mirror cheek maxref alive・`kf_neck_art.py check` を前と後で流して 1 つの表に ③ 前 → 後で動いた数字だけを大きい順に。物差し(道具のコード)はどちらも作業ツリーの今の物、設定と見本はそれぞれの版の物。`--only cheek,diag` で絞る。1 回 1 分くらい
 - `kf_golden.py`: `docs/findings/golden.json` に「どの台帳番号の・何の数字を・どの版で・どれだけの幅で守るか」を書く。測り方は 3 種類(既存の点検の表のセル / パペットの点の位置や動き / 設定ファイルの値。書き方は道具の先頭)。直しを入れる前後に `check` を流し、崩れた項目は台帳の `jun_ok` を見て、わざと変えたのか戻りなのかを決める。わざと変えてじゅんの OK をもらったら `record` し直す
+- `kf_eyes.py`: video = 目標の動画の全コマから黒目・瞳孔・ハイライト・まつ毛・眉・口・ほお紅を色で拾って数字だけ書く(3〜4 分。一時フォルダ)/ puppet = あいに同じ形の刺激(自動の目線の段・自動のまばたき・全部の表情の切り替え・黒目の中の効果)を入れて同じ数字と要所のコマ / report = 2 つを同じ物差し(まばたきの 90→10→90%・開いた後の行き過ぎ → ばねの hz と ζ・頭が止まった時の平均・表情の目印の 10→90%・途中の値を通るコマ・部品のずれ)で並べる。目標は数字とグラフだけ(模様の絵も残さない)
 - `kf_motion.py`: 四角(0 コマ目の座標)ごとに点を追い、頭に対する 比・遅れ(秒)・行き過ぎ・止まった後の揺れ残り(秒)・かしげ(度)を出す。あいのパペットにも同じ振り方(頭の振れ ÷ 目と目の間 をそろえた往復 → 止める)をさせて同じ数字を出し、`pairs` の組で並べる。他の人のモデルの動画は数字だけ(コマの絵は保存しない)。四角の例: `docs/qa/motion/x_pink_twintail_regions.json`
 
 新しいキャラで最初に流す順番:
