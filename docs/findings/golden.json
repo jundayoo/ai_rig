@@ -1088,6 +1088,31 @@
     "subject": "F24・F25 の証拠(まばたき・首を振って止める・表情の切り替えの 前 / 後 の動画と数字)と台帳・決まり",
     "date": "2026-11-20"
    }
+  },
+  {
+   "id": "F28-mouth-smooth",
+   "finding": "F28",
+   "basis": "じゅんの OK「口パクいい感じ！」(2026-11-20。ad96ff5 の動画)",
+   "what": "口の形の切り替えをなめらかにする設定(rig.json visemes.smooth の tau・swap)",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "visemes.smooth.tau",
+     "visemes.smooth.swap"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.015,
+    0.5
+   ],
+   "recorded": {
+    "rev": "1320449",
+    "subject": "口パク: 声からあいうえお(F28)。runtime/lipsync.js(LPC で F1・F2 → 母音・開き・無音。声の主に倍率で合わせる・最小の保持)・index.html のマイクと「音声ファイルで口パク」・tools/kf_lipsync.py(analyze / score / render = 音声 → 口パクの動画)",
+    "date": "2026-11-20"
+   }
   }
  ]
 }
