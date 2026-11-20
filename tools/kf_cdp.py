@@ -40,6 +40,8 @@ class Page:
         while True:
             r = json.loads(await self.ws.recv())
             if r.get("id") == self.i:
+                if "result" not in r:
+                    raise RuntimeError("CDP の返事が変(ページが読み直された?): " + json.dumps(r, ensure_ascii=False)[:500])
                 if "exceptionDetails" in r["result"]:
                     raise RuntimeError(json.dumps(r["result"]["exceptionDetails"], ensure_ascii=False)[:2000])
                 return r["result"]["result"].get("value")

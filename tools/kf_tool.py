@@ -20,6 +20,7 @@ keyforms.src.json(手で書く元。models/ai4/):
              rotation は { type: rotation, parent, pivot, forms か auto: "eyeLine" }
   parts      { レイヤー名: { deformer, alpha, order } }(そのまま cubism.json に写す)
   landmarks  [{ name, layer, p: [x, y], q: { "1,0": [x, y] } か d: { "1,0": [dx, dy] }, w }](手で読んだ目印)
+  adjust     [{ name, key, dq: [dx, dy], why }](自動の目印の目標を手で少し直す)
   pins       [{ layer, points: [[x, y], ...], keys: [...] }](そのキーで動かさない点)
 """
 import argparse, asyncio, json, sys
@@ -304,6 +305,9 @@ def solve_key(src, info, key, lms, contours, refs, log):
             cur = chain(d, c["rest"])
             dist, j = cKDTree(cur).query(c["ref"])
             ok = dist < c["maxd"]
+            # 手で読んだ目印のまわり(25px)は、手の目印を優先する(輪郭の「いちばん近い点」は別の毛先に引かれることがある)
+            hand = np.array([l["p"] for l in pts if l["layer"] == c["layer"] and not l.get("auto") and not l.get("pin")] or [[-999, -999]], float)
+            ok &= cKDTree(hand).query(c["rest"][j])[0] > src.get("icp", {}).get("handRadius", 25)
             for jj, t in zip(j[ok], c["ref"][ok]):
                 extra.append({"layer": c["layer"], "p": c["rest"][jj], "q": t, "w": c["w"]})
             if it == src.get("icp", {}).get("iters", 6) - 1:
@@ -334,6 +338,11 @@ async def build(args):
     async with Page() as pg:
         g = await rig_rest(pg, info)
     lms, contours = auto_landmarks(src, g, refs)
+    # adjust: 自動の目印の目標を手で少し直す([{ name, key, dq: [dx, dy], why }])
+    for adj in src.get("adjust", []):
+        hit = [l for l in lms if l["name"] == adj["name"] and l["key"] == adj["key"]]
+        assert hit, f"adjust の相手が無い: {adj['name']} {adj['key']}"
+        for l in hit: l["q"] = [l["q"][0] + adj["dq"][0], l["q"][1] + adj["dq"][1]]
     lms += hand_landmarks(src)
     lms = [l for l in lms if l["layer"] in src["parts"] and src["parts"][l["layer"]].get("deformer")]
     out = {"_doc": "tools/kf_tool.py build が keyforms.src.json と見本から解いて書く。手で直さない(直すのは keyforms.src.json)",
@@ -398,6 +407,34 @@ async def check(args):
     for key, cs in T.get("contours", {}).items():
         for c in cs:
             print(f"{KEY_NAME[key]}: 輪郭「{c['name']}」 見本の線までの距離 平均 {c['mean']}px・95% {c['p95']}px(合わせに使えた割合 {c['used']})")
+    await folds()
+
+
+async def folds():
+    """折り返し(網が裏返って絵が破れる所)の点検: レイヤーの絵の上の点を 6px おきに取り、本物のパペットで動かして、
+    隣どうしの向きが裏返っている所(面積の倍率 < 0)と、つぶれている所(< 0.12)を数える。キーの形と斜め 4 つで見る"""
+    info = RigInfo()
+    src = json.loads(SRC.read_text())
+    poses = {"横 a": (1, 0), "横 b": (-1, 0), "上": (0, 1), "下": (0, -1), "右上": (1, 1), "右下": (1, -1), "左上": (-1, 1), "左下": (-1, -1)}
+    step = 6
+    print("\n折り返しの点検(面積の倍率: 1 = 元のまま、0 に近い = つぶれ、負 = 裏返り)\n| レイヤー | " + " | ".join(poses) + " |\n|---|" + "---|" * len(poses))
+    async with Page() as pg:
+        await pg.puppet("kf")
+        for layer in ("face", "front hair", "hair top", "back hair", "neck", "ears", "eyelash", "eyewhite", "nose", "mouth_close"):
+            if layer not in src["parts"] or layer not in info.meta: continue
+            a = info.alpha(layer) > 128
+            ys, xs = np.nonzero(a[::step, ::step])
+            P = np.stack([xs * step, ys * step], 1).astype(float)
+            if len(P) < 4: continue
+            cells = []
+            for name, (ax, ay) in poses.items():
+                q = {}
+                for dx, dy in ((0, 0), (step, 0), (0, step)):
+                    q[(dx, dy)] = np.array(await pg.points("kf", [[layer, float(x + dx), float(y + dy)] for x, y in P], {"angleX": ax, "angleY": ay}))
+                ex, ey = q[(step, 0)] - q[(0, 0)], q[(0, step)] - q[(0, 0)]
+                det = (ex[:, 0] * ey[:, 1] - ex[:, 1] * ey[:, 0]) / step ** 2
+                cells.append(f"最小 {det.min():.2f}" + (f"・裏返り {int((det < 0).sum())}" if (det < 0).any() else "") + (f"・つぶれ {int(((det >= 0) & (det < 0.12)).sum())}" if ((det >= 0) & (det < 0.12)).any() else ""))
+            print(f"| {layer} | " + " | ".join(cells) + " |")
 
 
 async def match(args):
@@ -432,11 +469,11 @@ async def match(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["build", "check", "match"])
+    ap.add_argument("cmd", choices=["build", "check", "match", "folds"])
     ap.add_argument("--all", action="store_true", help="表に全部の目印を出す")
     ap.add_argument("--over", type=float, default=3.0, help="表に出すずれの下限 px")
     ap.add_argument("--out", default="match.png")
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--debug", help="輪郭の合わせ具合の絵を出すフォルダ(赤 = 見本の線、青 = あいの線、緑 = 目印の目標)")
     a = ap.parse_args()
-    asyncio.run({"build": build, "check": check, "match": match}[a.cmd](a))
+    asyncio.run({"build": build, "check": check, "match": match, "folds": lambda _: folds()}[a.cmd](a))

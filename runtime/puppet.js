@@ -26,6 +26,13 @@ const ZERO2 = [0, 0];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+// 揺れの上限: ばねで押し戻すと戻りが速くなる(跳ね返る)ので、大きく振れた所では空気の抵抗を強くして勢いを殺す。
+// 上限 L の 7 割から減衰が増え(L 以上で元の 2 倍)、L を超えた分だけ弱い押し戻し。髪や紐は大きく速く振れるほど空気に止められる
+const wallF = (q, v, L, K, D) => {
+  if (!(L > 0)) return 0;
+  const s = clamp((Math.abs(q) - 0.7 * L) / (0.3 * L), 0, 1), e = Math.abs(q) - L;
+  return -D * 1 * s * s * v - (e > 0 ? Math.sign(q) * K * 4 * e * e / L : 0);
+};
 
 // 首振りの写し(擬似 3D)。Live2D のキーフォームと同じ考え方で、正面と「いっぱいに向いた時」の間を a(0..1)でつなぐ。
 // keys = [[元の位置, いっぱいに向いた時の位置], ...](頭の楕円の半径を 1 とした座標。目標の動画を測って決める)
@@ -340,7 +347,7 @@ export class Puppet {
         s.r = r; s.rv = rv;
         const w = 2 * Math.PI * c.hz;
         const K = w * w, D = 2 * c.damping * w;
-        s.v += h * (-K * s.q - D * s.v - c.gain * ra);
+        s.v += h * (-K * s.q + wallF(s.q, s.v, c.maxPx, K, D) - D * s.v - c.gain * ra);
         s.q += h * s.v;
         const lim = c.maxPx * 3;
         s.q = clamp(s.q, -lim, lim);
@@ -357,11 +364,12 @@ export class Puppet {
       if (s.cq) {
         // 節ごとの横のずれ(根元 0)。待機の揺れは毛先ほど大きく
         const N = c.chain;
-        for (let j = 0; j <= N; j++) s.co[j] = c.maxPx * Math.tanh((s.cq[j] + idle * Math.pow(j / N, c.exp)) / c.maxPx);
+        // 上限は計算の中(wallF: 大きく振れた所で空気の抵抗を強くする)で効かせ、出力はそのまま使う(出力で平らに切ると見えない壁に張り付く)
+        for (let j = 0; j <= N; j++) s.co[j] = j ? s.cq[j] + idle * Math.pow(j / N, c.exp) : 0;
         s.out = s.co[N];
         continue;
       }
-      s.out = c.maxPx * Math.tanh((s.q + idle) / c.maxPx);
+      s.out = s.q + idle;
     }
   }
 
@@ -384,10 +392,10 @@ export class Puppet {
     for (let j = 1; j <= N; j++) {
       const up = q[j - 1] - q[j], down = j < N ? q[j + 1] - q[j] : 0;
       const vup = v[j - 1] - v[j], vdown = j < N ? v[j + 1] - v[j] : 0;
-      v[j] += h * (K * (up + down) + Di * (vup + vdown) - D * v[j] - c.gain * s.raj[j]);
+      v[j] += h * (K * (up + down) + wallF(q[j], v[j], c.maxPx * j / N, K, D) + Di * (vup + vdown) - D * v[j] - c.gain * s.raj[j]);
       v[j] = clamp(v[j], -lim * 20, lim * 20);
     }
-    for (let j = 1; j <= N; j++) q[j] = clamp(q[j] + h * v[j], -lim, lim);
+    for (let j = 1; j <= N; j++) q[j] = clamp(q[j] + h * v[j], -3 * c.maxPx * j / N, 3 * c.maxPx * j / N);
   }
 
   hairState() {
@@ -1026,6 +1034,9 @@ export class Puppet {
       this._deformPoint(s.rootX, s.rootY, L.cfg, S, tmp);
       o[name] = tmp[0] - s.rootX;
     }
+    // shakeX: 体ごと横に動かした量(画面でキャラをつかんで揺さぶる時。描く位置は外で canvas ごと動かす)
+    const sx = this.shakeX || 0;
+    if (sx) for (const n in o) { if (typeof o[n] === 'number') o[n] += sx; else for (let j = 0; j < o[n].length; j++) o[n][j] += sx; }
     return o;
   }
 
@@ -1040,8 +1051,11 @@ export class Puppet {
       // pin: [始まり, 終わり, 残す割合] 服に乗る所から下は揺れを止める
       const pin = g.pin ? lerp(1, g.pin[2], smooth(g.pin[0], g.pin[1], y)) : 1;
       if (s.co) {
-        const N = g.chain, f = t * N, j = Math.min(N - 1, Math.floor(f)), u = f - j;
-        return (s.co[j] + (s.co[j + 1] - s.co[j]) * u) * pin;
+        // 節の間はなめらかな曲線(Catmull-Rom)でつなぐ。直線だと大きく揺れた時に節の所で髪が折れる
+        const N = g.chain, f = t * N, j = Math.min(N - 1, Math.floor(f)), u = f - j, c = s.co;
+        const p0 = j > 0 ? c[j - 1] : 2 * c[0] - c[1], p1 = c[j], p2 = c[j + 1], p3 = j + 2 <= N ? c[j + 2] : 2 * c[N] - c[N - 1];
+        const u2 = u * u, u3 = u2 * u;
+        return 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (3 * p1 - p0 - 3 * p2 + p3) * u3) * pin;
       }
       return s.out * Math.pow(t, g.exp) * pin;
     };

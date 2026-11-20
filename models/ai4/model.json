@@ -408,6 +408,16 @@
    "opacity": 1.0
   },
   {
+   "name": "hair top",
+   "file": "layers/hair_top.png",
+   "x": 330,
+   "y": 67,
+   "w": 303,
+   "h": 179,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "front hair",
    "file": "layers/front_hair.png",
    "x": 323,
