@@ -22,7 +22,11 @@ keyforms.src.json(手で書く元。models/ai4/):
   landmarks  [{ name, layer, p: [x, y], q: { "1,0": [x, y] } か d: { "1,0": [dx, dy] }, w }](手で読んだ目印)
   adjust     [{ name, key, dq: [dx, dy], why }](自動の目印の目標を手で少し直す)
   pins       [{ layer, points: [[x, y], ...], keys: [...], follow: f }](そのキーで動かさない点。follow があると「頭と一緒に動く点」)
-  follow     { ratio }(頭についた髪が頭と一緒に動く量 = 目の中心の動きの平均 × ratio)
+  follow     { ratio, neckY, tipY, tip, spread }(頭についた髪が頭と一緒に動く量 = 目の中心の動きの平均 × ratio。
+             pins の hang: true(垂れた後ろ髪)は neckY より下で減らして毛先 tipY で tip 倍。spread = 上を向くと内へ・下を向くと外へ寄せる割合)
+  nose       { wrap }(鼻の横の動きのうち、目の真ん中の動きを超える分に掛ける倍率)
+  mouth      { chinRatio: { キー: 比 } }(そのキーでの閉じ口の線の高さ = 口→あご ÷ 正面の口→あご)
+  parts の body: true = 頭について行かない所(首より下)にもキーフォームを足す(垂れた後ろ髪)
   refs.shift { キー: [dx, dy] }(その見本だけ置く位置をずらす。上向きは襟の高さをあいにそろえる)
 """
 import argparse, asyncio, json, sys
@@ -41,7 +45,7 @@ MODEL = ROOT / "models/ai4"
 SRC = MODEL / "keyforms.src.json"
 OUT = MODEL / "cubism.json"
 KEYS = {"1,0": (1, 0), "-1,0": (-1, 0), "0,1": (0, 1), "0,-1": (0, -1)}
-KEY_NAME = {"1,0": "横 a(右へ)", "-1,0": "横 b(左へ)", "0,1": "上", "0,-1": "下"}
+KEY_NAME = {"1,0": "横 a(右へ)", "-1,0": "横 b(左へ)", "0,1": "上", "0,-1": "下", "1,1": "右上", "1,-1": "右下", "-1,1": "左上", "-1,-1": "左下"}
 
 
 # ---------- デフォーマ(puppet.js の _kfPoint と同じ計算) ----------
@@ -80,8 +84,9 @@ class Warp:
         mat = lambda rows: np.array([[row.get(k, 0) for k in range(self.n)] for row in rows], float)
         return mat(d2), mat(d1)
 
-    def solve(self, P, X, w):
-        """w = (目印の数, 2): 横と縦で別の重み(横だけ自由にすべらせる点などに使う)"""
+    def solve(self, P, X, w, base=None):
+        """w = (目印の数, 2): 横と縦で別の重み(横だけ自由にすべらせる点などに使う)。
+        base を渡すと、その形からの差だけを解く(なめらかさは差にかかる。斜めのキー = 2 軸の足し合わせ + 差)"""
         f = self.spec.get("fit", {})
         l2, l1, l0 = f.get("smooth", 0.5), f.get("stretch", 0.02), f.get("ridge", 1e-4)
         D2, D1 = self.reg()
@@ -90,8 +95,9 @@ class Warp:
         for ax in (0, 1):
             sw = np.sqrt(w[:, ax])
             A = np.vstack([sw[:, None] * Wm, R])
-            b = np.concatenate([sw * (X[:, ax] - P[:, ax]), np.zeros(len(R))])
-            self.off[:, ax] = np.linalg.lstsq(A, b, rcond=None)[0]
+            b0 = 0 if base is None else Wm @ base[:, ax]
+            b = np.concatenate([sw * (X[:, ax] - P[:, ax] - b0), np.zeros(len(R))])
+            self.off[:, ax] = np.linalg.lstsq(A, b, rcond=None)[0] + (0 if base is None else base[:, ax])
 
 
 class Rot:
@@ -135,9 +141,12 @@ class RigInfo:
         return w0 + (w1 - w0) * np.clip((y - y0) / (y1 - y0), 0, 1)
 
     def body(self, P, ax):
-        BA = self.rig.get("body", {}).get("angleX")
-        if not BA: return P
-        return P + np.stack([ax * BA["px"] * np.clip((BA["bottomY"] - P[:, 1]) / (BA["bottomY"] - BA["topY"]), 0, 1), np.zeros(len(P))], 1)
+        """頭について行かない所の位置: 体のつられ(body.angleX。横)と、首より下を上へ寄せる量(body.liftY)"""
+        B = self.rig.get("body", {})
+        out = P - [0, B.get("liftY", 0)]
+        BA = B.get("angleX")
+        if not BA: return out
+        return out + np.stack([ax * BA["px"] * np.clip((BA["bottomY"] - P[:, 1]) / (BA["bottomY"] - BA["topY"]), 0, 1), np.zeros(len(P))], 1)
 
     def alpha(self, layer):
         m = self.meta[layer]
@@ -212,15 +221,26 @@ def auto_landmarks(src, g, refs):
                 p = (fx(bg), fy(bg)); d = (fx(bk) - fx(b0), fy(bk) - fy(b0))
                 add(f"{nm} {part}", "eyelash", p, (p[0] + d[0], p[1] + d[1]), ref=(fx(bk), fy(bk)))
         # 鼻: 点
+        # 鼻: 点。横の動きのうち、目の真ん中の動きを超える分(回り込み)には nose.wrap を掛ける(じゅん「鼻が動きすぎ」→ 見本の 6 割)
         if "nose" in rk and "nose" in r0:
-            p = g["nose"]; add("鼻", "nose", p, (p[0] + rk["nose"][0] - r0["nose"][0], p[1] + rk["nose"][1] - r0["nose"][1]), ref=rk["nose"])
+            p = g["nose"]; d = (rk["nose"][0] - r0["nose"][0], rk["nose"][1] - r0["nose"][1])
+            eye_dx = np.mean([rk[f"eye{sd}"]["c"][0] - r0[f"eye{sd}"]["c"][0] for sd in "LR"])
+            dx = eye_dx + src.get("nose", {}).get("wrap", 1.0) * (d[0] - eye_dx)
+            add("鼻", "nose", p, (p[0] + dx, p[1] + d[1]), ref=rk["nose"])
         # 口: 見本は開いた口なので、開いた口の上くちびるの真ん中どうしを合わせる。幅は目と目の間の縮みと同じ割合
         mg, mk = g["mouth_open"], rk["mouth"]
         s = (rk["eyeR"]["c"][0] - rk["eyeL"]["c"][0]) / (r0["eyeR"]["c"][0] - r0["eyeL"]["c"][0])
-        add("口(上くちびるの真ん中)", "mouth_close", (mg["cx"], mg["top"]), (mk["cx"], mk["top"]), ref=(mk["cx"], mk["top"]))
+        # mouth.chinRatio[キー]: そのキーでは、閉じ口の線の高さを「口→あご ÷ 正面の口→あご」がこの値になる所に置く(見本の開いた口の上くちびるは使わない)。
+        # 下向きの見本は大きく口を開けていて、開いた口どうしで合わせると閉じ口の線があごに寄りすぎた(口→あご 0.49。動画の決まりは 0.62〜0.72)
+        my = mk["top"]
+        cr = src.get("mouth", {}).get("chinRatio", {}).get(key)
+        if cr is not None:
+            chin_q = g["chin"][1] + rk["chin"][1] - r0["chin"][1]
+            my = chin_q - cr * (g["chin"][1] - g["mouth"]["top"]) - (g["mouth"]["top"] - mg["top"])
+        add("口(上くちびるの真ん中)", "mouth_close", (mg["cx"], mg["top"]), (mk["cx"], my), ref=(mk["cx"], mk["top"]))
         hw = mg["w"] / 2
         for sg, nm in ((-1, "口の左の端"), (1, "口の右の端")):
-            add(nm, "mouth_close", (mg["cx"] + sg * hw, mg["top"] + 6), (mk["cx"] + sg * hw * s, mk["top"] + 6), w=0.5)
+            add(nm, "mouth_close", (mg["cx"] + sg * hw, mg["top"] + 6), (mk["cx"] + sg * hw * s, my + 6), w=0.5)
         # あごの先
         p = g["chin"]; d = (rk["chin"][0] - r0["chin"][0], rk["chin"][1] - r0["chin"][1])
         add("あごの先", "face", p, (p[0] + d[0], p[1] + d[1]), w=2.0, ref=rk["chin"])
@@ -244,8 +264,18 @@ def follow_motion(src, lms):
     return S
 
 
-def hand_landmarks(src, S):
-    """手の目印。follow: f があると、頭についた髪の動き S × f を足す(止める点は「頭と一緒に動く点」になる)"""
+def hand_landmarks(src, S, info):
+    """手の目印。follow: f があると、頭についた髪の動き S × f を足す(止める点は「頭と一緒に動く点」になる)。
+    hang: true の止める点(垂れた後ろ髪)は、f を高さで変える: follow.neckY より上は 1、そこから follow.tipY(毛先)で follow.tip まで減らす。
+    さらに上を向くと内へ・下を向くと外へ、真ん中からの離れ × follow.spread だけ寄せる(上を向くと後ろへ引かれ、下を向くと前へ落ちる感じ)"""
+    F = src.get("follow", {})
+    def hang(p, key):
+        f = float(np.interp(p[1], [F.get("neckY", 440), F.get("tipY", 918)], [1, F.get("tip", 0.25)]))
+        t = float(np.clip((p[1] - F.get("neckY", 440)) / (F.get("tipY", 918) - F.get("neckY", 440)), 0, 1))
+        spread = -KEYS[key][1] * F.get("spread", 0) * t * (p[0] - F.get("centerX", 482))
+        # 動きは「正面で描かれる位置」からの差で決める(首より下は body.liftY の分だけ上に描かれている)
+        rest_y = p[1] - (1 - info.head_w("back hair", np.array([p[1]], float))[0]) * info.rig.get("body", {}).get("liftY", 0)
+        return [p[0] + f * S[key][0] - spread, rest_y + f * S[key][1]]
     out = []
     for lm in src.get("landmarks", []):
         f = lm.get("follow", 0)
@@ -258,7 +288,7 @@ def hand_landmarks(src, S):
         f = pin.get("follow", 0)
         for key in pin.get("keys", list(KEYS)):
             for i, p in enumerate(pin["points"]):
-                out.append({"name": f"止める点 {pin['layer']} {i}", "layer": pin["layer"], "p": p, "key": key, "q": [p[0] + f * S[key][0], p[1] + f * S[key][1]], "w": pin.get("w", 1.0), "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True})
+                out.append({"name": f"止める点 {pin['layer']} {i}", "layer": pin["layer"], "p": p, "key": key, "q": hang(p, key) if pin.get("hang") else [p[0] + f * S[key][0], p[1] + f * S[key][1]], "w": pin.get("w", 1.0), "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True})
     return out
 
 
@@ -295,6 +325,10 @@ def solve_key(src, info, key, lms, contours, refs, log):
         for layer in {i["layer"] for i in items}:
             m = np.array([i["layer"] == layer for i in items])
             hw = info.head_w(layer, P[m, 1]); body = info.body(P[m], ax)
+            if src["parts"][layer].get("body"):
+                # 画面の位置 = (頭と体の位置を割合で混ぜた物) + キーフォームの動き → キーフォームの動き = 目標 − 体の分
+                out[m] = Q[m] - (1 - hw)[:, None] * (body - P[m])
+                continue
             ok = hw > 0.25
             adj = body + (Q[m] - body) / np.where(ok, hw, 1)[:, None]
             out[m] = np.where(ok[:, None], adj, P[m]); wts[m] *= np.where(ok, 1, 0)[:, None]
@@ -349,6 +383,97 @@ def solve_key(src, info, key, lms, contours, refs, log):
     return forms, res, dbg
 
 
+# ---------- 斜めのキー(目標の動画から) ----------
+DIAG = {"1,1": (1, 1), "1,-1": (1, -1), "-1,1": (-1, 1), "-1,-1": (-1, -1)}
+DIAG_NAME = {"1,1": "右上", "1,-1": "右下", "-1,1": "左上", "-1,-1": "左下"}
+GOALF = MODEL / "goal_keys.json"
+
+
+def diag_items(src, info, g, lms, key):
+    """斜めのキーでの、目印ごとの「2 軸の足し合わせとの差」(px)。目標の動画の比(goal_keys.json。単位 = 正面の瞳の間)を、
+    あいの正面の目と目の間の長さで px に直す。目・口・あご・あごの線(顔の縁の 0.3 より下)は動画で測った値、鼻は口から(差は目の線からの縦の離れに比例する)、
+    首の上の端はあごと同じ。ほかの目印(髪・耳・目の高さの顔の縁・止める点)は 0 = 足し合わせのまま"""
+    G = json.loads(GOALF.read_text())["ratios"]
+    eL, eR = g["eyeL"]["box"], g["eyeR"]["box"]
+    E = (eR[0] + eR[2]) / 2 - (eL[0] + eL[2]) / 2
+    My = (eL[1] + eL[3] + eR[1] + eR[3]) / 4
+    gain = src.get("goal", {}).get("gain", 1.0)
+    I = lambda nm: G[nm]["inter"][key] * E * gain
+    eye = {"画面左の目": [I("eyeL_x0"), I("eyeL_x1")], "画面右の目": [I("eyeR_x0"), I("eyeR_x1")]}
+    # 奥の目(向いた側の目)の外の端は、足し合わせより外へ出さない(外には目の横の房がある。出すと奥の目が房の下に隠れる。じゅん「物理的におかしい」)
+    if key.startswith("-"): eye["画面左の目"] = [max(v, 0.0) for v in eye["画面左の目"]]
+    else: eye["画面右の目"] = [min(v, 0.0) for v in eye["画面右の目"]]
+    chin = [I("chin_x"), I("chin_y")]
+    v_mouth = (g["mouth_open"]["top"] - My) / E
+    rule = {}
+    for nm, (x0, x1) in eye.items():
+        rule[f"{nm} 左の端"] = [x0, 0]; rule[f"{nm} 右の端"] = [x1, 0]
+        for part in ("中心", "上の端", "下の端"): rule[f"{nm} {part}"] = [(x0 + x1) / 2, 0]
+    for nm in ("口(上くちびるの真ん中)", "口の左の端", "口の右の端"): rule[nm] = [I("mouth_x"), 0]
+    # 鼻: 口の値 ×(目の線からの縦の離れの比)× nose.wrap。さらに、斜めでの鼻の回り込み(目の真ん中からの横の離れ)が、横のキーの回り込みを超えないようにする
+    nose_I = I("mouth_x") * ((g["nose"][1] - My) / E) / v_mouth * src.get("nose", {}).get("wrap", 1.0)
+    sxk = f"{key.split(',')[0]},0"
+    wrap_of = lambda k: next(l["q"][0] - l["p"][0] for l in lms if l["key"] == k and l["name"] == "鼻") - np.mean([l["q"][0] - l["p"][0] for l in lms if l["key"] == k and l["name"] in ("画面左の目 中心", "画面右の目 中心")])
+    w_axis = wrap_of(sxk)
+    nose_I = float(np.clip(w_axis + nose_I, -abs(w_axis), abs(w_axis)) - w_axis)
+    rule["鼻"] = [nose_I, 0]
+    rule["あごの先"] = chin
+    for nm in ("首の上の端 左", "首の上の端 右"): rule[nm] = chin
+    tmpl = [l for l in lms if l["key"] == "1,0"]
+    items = [{"name": l["name"], "layer": l["layer"], "p": l["p"], "w": l["w"] * (2 if l["name"] in rule else 1), "pin": l.get("pin", False), "I": rule.get(l["name"], [0, 0])} for l in tmpl]
+    # 顔の輪郭: 目の高さ〜あごの間の 6 行の左右の端。動画で測った 3 行(0・0.3・0.6)の間をつなぎ、0.6 より下はあごの先の値へ寄せる
+    fa = info.alpha("face") > 128
+    cy = g["chin"][1]
+    for k in (0, 0.15, 0.3, 0.45, 0.6, 0.8):
+        y = int(round(My + k * (cy - My))); xs = np.nonzero(fa[y])[0]
+        for side, x in (("L", float(xs.min()) + 1), ("R", float(xs.max()))):
+            # 目の高さの顔の縁は、あいでは横の房の下に隠れている。動画どおりに動かすと房と顔の間が空くので、足し合わせのまま(0)にして、
+            # 見えているあごの線(0.3 より下)から動画の値にする。耳も顔の縁と一緒なので足し合わせのまま
+            e = [0.0, I(f"edge{side}_0.3"), I(f"edge{side}_0.6"), chin[0]]
+            dx = float(np.interp(k, [0, 0.3, 0.6, 1.0], e))
+            items.append({"name": f"顔の輪郭 {'左' if side == 'L' else '右'} {k}", "layer": "face", "p": [x, float(y)], "w": 1.0, "wy": 0.2, "I": [dx, 0]})
+    return items
+
+
+def solve_diag(src, key, axis_forms, items, lock_p):
+    """斜めのキー = 2 軸の足し合わせ + 差。差は、顔・目・鼻・口・耳・首のデフォーマだけで解く(髪は足し合わせのまま)"""
+    defs, order = build_defs(src)
+    sx, sy = key.split(",")
+    for name in order:
+        d = defs[name]; fx, fy = axis_forms[name].get(f"{sx},0"), axis_forms[name].get(f"0,{sy}")
+        if isinstance(d, Rot):
+            d.form["angle"] = (fx or {}).get("angle", 0) + (fy or {}).get("angle", 0)
+        else:
+            d.off = np.zeros((d.n, 2)) + (np.array(fx).reshape(-1, 2) if fx else 0) + (np.array(fy).reshape(-1, 2) if fy else 0)
+            d.base = d.off.copy()
+    part_def = lambda layer: src["parts"][layer]["deformer"]
+    for it in items:
+        it["add"] = chain(defs[part_def(it["layer"])], np.array([it["p"]], float))[0]      # 足し合わせでの位置
+    # 奥の目が目の横の房に隠れないように: 房の内側の線(目の高さ)と奥の目の外の端の重なりが、正面の重なりを超える分だけ、奥の目を内へ寄せる
+    far_left = sx.startswith("-")
+    side, endname, lockname = ("画面左の目", "画面左の目 左の端", "左の房の内側の線(目の高さ)") if far_left else ("画面右の目", "画面右の目 右の端", "右の房の内側の線(目の高さ)")
+    end = next((i for i in items if i["name"] == endname), None)
+    if end is not None and lockname in lock_p:
+        sg = 1 if far_left else -1
+        lock_add = chain(defs[part_def("front hair")], np.array([lock_p[lockname]], float))[0]
+        over = sg * (lock_add[0] - (end["add"][0] + end["I"][0])) - sg * (lock_p[lockname][0] - end["p"][0])
+        if over > 0:
+            for i in items:
+                if i["name"].startswith(side): i["I"] = [i["I"][0] + sg * over * (1.0 if i["name"] == endname else 0.5), i["I"][1]]
+    for it in items:
+        it["q"] = (it["add"] + it["I"]).tolist()
+    out = {}
+    for name in order:
+        d = defs[name]
+        mine = [i for i in items if part_def(i["layer"]) == name]
+        if isinstance(d, Rot) or name not in src.get("goal", {}).get("deformers", []) or not any(abs(i["I"][0]) + abs(i["I"][1]) > 1e-6 for i in mine): continue
+        P = np.array([i["p"] for i in mine], float); Q = np.array([i["q"] for i in mine], float)
+        w = np.array([[i["w"] * i.get("wx", 1), i["w"] * i.get("wy", 1)] for i in mine], float)
+        d.solve(P, inv_chain(d.parent, Q), w, base=d.base)
+        out[name] = [round(float(v), 2) for v in d.off.ravel()]
+    return out
+
+
 async def build(args):
     src = json.loads(SRC.read_text())
     info = RigInfo()
@@ -366,7 +491,7 @@ async def build(args):
         for l in hit: l["q"] = [l["q"][0] + adj["dq"][0], l["q"][1] + adj["dq"][1]]
     S = follow_motion(src, lms)
     if src.get("follow"): print("頭についた髪の動き(目の動き ×", src["follow"]["ratio"], "):", {KEY_NAME[k]: [round(v, 1) for v in S[k]] for k in S})
-    lms += hand_landmarks(src, S)
+    lms += hand_landmarks(src, S, info)
     lms = [l for l in lms if l["layer"] in src["parts"] and src["parts"][l["layer"]].get("deformer")]
     out = {"_doc": "tools/kf_tool.py build が keyforms.src.json と見本から解いて書く。手で直さない(直すのは keyforms.src.json)",
            "deformers": {}, "parts": src["parts"]}
@@ -405,12 +530,21 @@ async def build(args):
             mirror = lambda F: F[:, ::-1] * [-1, 1]
             S = (A + mirror(B)) / 2
             o["forms"]["1,0"] = [round(float(v), 2) for v in S.ravel()]; o["forms"]["-1,0"] = [round(float(v), 2) for v in mirror(S).ravel()]
+    # 斜めのキー: 目標の動画から取り出した「足し合わせとの差」を足す(goal_keys.json がある時)
+    diag_lms = []
+    if GOALF.exists() and src.get("goal", {}).get("use", True):
+        axis_forms = {name: dict(o["forms"]) for name, o in out["deformers"].items()}
+        for key in DIAG:
+            items = diag_items(src, info, g, lms, key)
+            lock_p = {l["name"]: l["p"] for l in lms if "房の内側の線(目の高さ)" in l["name"]}
+            for name, f in solve_diag(src, key, axis_forms, items, lock_p).items(): out["deformers"][name]["forms"][key] = f
+            diag_lms += [{"name": i["name"], "layer": i["layer"], "p": i["p"], "key": key, "q": i["q"], "w": i["w"], "pin": i.get("pin", False), "inter": [round(v, 2) for v in i["I"]]} for i in items]
     # 手で書いた形(forms)はそのまま優先
     for name, spec in src["deformers"].items():
         for k, v in spec.get("forms", {}).items():
             out["deformers"][name]["forms"][k] = v
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")).replace('},"', '},\n"').replace('],"', '],\n"') + "\n")
-    (MODEL / "keyforms.targets.json").write_text(json.dumps({"landmarks": [{k: (v if not isinstance(v, np.ndarray) else v.tolist()) for k, v in l.items()} for l in lms],
+    (MODEL / "keyforms.targets.json").write_text(json.dumps({"landmarks": [{k: (v if not isinstance(v, np.ndarray) else v.tolist()) for k, v in l.items()} for l in lms + diag_lms],
                                                              "contours": {key: [{"name": n, "mean": round(m, 2), "p95": round(p, 2), "used": round(u, 2)} for n, m, p, u in cres[key]] for key in cres}}, ensure_ascii=False, indent=1) + "\n")
     print("書いた:", OUT.relative_to(ROOT), f"({OUT.stat().st_size} bytes)")
     await check(args)
@@ -423,8 +557,9 @@ async def check(args):
     async with Page() as pg:
         await pg.puppet("kf")
         rows = []
-        for key, (ax, ay) in KEYS.items():
+        for key, (ax, ay) in {**KEYS, **DIAG}.items():
             items = [l for l in lms if l["key"] == key and not l.get("pin")]
+            if not items: continue
             got = await pg.points("kf", [[l["layer"], l["p"][0], l["p"][1]] for l in items], {"angleX": ax, "angleY": ay})
             for l, gxy in zip(items, got):
                 rows.append((key, l, gxy))

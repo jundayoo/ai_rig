@@ -564,7 +564,7 @@ export class Puppet {
   //   rotation { pivot: [x, y], forms: { "ax,ay": { angle(度。時計回りが +), dx, dy, scale } } }
   // forms のキーは angleX, angleY が -1 / 0 / +1 の時の形。間は pchip3 でつなぐ(2 軸は 1 軸ずつ順に)。
   // 子の点は「親が動く前の座標」で親に渡す(子 → 親 → その親 … の順に写す)。箱の外の点は、いちばん近い箱の端と同じだけ動く。
-  // parts: { レイヤー名: { deformer, alpha: { "ax,ay": 濃さ }, order: { "ax,ay": 描く順 } } }
+  // parts: { レイヤー名: { deformer, alpha: { "ax,ay": 濃さ }, order: { "ax,ay": 描く順 }, body: true(頭について行かない所にもキーフォームを足す) } }
   //   order は数字(model.json の並びの番号。小数で間に入る)か "above:レイヤー名" / "below:レイヤー名"
   _buildKf() {
     const C = this.rig.cubism;
@@ -600,6 +600,7 @@ export class Puppet {
         if (!defs[pc.deformer]) throw new Error('cubism: デフォーマが無い: ' + pc.deformer);
         part.D = defs[pc.deformer];
         L.cfg._kf = part.D;
+        if (pc.body) L.cfg._kfBody = true;
       }
       const table = (obj, base, conv) => kfTable(Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, [conv(v)]])), [base]);
       if (pc.alpha) part.alphaT = table(pc.alpha, 1, (v) => v);
@@ -882,7 +883,13 @@ export class Puppet {
     }
     // 体(呼吸)と、首振りにつられて体も少しだけ同じ向きへ(body.angleX: 上の端 topY で px、下の端 bottomY で 0)
     const BA = r.body?.angleX;
-    const bx = BA ? x + S.ax * BA.px * clamp((BA.bottomY - y) / (BA.bottomY - BA.topY), 0, 1) : x, by = y + this._breathDy(y, S);
+    // body.liftY: 首より下(頭について行かない所)を丸ごと上へ寄せる px。首の見える長さを詰める(首と髪は、頭について行く割合の坂の間で縮む)
+    let bx = BA ? x + S.ax * BA.px * clamp((BA.bottomY - y) / (BA.bottomY - BA.topY), 0, 1) : x, by = y + this._breathDy(y, S) - (r.body?.liftY || 0);
+    // cubism.parts の body: true(垂れた後ろ髪など): 頭について行かない所にも、キーフォームの動きをそのまま足す
+    if (c._kfBody && !S.legacy) {
+      const tb = this._kfPoint(x, y, c._kf, S, this._tb || (this._tb = [0, 0]));
+      bx += tb[0] - x; by += tb[1] - y;
+    }
     const w = this._headWeight(c, y);
     if (w <= 0) { out[0] = bx; out[1] = by; return; }
     // 頭: 垂れる部分は hangY の点と同じだけ平行移動

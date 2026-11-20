@@ -6,7 +6,10 @@
   alive: 振り子とまばたきが動いているかを数字で(自動モードで 12 秒進めて、髪の振れとまばたきの回数を数える)
   numbers: 報告用の数字(目印の動きの表 = 画面 %、絵から拾い直した値どうしの比べ、すき間の点検)
   shape: 首の長さ(あご〜襟・影の V)と後ろ髪の輪郭の動きを見本と比べる(--before <git の版> で前後を並べる)
-  compare: 上・下・左・右を、見本 / 前(--before の版)/ 後 で並べた 1 枚
+  compare: 上・下・左・右・正面を、見本 / 前(--before の版)/ 後 で並べた 1 枚
+  ratios: 顔の中の比(目→口・口→あご・目→あご。閉じ口で測る)を前後で
+  fareye: 奥の目が目の横の房(前髪)に隠れていないか(外の端の隠れ px。左右・斜め・追従の角・首を速く振った時)
+  gaps: 前髪と後ろ髪の間の透け(空き)を、向き・かしげ・揺らした直後で数える(--out でいちばん透けた姿の拡大)
 
 使い方(ai_rig の中で):
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_qa.py video --out docs/qa/cubism/turn_before_after.mp4
@@ -92,10 +95,10 @@ async def video(args):
 async def compare(args):
     """上・下・左・右を、見本(置き直した後)/ 前(--before の版)/ 後(今)で並べた 1 枚"""
     src = json.loads((MODEL / "keyforms.src.json").read_text())
-    box = (250, 20, 710, 520); z = 0.82
+    box = (230, 20, 730, 600); z = 0.66
     fit = lambda im: im.convert("RGB").crop(box).resize((round((box[2] - box[0]) * z), round((box[3] - box[1]) * z)), Image.LANCZOS)
-    poses = (("上", "0,1", {"angleY": 1}), ("下", "0,-1", {"angleY": -1}), ("左", "-1,0", {"angleX": -1}), ("右", "1,0", {"angleX": 1}))
-    rows = [[label(fit(Image.fromarray(kd.load_ref(ROOT / src["refs"]["keys"][key], kd.ref_map(src["refs"], key)))), f"見本 {name}", fill=(0, 90, 200)) for name, key, _ in poses]]
+    poses = (("上", "0,1", {"angleY": 1}), ("下", "0,-1", {"angleY": -1}), ("左", "-1,0", {"angleX": -1}), ("右", "1,0", {"angleX": 1}), ("正面", None, {}))
+    rows = [[label(fit(Image.fromarray(kd.load_ref(ROOT / (src["refs"]["keys"][key] if key else src["refs"]["front"]), kd.ref_map(src["refs"], key)))), f"見本 {name}", fill=(0, 90, 200)) for name, key, _ in poses]]
     async with Page() as pg:
         pups = ([("before", f"前({args.before})")] if args.before else []) + [("after", "後")]
         if args.before: await pg.puppet("before", rev=args.before)
@@ -107,7 +110,7 @@ async def compare(args):
                 row.append(label(fit(await pg.shot(k)), f"あい {nm} {name}"))
             rows.append(row)
     w, h = rows[0][0].size
-    sh = Image.new("RGB", (w * 4, h * len(rows)), (40, 40, 40))
+    sh = Image.new("RGB", (w * len(poses), h * len(rows)), (40, 40, 40))
     for r, row in enumerate(rows):
         for i, t in enumerate(row): sh.paste(t, (i * w, r * h))
     out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
@@ -245,6 +248,196 @@ async def numbers(args):
         print(f"\n(3) すき間の点検: 頭と首のあたり(y < 440)で、絵にかこまれた透けた画素(後ろ髪の絵にもともとある毛束の間は除く)。正面 = {rest}。angleX × angleY の {n} 個の姿(かしげ無し)で、正面より増えた姿 = {len(bad)} 個 {bad}")
 
 
+async def ratios(args):
+    """顔の中の比(正面との比。閉じ口で測る): 目→口・口→あご・目→あご・目と目の間。前 = --before の版。動画の決まり(measure.md)と比べる"""
+    import numpy as np
+    T = json.loads((MODEL / "keyforms.targets.json").read_text())["landmarks"]
+    by = {}
+    for l in T: by.setdefault(l["name"], l)
+    meta = {l["name"]: l for l in json.loads((MODEL / "model.json").read_text())["layers"]}["mouth_close"]
+    items = [["eyelash", *by["画面左の目 中心"]["p"]], ["eyelash", *by["画面右の目 中心"]["p"]], ["mouth_close", meta["x"] + meta["w"] / 2, meta["y"] + meta["h"] / 2], ["face", *by["あごの先"]["p"]]]
+    poses = (("下", 0, -1), ("右下", 1, -1), ("左下", -1, -1), ("上", 0, 1), ("右上", 1, 1), ("左上", -1, 1), ("右", 1, 0), ("左", -1, 0), ("下 0.5", 0, -0.5), ("右下 0.5", 0.5, -0.5), ("左下 0.5", -0.5, -0.5))
+    def meas(g):
+        eL, eR, m, c = (np.array(v) for v in g)
+        M = (eL + eR) / 2
+        return {"目→口": m[1] - M[1], "口→あご": c[1] - m[1], "目→あご": c[1] - M[1], "目と目の間": eR[0] - eL[0], "あごの横(目の真ん中から)": c[0] - M[0], "口の横(目の真ん中から)": m[0] - M[0]}
+    async with Page() as pg:
+        pups = ([("b", "前")] if args.before else []) + [("a", "後")]
+        if args.before: await pg.puppet("b", rev=args.before)
+        await pg.puppet("a")
+        print("正面との比(閉じ口の真ん中・あごの先・目の中心。pointAt)。横の 2 列は px(目の真ん中からの横の離れ)。動画の決まり: 下で 目→あご 0.74〜0.80・口→あご 0.62〜0.72\n")
+        print("| 向き | " + " | ".join(f"{q} {nm}" for q in ("目→口", "口→あご", "目→あご", "目と目の間", "あごの横(目の真ん中から)", "口の横(目の真ん中から)") for _, nm in pups) + " |\n|---|" + "---|" * (6 * len(pups)))
+        R = {}
+        for k, _ in pups:
+            f0 = meas(await pg.points(k, items, {}))
+            for name, ax, ay in poses:
+                f = meas(await pg.points(k, items, {"angleX": ax, "angleY": ay}))
+                R[k, name] = {q: (f[q] if "横" in q else f[q] / f0[q]) for q in f}
+        for name, _, _ in poses:
+            print(f"| {name} | " + " | ".join((f"{R[k, name][q]:+.0f}px" if "横" in q else f"{R[k, name][q]:.2f}") for q in ("目→口", "口→あご", "目→あご", "目と目の間", "あごの横(目の真ん中から)", "口の横(目の真ん中から)") for k, _ in pups) + " |")
+
+
+async def gaps(args):
+    """前髪と後ろ髪の間の透け(空き)の点検。絵にかこまれた透けた所(背景につながっていない穴)のうち、前髪(前髪・頭のてっぺんの髪)に接している物を数える。
+    後ろ髪の毛束どうしの間(後ろ髪だけに接している穴)は、絵にもともとある透き間なので別に数える。
+    見る姿: 上下左右・斜め・途中、かしげ ±1、揺らした直後(shakeX ±200 で 1 秒揺さぶってから 0 に戻して 1〜20 コマ)"""
+    import numpy as np
+    from scipy import ndimage as ndi
+    only = lambda names: "for(const L of p.layers){if(L.meta.__o===undefined)L.meta.__o=L.meta.opacity??1;L.meta.opacity=" + json.dumps(names) + ".includes(L.name)?L.meta.__o:0}"
+    all_on = "for(const L of p.layers){if(L.meta.__o!==undefined)L.meta.opacity=L.meta.__o}"
+    async def alpha(pg, k, pre):
+        await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];{pre};return 1}})()")
+        return np.asarray(await pg.shot(k, bg=(0, 0, 0, 0)))[..., 3]
+    async def measure(pg, k):
+        A = await alpha(pg, k, all_on)
+        Fh = await alpha(pg, k, only(["front hair", "hair top"])) > 128
+        await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];{all_on};return 1}})()")
+        m = A > 128
+        hole = ndi.binary_fill_holes(m) & ~m
+        hole[600:] = False
+        lab, n = ndi.label(hole)
+        near = ndi.binary_dilation(Fh, iterations=3)
+        front = np.zeros_like(hole)
+        for i in range(1, n + 1):
+            c = lab == i
+            if (c & near).any(): front |= c
+        return int(front.sum()), int(hole.sum() - front.sum()), front, A
+    states = [(f"({ax:+.1f}, {ay:+.1f})", {"angleX": ax, "angleY": ay}, None) for ax in (-1, -0.5, 0, 0.5, 1) for ay in (-1, -0.5, 0, 0.5, 1)]
+    states += [(f"({ax:+.0f}, {ay:+.0f}) かしげ {az:+.0f}", {"angleX": ax, "angleY": ay, "angleZ": az}, None) for ax in (-1, 0, 1) for ay in (-1, 0, 1) for az in (-1, 1)]
+    states += [(f"({ax:+.0f}, {ay:+.0f}) 揺らした直後 +{fr} コマ", {"angleX": ax, "angleY": ay}, fr) for ax, ay in ((0, 0), (-1, 0), (1, 0), (0, 1), (0, -1), (-1, -1), (1, 1)) for fr in (1, 6, 12, 20)]
+    shake = "for(let i=0;i<60;i++){p.shakeX=200*Math.sin(i/30*2*Math.PI);p.update(1/60)}p.shakeX=0;"
+    async with Page() as pg:
+        pups = ([("b", "前")] if args.before else []) + [("a", "後")]
+        if args.before: await pg.puppet("b", rev=args.before)
+        await pg.puppet("a")
+        res = {k: [] for k, _ in pups}
+        worst = {}
+        for k, _ in pups:
+            last = None
+            for name, params, fr in states:
+                if fr is None:
+                    await pg.pose(k, params)
+                else:
+                    key = (params.get("angleX"), params.get("angleY"))
+                    if last != key or fr == 1:
+                        await pg.pose(k, params)
+                        await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];for(let i=0;i<30;i++)p.update(1/60);{shake}return 1}})()")
+                        last = key; done = 0
+                    await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];for(let i=0;i<{fr - done};i++)p.update(1/60);return 1}})()"); done = fr
+                f, own, mask, A = await measure(pg, k)
+                res[k].append((name, f, own))
+                if k not in worst or f > worst[k][0]: worst[k] = (f, name, mask, A, params, fr)
+        rest = {k: res[k][12] for k, _ in pups}
+        print("前髪に接している透け(= 前髪と後ろ髪の間の空き)の画素の数。かっこ = 後ろ髪の毛束の間だけの透け(絵にもともとある透き間)\n")
+        print("| 姿 | " + " | ".join(f"あい {nm}" for _, nm in pups) + " |\n|---|" + "---|" * len(pups))
+        for i, (name, _, _) in enumerate(states):
+            if any(res[k][i][1] > 0 for k, _ in pups) or name.startswith("(+0.0, +0.0)"):
+                print(f"| {name} | " + " | ".join(f"{res[k][i][1]}({res[k][i][2]})" for k, _ in pups) + " |")
+        for k, nm in pups:
+            v = [r[1] for r in res[k]]
+            print(f"\nあい {nm}: {len(states)} 個の姿のうち、前髪に接した透けがある = {sum(1 for x in v if x > 0)} 個・合計 {sum(v)} 画素・最大 {max(v)} 画素({worst[k][1]})")
+        # いちばん透けた姿の拡大(透けを赤で)
+        if args.out and args.out != "out.png":
+            tiles = []
+            for k, nm in pups:
+                f, name, mask, A, params, fr = worst[k]
+                if f == 0: continue
+                ys, xs = np.nonzero(mask); cx, cy = int(xs.mean()), int(ys.mean())
+                bx = (max(0, cx - 110), max(0, cy - 110), max(0, cx - 110) + 220, max(0, cy - 110) + 220)
+                for bg in ((1, 1, 1, 1), (0.12, 0.12, 0.15, 1)):
+                    await pg.pose(k, params) if fr is None else None
+                    im = np.asarray((await pg.shot(k, bg=bg)).convert("RGB")).copy()
+                    t = Image.fromarray(im).crop(bx).resize((440, 440), Image.LANCZOS)
+                    tiles.append(label(t, f"あい {nm} {name}"))
+                im2 = np.asarray((await pg.shot(k)).convert("RGB")).copy(); im2[mask] = (255, 0, 0)
+                tiles.append(label(Image.fromarray(im2).crop(bx).resize((440, 440), Image.NEAREST), f"透け {f}px(赤)"))
+            if tiles:
+                sh = Image.new("RGB", (440 * 3, 440 * ((len(tiles) + 2) // 3)), (40, 40, 40))
+                for i, t in enumerate(tiles): sh.paste(t, ((i % 3) * 440, (i // 3) * 440))
+                sh.save(args.out); print("書いた:", args.out, sh.size)
+
+
+async def fareye(args):
+    """奥の目が、目の横の房(前髪)の下に隠れていないかの点検。目の絵(まつ毛・白目・黒目)だけと前髪だけを別々に撮って重ね、
+    目の外の端が前髪に隠れている幅(px)と、目の外側 1/3 のうち隠れている割合を出す。正面より増えたら「隠れ始めた」。
+    見る姿: 左右・斜め・マウス追従の角(かしげ ±0.25・目線つき)・途中。最後に、首を速く振った時(揺れものの遅れ)の最大も出す。
+    見本とは、見えている目の箱の幅(同じ決まりで色から拾う)で比べる"""
+    import numpy as np
+    src = json.loads((MODEL / "keyforms.src.json").read_text())
+    only = lambda names: "for(const L of p.layers){if(L.meta.__o===undefined)L.meta.__o=L.meta.opacity??1;L.meta.opacity=" + json.dumps(names) + ".includes(L.name)?L.meta.__o:0}"
+    all_on = "for(const L of p.layers){if(L.meta.__o!==undefined)L.meta.opacity=L.meta.__o}"
+    cols = np.arange(960)[None, :]
+    async def eyes(pg, k):
+        """今の姿のまま(pose し直さない)、目ごとの [幅, 見えている幅, 外の端の隠れ px, 外 1/3 の隠れた割合]"""
+        sh = lambda pre: pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];{pre};return 1}})()")
+        await sh(only(["eyelash", "eyewhite", "irides"])); E = np.asarray(await pg.shot(k, bg=(0, 0, 0, 0)))[..., 3] > 128
+        await sh(only(["front hair"])); F = np.asarray(await pg.shot(k, bg=(0, 0, 0, 0)))[..., 3] > 128
+        await sh(all_on)
+        xs = np.nonzero(E.any(0))[0]; mid = (xs.min() + xs.max()) / 2
+        out = {}
+        for side, m in (("L", E & (cols < mid)), ("R", E & (cols >= mid))):
+            xx = np.nonzero(m.any(0))[0]; x0, x1 = xx.min(), xx.max() + 1; w = x1 - x0
+            vx = np.nonzero((m & ~F).any(0))[0]
+            outer = (cols < x0 + w / 3) if side == "L" else (cols >= x1 - w / 3)
+            out[side] = [int(w), int(vx.max() + 1 - vx.min()), int(vx.min() - x0) if side == "L" else int(x1 - vx.max() - 1), float((m & F & outer).sum() / max(1, (m & outer).sum()))]
+        return out
+    poses = [("正面", {}, None), ("右(横 a)", {"angleX": 1}, "R"), ("左(横 b)", {"angleX": -1}, "L"), ("右 0.5", {"angleX": 0.5}, "R"), ("左 0.5", {"angleX": -0.5}, "L"),
+             ("右上", {"angleX": 1, "angleY": 1}, "R"), ("右下", {"angleX": 1, "angleY": -1}, "R"), ("左上", {"angleX": -1, "angleY": 1}, "L"), ("左下", {"angleX": -1, "angleY": -1}, "L"),
+             ("右上 追従の角", {"angleX": 1, "angleY": 1, "angleZ": -0.25, "eyeX": 1, "eyeY": 1}, "R"), ("右下 追従の角", {"angleX": 1, "angleY": -1, "angleZ": -0.25, "eyeX": 1, "eyeY": -1}, "R"),
+             ("左上 追従の角", {"angleX": -1, "angleY": 1, "angleZ": 0.25, "eyeX": -1, "eyeY": 1}, "L"), ("左下 追従の角", {"angleX": -1, "angleY": -1, "angleZ": 0.25, "eyeX": -1, "eyeY": -1}, "L")]
+    print("見本の、見えている目の箱の幅(px。色から拾う): " + "・".join(
+        f"{nm} 左 {d['eyeL']['w']:.0f} / 右 {d['eyeR']['w']:.0f}" for nm, d in ((nm, kd.detect(kd.load_ref(ROOT / (src['refs']['keys'][key] if key else src['refs']['front']), kd.ref_map(src['refs'], key)))) for nm, key in (("正面", None), ("右", "1,0"), ("左", "-1,0")))))
+    tiles = []
+    async with Page() as pg:
+        pups = ([("b", "前")] if args.before else []) + [("a", "後")]
+        if args.before: await pg.puppet("b", rev=args.before)
+        await pg.puppet("a")
+        print("\n奥の目(正面は両目)の、[絵の幅 / 見えている幅 / 外の端が前髪に隠れている px / 外側 1/3 の隠れた割合]\n")
+        print("| 向き | " + " | ".join(f"あい {nm}" for _, nm in pups) + " |\n|---|" + "---|" * len(pups))
+        rest = {}
+        for name, params, far in poses:
+            cells = []
+            for k, nm in pups:
+                await pg.pose(k, params)
+                e = await eyes(pg, k)
+                if far is None: rest[k] = max(e["L"][2], e["R"][2]); cells.append(" ・ ".join(f"{e[sd][0]} / {e[sd][1]} / {e[sd][2]} / {100 * e[sd][3]:.0f}%" for sd in "LR"))
+                else:
+                    flag = " ← 正面より隠れる" if e[far][2] > rest[k] + 3 else ""
+                    cells.append(f"{e[far][0]} / {e[far][1]} / {e[far][2]} / {100 * e[far][3]:.0f}%{flag}")
+                if name in ("右(横 a)", "左(横 b)", "左上 追従の角", "左下 追従の角", "右下 追従の角") and args.out != "out.png":
+                    await pg.pose(k, params)
+                    img = (await pg.shot(k)).convert("RGB")
+                    await pg.pose(k, params, pre=only(["eyelash"]))
+                    A = np.asarray(await pg.shot(k, bg=(0, 0, 0, 0)))[..., 3] > 128
+                    await pg.pose(k, params, pre=all_on)
+                    xs = np.nonzero(A.any(0))[0]; ys = np.nonzero(A.any(1))[0]
+                    cx = int(xs.min() + 25) if far == "L" else int(xs.max() - 25); cy = int((ys.min() + ys.max()) / 2)
+                    tiles.append(label(img.crop((cx - 80, cy - 65, cx + 80, cy + 65)).resize((400, 325), Image.LANCZOS), f"あい {nm} {name}"))
+            print(f"| {name} | " + " | ".join(cells) + " |")
+        # 首を速く振った時(マウス追従と同じなめらかさ tau 0.18 秒で 0 → ±1 → 0)。揺れもの(横の房)の遅れで隠れる分
+        print("\n首を速く振った時(0.18 秒のなめらかさで 0 → ±1、1.2 秒)の、奥の目の外の端が前髪に隠れる px の最大(かっこ = 止まった時)\n")
+        print("| 振り方 | " + " | ".join(f"あい {nm}" for _, nm in pups) + " |\n|---|" + "---|" * len(pups))
+        for name, tgt, far in (("正面 → 左", -1, "L"), ("正面 → 右", 1, "R")):
+            cells = []
+            for k, nm in pups:
+                await pg.pose(k, {})
+                await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];for(let i=0;i<30;i++)p.update(1/60);return 1}})()")
+                x, peak, t_peak = 0.0, 0, 0
+                for f in range(36):
+                    for _ in range(2):
+                        x += (tgt - x) * (1 - math.exp(-(1 / 60) / 0.18))
+                        await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];p.set('angleX',{x});p.update(1/60);return 1}})()")
+                    e = await eyes(pg, k)
+                    if e[far][2] > peak: peak, t_peak = e[far][2], (f + 1) / 30
+                cells.append(f"{peak}px({t_peak:.2f} 秒後。止まった時 {e[far][2]}px)")
+            print(f"| {name} | " + " | ".join(cells) + " |")
+    if tiles:
+        n = len(pups)
+        sh = Image.new("RGB", (400 * n, 325 * (len(tiles) // n)), (40, 40, 40))
+        for i, t in enumerate(tiles): sh.paste(t, ((i % n) * 400, (i // n) * 325))
+        sh.save(args.out); print("書いた:", args.out, sh.size)
+
+
 def _neck(img):
     """絵から首まわりを測る: あごの先・首の横のフードの上の縁・首の影の V の先(あごの下で濃い肌が明るい肌に変わる所)"""
     import numpy as np
@@ -287,12 +480,13 @@ async def shape(args):
         rg = {k: {None: await rig_img(k, {})} for _, k, _ in pup}
         for _, k, _ in pup:
             for key, (_, params) in KEYS.items(): rg[k][key] = await rig_img(k, params)
-    print("(1) 首(上向き)。あごの先・首の横のフードの上の縁・首の影の V の先の高さ(y px)。見本の上向きは襟の高さをあいにそろえて置いた物(refs.shift)\n")
-    print("| | あごの先 | フードの上の縁 | あご − フード(− = あごが上に出る) | 影の V の先 | あご → V |\n|---|---|---|---|---|---|")
-    rows = [("見本 正面", _neck(rf[None])), ("見本 上", _neck(rf["0,1"]))]
-    for nm, k, _ in reversed(pup): rows += [(f"あい {nm} 正面", _neck(rg[k][None])), (f"あい {nm} 上", _neck(rg[k]["0,1"]))]
-    for nm, n in rows:
-        print(f"| {nm} | {n['chin']:.0f} | {n['hood']:.0f} | {n['chin'] - n['hood']:+.0f} | {n['v']:.0f} | {n['v'] - n['chin']:.0f} |")
+    print("(1) 首の見える長さ。あごの先・襟(首の横のフードの内側の縁の上端)の高さ(y px)と、その差(+ = あごが襟より下 = 首は見えない、− = あごが襟より上 = その分だけ首の肌が見える)。")
+    print("    見本の上向きは襟の高さをあいにそろえて置いた物(refs.shift)\n")
+    print("| 向き | 見本: あご / 襟 / 差 | " + " | ".join(f"あい {nm}: あご / 襟 / 差" for nm, _, _ in reversed(pup)) + " | 影の V の先(あごから): 見本 / " + " / ".join(nm for nm, _, _ in reversed(pup)) + " |\n|---|---|" + "---|" * (len(pup) + 1))
+    for name, key in (("正面", None), ("右(横 a)", "1,0"), ("左(横 b)", "-1,0"), ("上", "0,1")):
+        ns = [_neck(rf[key])] + [_neck(rg[k][key]) for _, k, _ in reversed(pup)]
+        cell = lambda n: f"{n['chin']:.0f} / {n['hood']:.0f} / {n['chin'] - n['hood']:+.0f}"
+        print(f"| {name} | " + " | ".join(cell(n) for n in ns) + " | " + " / ".join(f"{n['v'] - n['chin']:.0f}" for n in ns) + " |")
     print("\n(2) 後ろ髪の輪郭の動き(正面からの差 px。左の端・右の端 = y 120〜360 の 7 行の平均の横の動き、上の縁 = x 432・482・532 の平均の縦の動き)\n")
     hdr = " | ".join(f"あい {nm}" for nm, _, _ in reversed(pup))
     print(f"| 向き | 所 | 見本 | {hdr} | " + " | ".join(f"見本とのずれ {nm}" for nm, _, _ in reversed(pup)) + " |\n|---|---|---|" + "---|" * (2 * len(pup)))
@@ -303,11 +497,35 @@ async def shape(args):
             mr = float((o_ref[i] - o_ref0[i]).mean())
             ms = [float((_outline(rg[k][key])[i] - o_rig0[k][i]).mean()) for _, k, _ in reversed(pup)]
             print(f"| {name} | {part} | {mr:+.1f} | " + " | ".join(f"{m:+.1f}" for m in ms) + " | " + " | ".join(f"{m - mr:+.1f}" for m in ms) + " |")
+    # 垂れた後ろ髪: 後ろ髪の絵の、行ごとの左右の端(から 12px 内側)の点が、どれだけ動くか(パペットの変形そのもの。揺れものの分は無し)
+    meta = {l["name"]: l for l in json.loads((MODEL / "model.json").read_text())["layers"]}["back hair"]
+    al = np.zeros((960, 960), bool)
+    al[meta["y"]:meta["y"] + meta["h"], meta["x"]:meta["x"] + meta["w"]] = np.asarray(Image.open(MODEL / meta["file"]).convert("RGBA").resize((meta["w"], meta["h"])))[..., 3] > 128
+    rows_y = (300, 440, 520, 600, 700, 800, 900)
+    pts = []
+    for y in rows_y:
+        xs = np.nonzero(al[y])[0]; pts += [["back hair", float(xs.min() + 12), float(y)], ["back hair", float(xs.max() - 12), float(y)]]
+    async with Page() as pg:
+        for _, k, rev in pup: await pg.puppet(k, rev=rev)
+        mv = {}
+        for _, k, _ in pup:
+            for key, (_, params) in KEYS.items():
+                got = np.array(await pg.points(k, pts, {"angleX": params.get("angleX", 0), "angleY": params.get("angleY", 0)}))
+                base = np.array(await pg.points(k, pts, {}))
+                mv[k, key] = (got - base).reshape(len(rows_y), 2, 2).mean(1)
+    print("\n(3) 後ろ髪の絵の点の動き(px。行ごとの左右の端の平均。上・下は縦の動き、左・右は横の動き。y 440 = 首の高さ、900 = 毛先)\n")
+    print("| 後ろ髪の高さ y | " + " | ".join(f"{KEYS[key][0]} {nm}" for key in KEYS for nm, _, _ in reversed(pup)) + " |\n|---|" + "---|" * (len(pup) * 4))
+    for r, y in enumerate(rows_y):
+        cells = []
+        for key in KEYS:
+            ax = 1 if key in ("0,1", "0,-1") else 0
+            for _, k, _ in reversed(pup): cells.append(f"{mv[k, key][r, ax]:+.1f}")
+        print(f"| {y} | " + " | ".join(cells) + " |")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye"])
     ap.add_argument("--before", help="shape / alive / compare / video: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ")
@@ -315,7 +533,7 @@ if __name__ == "__main__":
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
