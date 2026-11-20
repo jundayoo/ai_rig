@@ -36,7 +36,8 @@ body(新設)
 ├ shoulder-l → …(同じ)
 └ headRoll → head → …(今のまま触らない)
 ```
-- 今は neck に親がいない(parent None)。body の子にして直す。
+- body は今ある体の動き(role `body` の呼吸と `body.angleX`)のこと。新しいデフォーマは作らない。腕は肩の位置で体の動きに乗る。
+- neck の parent None は「体の座標のまま」という意味なので、そのままにする(golden を崩さない。計画を書く時に確かめて直した)。
 - 頭の木は変えない。
 
 ### 下ろした姿は今と同じ
