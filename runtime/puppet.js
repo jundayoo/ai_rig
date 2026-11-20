@@ -1021,8 +1021,7 @@ export class Puppet {
   // 髪の根元の横の動き(ばねの入力)。ばねごとに、それを使うレイヤー(spring か springMix)の動き方で根元を動かす
   _rootDisp() {
     const S = this._frameState();
-    // ばね(髪・紐)を振る元の動きは、キーフォームの前と同じ小さい視差の式のまま(揺れ方を変えない)
-    S.legacy = true;
+    // ばね(髪・紐)を振る元の動きは、実際に描く動き(キーフォーム)そのもの(2026-11-20 じゅん: 大きく振り向いたら髪もその分揺れる)
     const o = {}, tmp = [0, 0];
     for (const [name, s] of Object.entries(this.rig.springs)) {
       const L = this.layers.find((l) => l.cfg.spring === name || (l.cfg.springMix && (l.cfg.springMix.left === name || l.cfg.springMix.right === name)));
