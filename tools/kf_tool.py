@@ -374,6 +374,19 @@ async def build(args):
                 if any(abs(f[k] - {"angle": 0, "dx": 0, "dy": 0, "scale": 1}[k]) > 1e-9 for k in f): out["deformers"][name]["forms"][key] = f
             elif any(abs(v) > 0.005 for v in f):
                 out["deformers"][name]["forms"][key] = f
+    # --symmetric: 左右の形を「横 a と、左右を裏返した横 b の真ん中」にそろえる(見本 2 枚は向きの大きさが違うので、既定はそろえない)
+    if args.symmetric:
+        for name, o in out["deformers"].items():
+            fa, fb = o["forms"].get("1,0"), o["forms"].get("-1,0")
+            if o["type"] == "rotation":
+                ang = ((fa or {}).get("angle", 0) - (fb or {}).get("angle", 0)) / 2
+                o["forms"]["1,0"], o["forms"]["-1,0"] = {"angle": round(ang, 2)}, {"angle": round(-ang, 2)}
+                continue
+            n = (o["cols"] + 1) * (o["rows"] + 1) * 2
+            A = np.array(fa or [0] * n).reshape(o["rows"] + 1, o["cols"] + 1, 2); B = np.array(fb or [0] * n).reshape(o["rows"] + 1, o["cols"] + 1, 2)
+            mirror = lambda F: F[:, ::-1] * [-1, 1]
+            S = (A + mirror(B)) / 2
+            o["forms"]["1,0"] = [round(float(v), 2) for v in S.ravel()]; o["forms"]["-1,0"] = [round(float(v), 2) for v in mirror(S).ravel()]
     # 手で書いた形(forms)はそのまま優先
     for name, spec in src["deformers"].items():
         for k, v in spec.get("forms", {}).items():
@@ -479,6 +492,7 @@ if __name__ == "__main__":
     ap.add_argument("--over", type=float, default=3.0, help="表に出すずれの下限 px")
     ap.add_argument("--out", default="match.png")
     ap.add_argument("--scale", type=float, default=1.0)
+    ap.add_argument("--symmetric", action="store_true", help="build: 左右の形を、横 a と裏返した横 b の真ん中にそろえる(デフォーマの箱が x=482 で左右対称の時)")
     ap.add_argument("--debug", help="輪郭の合わせ具合の絵を出すフォルダ(赤 = 見本の線、青 = あいの線、緑 = 目印の目標)")
     a = ap.parse_args()
     asyncio.run({"build": build, "check": check, "match": match, "folds": lambda _: folds()}[a.cmd](a))

@@ -1,0 +1,9 @@
+Edit the FIRST attached image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine, NO transparency needed.
+
+EDIT: The first image is a close-up of the top of an anime girl's head (she is looking down). The flat MAGENTA area on top of her head is a hole. Fill the magenta area with hair, painted in exactly the same anime style, the same blonde colors, the same soft shading and the same thin brown line weight as the hair around it. It is the crown of the head seen slightly from above: one center parting line runs straight down from the very top of the head to the point where the bangs start, and the hair strands flow from the parting outward and downward on both sides, following the round shape of the head. Along the parting draw a few small overlapping V-shaped strands, like in the SECOND attached image (a reference of the same character looking down; use it only as a guide for how the crown should look, do not copy its framing).
+
+KEEP: everything outside the magenta area exactly as it is: same framing, same size, same positions of the bangs, the hair outline, the eyes and the background. No magenta may remain. Square image, same composition. No text, no watermark.
+
+When finished, print done.

@@ -180,6 +180,7 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D uTex;
+uniform float uBias;
 uniform float uAlpha;
 uniform float uMaskOnly;
 uniform float uEdgeCut;
@@ -192,7 +193,7 @@ uniform float uFadeMul[3];
 varying vec2 vUV;
 varying vec2 vRest;
 void main() {
-  vec4 c = texture2D(uTex, vUV);
+  vec4 c = texture2D(uTex, vUV, uBias);
   float a = uAlpha;
   for (int i = 0; i < 3; i++) {
     vec4 r = uFadeRect[i];
@@ -422,6 +423,7 @@ export class Puppet {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.prog);
     gl.uniform2f(this.u.canvas, this.W, this.H);
+    gl.uniform1f(this.u.bias, this.mipBias || 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -455,6 +457,7 @@ export class Puppet {
     this.u = {
       canvas: gl.getUniformLocation(p, 'uCanvas'),
       tex: gl.getUniformLocation(p, 'uTex'),
+      bias: gl.getUniformLocation(p, 'uBias'),
       alpha: gl.getUniformLocation(p, 'uAlpha'),
       maskOnly: gl.getUniformLocation(p, 'uMaskOnly'),
       edgeCut: gl.getUniformLocation(p, 'uEdgeCut'),
@@ -524,6 +527,15 @@ export class Puppet {
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, images[i]);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      // キーフォームで絵が細く縮む所(奥の横の房は幅が 1/3 ほどになる)は、線が点々にならないように縮小用の絵(ミップマップ)と
+      // 斜めの補正(異方性フィルタ)で描く。WebGL2 の時だけ(WebGL1 は 2 のべき乗でない絵にミップマップを使えない)
+      if (this.rig.cubism && typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) {
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        this.mipBias = -0.75;   // 全体を少し縮めて映すだけの時(0.6 倍くらいまで)は、前と同じ元の絵で描く(ぼけさせない)
+        const af = gl.getExtension('EXT_texture_filter_anisotropic');
+        if (af) gl.texParameterf(gl.TEXTURE_2D, af.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(af.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      }
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);

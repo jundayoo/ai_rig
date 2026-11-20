@@ -2,6 +2,8 @@
 
 開いているページ(index.html?model=ai4)の中に、画面に出さないキャンバスでパペットをもう 1 体作って使う。
 - 見えているパペット(window.__rig)には触らない(値も時刻も変えない。じゅんが見ている画面のまま)
+  逆に、見えている画面でじゅんが動かしても(マウス追従・つかんで揺さぶる・表情)、こちらのパペットには混ざらない(別のパペット・別の WebGL)。
+  ページが読み直された時だけ、こちらのパペットも消える(kf_qa.py は最初からやり直す)
 - 作業ツリーの今のファイル(rev=None)か、git の版(rev="HEAD" など)のどちらでも作れる(前と後を並べて撮るため)
 - 終わったら dispose() で WebGL を手放す(1 ページの WebGL は 16 個まで。溜めると見えている方が消える)
 """
@@ -75,7 +77,7 @@ class Page:
 
     async def pose(self, key, params=None, expr=None, time=0, pre="", settle=True):
         """止まった姿にする: 値を全部 0(目は開く・口は閉じる)に戻してから params を入れる。settle で揺れものも止める"""
-        js = ("(()=>{const p=" + self._p(key) + ";p.auto=false;p.lookAt(null);p.releaseAll();"
+        js = ("(()=>{const p=" + self._p(key) + ";p.auto=false;p.lookAt(null);p.releaseAll();p.shakeX=0;"
               "for(const k of ['breath','angleX','angleY','angleZ','eyeX','eyeY','irisWobble','irisSwirl','irisPulse'])p.set(k,0);"
               "p.set('mouthOpen',0);p.set('eyeOpenL',1);p.set('eyeOpenR',1);p.set('irisSize',1);p.set('pupilSize',1);"
               + ("for(const n in p.springs){const s=p.springs[n];s.q=0;s.v=0;s.out=0;s.r=null;delete s.rj;if(s.cq){s.cq.fill(0);s.cv.fill(0);s.co.fill(0)}}" if settle else "")
