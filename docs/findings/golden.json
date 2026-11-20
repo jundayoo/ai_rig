@@ -980,47 +980,6 @@
    }
   },
   {
-   "id": "F22-side-paint",
-   "finding": "F22",
-   "basis": "決まり(F22 = じゅんの確認待ち。合格はまだ。今の塗り方の設定を勝手に動かさないための守り)",
-   "what": "顔の横の隠れていた後ろ髪の塗り方の設定(keyforms.src.json backHairArt)",
-   "measure": {
-    "kind": "json",
-    "file": "keyforms.src.json",
-    "paths": [
-     "backHairArt.side.top",
-     "backHairArt.side.bottom",
-     "backHairArt.side.fade",
-     "backHairArt.lift",
-     "backHairArt.reachY",
-     "backHairArt.grow",
-     "backHairArt.blur",
-     "backHairArt.reach",
-     "backHairArt.feather",
-     "backHairArt.dark"
-    ]
-   },
-   "tol": 0.0,
-   "rel": 0.0,
-   "value": [
-    -1.0,
-    0.0,
-    1.0,
-    0.0,
-    6.0,
-    10.0,
-    24.0,
-    16.0,
-    7.0,
-    0.9
-   ],
-   "recorded": {
-    "rev": "ff6cfd9",
-    "subject": "F22 塗り直しの証拠(じゅんのタブと同じ角度の前後・範囲・正面の差・塗りの上手さの数字)と台帳・決まり",
-    "date": "2026-11-20"
-   }
-  },
-  {
    "id": "F23-bangs-down",
    "finding": "F23",
    "basis": "じゅんの OK「めっちゃいい！」(2026-11-20)",

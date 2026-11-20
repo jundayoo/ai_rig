@@ -12,6 +12,7 @@
 使い方(ai_rig の中で。Chrome のデバッグ口 9477 と serve.py 8791 が動いていること):
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py build   # 解いて書く+表
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py check   # 表だけ
+  uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py tree    # デフォーマの親子の点検(頭について行く部品が、頭のデフォーマの下にあるか。外れ = 終了コード 1)
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py match --out x.png   # クラス分けの絵で見本と重ねる
 
 keyforms.src.json(手で書く元。models/ai4/):
@@ -33,6 +34,9 @@ keyforms.src.json(手で書く元。models/ai4/):
   refs.shift { キー: [dx, dy] }(その見本だけ置く位置をずらす。上向きは襟の高さをあいにそろえる)
   landmarks の dDiag { "1,1": [dx, dy] }(手の目印を、その斜めのキーでだけ、土台 = 横のキー × rx + 縦のキー × ry からずらす。首のつなぎ目など、足し合わせで出ない形)
   refs.mirror { "-1,0": "1,0", "-1,1": "1,1", "-1,-1": "1,-1" }(左右対称のキャラ: そのキーは解かず、元のキーの形を左右に裏返して作る。軸は refs.mirrorX か rig の head.center)
+  pins の field: "wrap"(頭の後ろにある髪 = 後ろ髪): 外の輪郭は見本の輪郭どおり、中へ入るほど親(頭のデフォーマ)と一緒に回り込む(follow.wrap { r, head, rim }。wrap_t / wrap_q)。
+             grid { step } = 止める点をデフォーマの箱に step px おきに自動で置く、rim { step, w } = 絵の外の輪郭の上にも置く(重み w)
+  treeAllow  { デフォーマ: 理由 }(頭について行く部品なのに、わざと頭のデフォーマの子にしない物。点検は kf_tool.py tree)
   refs.diag  { "1,1": 見本, ... }(斜めの見本。ある向きは、斜めのキーを見本から直接解く。上下・左右のキーは解き直さない)
   diag       { position: "ref"(頭の動く量も見本どおり)か "additive"(動く量は足し合わせのまま、形だけ見本), lidW: まぶたの線の目印の重み }
 """
@@ -341,10 +345,10 @@ def follow_motion(src, lms, refs=None):
     return S, stat
 
 
-def hang_q(src, S, info, p, key, layer, mode="outline"):
+def hang_q(src, S, info, p, key, layer, mode="outline", s=None):
     """垂れた髪の点(止める点の hang: true)が、その向きで描かれる位置。follow.neckY より上は頭についた髪の動きそのまま、そこから follow.tipY(毛先)で follow.tip 倍まで減らす。
     上を向くと内へ・下を向くと外へ、真ん中からの離れ × follow.spread だけ寄せる。首より下の動きの元は、首の高さでの頭についた髪の動き(場は下の端で止まる)"""
-    F = src.get("follow", {}); ay = int(key.split(",")[1]); s = list(S[key](p, mode))
+    F = src.get("follow", {}); ay = int(key.split(",")[1]); s = list(S[key](p, mode)) if s is None else list(s)
     # follow.vertical: 垂れた髪の縦の動きは、fromY(目の高さ)から toY(首の高さ)にかけて、見本の輪郭から測った場 → 頭と一緒(目の動き × follow.ratio)へ切り替える。
     # 輪郭の場は、横の輪郭に沿った向き(縦)を測れないので、上向きで首の高さの縦の動きが 0 になり、垂れた髪が上下で動かなくなる(F08 の戻り)
     V = F.get("vertical")
@@ -357,6 +361,30 @@ def hang_q(src, S, info, p, key, layer, mode="outline"):
     # 動きは「正面で描かれる位置」からの差で決める(首より下は body.liftY の分だけ上に描かれている)
     rest_y = p[1] - (1 - info.head_w(layer, np.array([p[1]], float))[0]) * info.rig.get("body", {}).get("liftY", 0)
     return [p[0] + f * s[0] - spread, rest_y + f * s[1]]
+
+
+_WRAP = {}
+def wrap_t(src, info, layer):
+    """回り込みの割合の地図(960×960。0 = 外の輪郭 = 見本の輪郭どおり、1 = 頭のデフォーマと同じ動き)。
+    丸い頭を横から回した時の、面の上の点の横の動き ∝ √(1 − u²)(u = 真ん中からの離れ ÷ 半径。縁で 0・真ん中で 1)を、輪郭からの深さ d で書いた物:
+    t = √(1 − (1 − d / R)²)。d = その絵(正面)の外の輪郭からの距離、R = follow.wrap.r × 目の高さ(follow.vertical.fromY)での絵の幅の半分(絵から測る)"""
+    if layer not in _WRAP:
+        F = src["follow"]; W = F["wrap"]; a = info.alpha(layer) > 128
+        xs = np.nonzero(a[int(F.get("vertical", {}).get("fromY", 290))])[0]; R = W.get("r", 1.0) * (xs.max() - xs.min()) / 2
+        d = ndi.distance_transform_edt(np.pad(a, 1))[1:-1, 1:-1]
+        # rim px までは 0(外の輪郭の線そのものは見本どおりに置く。縁で急に立ち上がる形は格子で表せず、輪郭がずれる)
+        _WRAP[layer] = (np.sqrt(1 - (1 - np.clip((d - W.get("rim", 0)) / R, 0, 1)) ** 2), float(R))
+    return _WRAP[layer]
+
+
+def wrap_q(src, S, info, it, key, parent):
+    """頭の後ろにある髪(止める点の field: "wrap")が、その向きで描かれる位置。親(頭のデフォーマ)が解けた後に決める。
+    動き = 見本の外の輪郭から測った場 ×(1 − t)+ 親(頭)がその点を動かす量 × t(t = wrap_t。輪郭では見本どおり、中へ入るほど頭と一緒に回り込む)。
+    首の高さ follow.neckY より下の点は、真上の首の高さの点の動きを元にする(垂れた髪は根元の動きについて行く)。そこから先(毛先へ減らす・上下で寄せる)は hang_q と同じ"""
+    F = src["follow"]; p = it["p"]; pp = [float(np.clip(p[0], 0, 959)), float(min(p[1], F.get("neckY", 440)))]
+    t = float(wrap_t(src, info, it["layer"])[0][int(pp[1]), int(pp[0])]) * F["wrap"].get("head", 1.0)
+    o = np.array(S[key](pp, "outline")); h = chain(parent, np.array([pp], float))[0] - pp
+    return hang_q(src, S, info, p, key, it["layer"], "outline", s=(1 - t) * o + t * h)
 
 
 def def_targets(src, info, items, ax):
@@ -390,11 +418,21 @@ def hand_landmarks(src, S, info):
             out.append({"name": lm["name"], "layer": lm["layer"], "p": lm["p"], "key": key, "q": q, "w": lm.get("w", 1.0), "wx": lm.get("wx", 1), "wy": lm.get("wy", 1), "ref": lm.get("ref", {}).get(key)})
     for pin in src.get("pins", []):
         f = pin.get("follow", 0)
+        if pin.get("grid"):
+            # grid { step }: 止める点を、その部品のデフォーマの箱の中に step px おきに自動で置く(箱の端にも置く。格子を細かくした時に点を手で書き直さない)
+            x0, y0, x1, y1 = src["deformers"][src["parts"][pin["layer"]]["deformer"]]["box"]; st = pin["grid"]["step"]
+            pin = {**pin, "points": [[float(x), float(y)] for y in np.linspace(y0, min(y1, 959), int(round((y1 - y0) / st)) + 1) for x in np.linspace(x0, x1, int(round((x1 - x0) / st)) + 1)]}
+        wts = [pin.get("w", 1.0)] * len(pin["points"])
+        if pin.get("rim"):
+            # rim { step, w }: その部品の絵の外の輪郭の上にも、step px おきに止める点を置く(重み w。輪郭の位置を、中の動きより優先して合わせる)
+            e = edge_points(info.alpha(pin["layer"]) > 128); st = pin["rim"]["step"]; seen = {}
+            for x, y in e: seen.setdefault((int(x // st), int(y // st)), [float(x), float(y)])
+            pin = {**pin, "points": pin["points"] + list(seen.values())}; wts += [pin["rim"].get("w", 1.0)] * len(seen)
         for key in pin.get("keys", list(KEYS)):
             for i, p in enumerate(pin["points"]):
                 fm = pin.get("field", "outline"); sk = S[key](p, fm)
                 out.append({"name": f"止める点 {pin['layer']} {i}", "layer": pin["layer"], "p": p, "key": key, "q": hang_q(src, S, info, p, key, pin["layer"], fm) if pin.get("hang") else [p[0] + f * sk[0], p[1] + f * sk[1]],
-                            "w": pin.get("w", 1.0), "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True, "follow": f, "hang": bool(pin.get("hang")), "field": fm})
+                            "w": wts[i], "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True, "follow": f, "hang": bool(pin.get("hang")), "field": fm})
     return out
 
 
@@ -414,7 +452,7 @@ def build_defs(src):
     return defs, order
 
 
-def solve_key(src, info, key, lms, contours, refs, log):
+def solve_key(src, info, key, lms, contours, refs, log, S=None):
     defs, order = build_defs(src)
     ax, ay = KEYS[key]
     part_def = lambda layer: src["parts"][layer]["deformer"]
@@ -440,6 +478,8 @@ def solve_key(src, info, key, lms, contours, refs, log):
             mine = [i for i in items if part_def(i["layer"]) == name or (from_children and under(part_def(i["layer"]), name) and not i.get("pin"))]
             if not mine:
                 d.off[:] = 0; continue
+            for i in mine:
+                if i.get("pin") and i.get("field") == "wrap": i["q"] = wrap_q(src, S, info, i, key, d.parent)
             P, Q, w = targets(mine)
             d.solve(P, inv_chain(d.parent, Q), w)
 
@@ -696,7 +736,7 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
     # 頭についた髪(止める点の follow / hang)は、斜めの見本の髪の外の輪郭から測った動きへ。
     # 土台(横のキー × rx + 縦のキー × ry)に、「斜めの見本で測った髪の動き − (横の動き × rx + 縦の動き × ry)」を足す
     # (そのキーで止めていない点 = 下向きで前髪ごとすべる所などは、土台のすべりを残したまま、輪郭の差だけが入る)
-    fol = [it for it in items if it["pin"] and (it["hang"] or it["follow"])] if S is not None and key in S and src.get("follow", {}).get("outline") else []
+    fol = [it for it in items if it["pin"] and (it["hang"] or it["follow"]) and it["field"] != "wrap"] if S is not None and key in S and src.get("follow", {}).get("outline") else []
     if fol:
         def move(it, k):
             p_ = it["p"]
@@ -722,8 +762,16 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
             d = defs[name]
             mine = [i for i in items + extra if part_def(i["layer"]) == name]
             if not mine: continue
-            P = np.array([i["p"] for i in mine], float); Q = np.array([i["q"] for i in mine], float)
-            w = np.array([[i["w"] * i.get("wx", 1), i["w"] * i.get("wy", 1)] for i in mine], float)
+            # 頭の後ろにある髪(field: "wrap")は、親(頭)が解けた後に、斜めの見本の輪郭と親の動きから目標を決める(上下左右のキーと同じ決まり)
+            wr = [i for i in mine if i.get("pin") and i.get("field") == "wrap"]
+            for i in wr: i["q"] = wrap_q(src, S, info, i, key, d.parent); i["fromOutline"] = True
+            if wr:
+                P_, Q_, w_ = def_targets(src, info, wr, int(sx)); wid = {id(i) for i in wr}; rest = [i for i in mine if id(i) not in wid]
+                P = np.vstack([P_] + ([np.array([i["p"] for i in rest], float)] if rest else [])); Q = np.vstack([Q_] + ([np.array([i["q"] for i in rest], float)] if rest else []))
+                w = np.vstack([w_] + ([np.array([[i["w"] * i.get("wx", 1), i["w"] * i.get("wy", 1)] for i in rest], float)] if rest else []))
+            else:
+                P = np.array([i["p"] for i in mine], float); Q = np.array([i["q"] for i in mine], float)
+                w = np.array([[i["w"] * i.get("wx", 1), i["w"] * i.get("wy", 1)] for i in mine], float)
             d.solve(P, inv_chain(d.parent, Q), w, base=d.base)
     fit([])
     stat = {}
@@ -797,7 +845,7 @@ async def build(args):
         out["deformers"][name] = o
     log, cres = [], {}
     for key in KEYS:
-        forms, cres[key], dbg = solve_key(src, info, key, lms, contours, refs, log)
+        forms, cres[key], dbg = solve_key(src, info, key, lms, contours, refs, log, S)
         if args.debug:
             from PIL import ImageDraw
             im = Image.fromarray(kd.load_ref(ROOT / src["refs"]["keys"][key], kd.ref_map(src["refs"], key))).convert("RGB")
@@ -867,10 +915,39 @@ async def build(args):
             if partner in cres: cres[key] = cres[partner]
         all_l += add
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")).replace('},"', '},\n"').replace('],"', '],\n"') + "\n")
-    (MODEL / "keyforms.targets.json").write_text(json.dumps({"landmarks": [{k: (v if not isinstance(v, np.ndarray) else v.tolist()) for k, v in l.items()} for l in all_l],
-                                                             "contours": {key: [{"name": n, "mean": round(m, 2), "p95": round(p, 2), "used": round(u, 2)} for n, m, p, u in cres[key]] for key in cres}}, ensure_ascii=False, indent=1) + "\n")
+    # 止める点(pin)は数が多い(格子で自動に置く物は千個を超える)ので 1 行に 1 個、ほかの目印は今までどおりの書き方
+    import textwrap
+    def _r(v): return [round(float(x), 2) for x in v] if isinstance(v, (list, tuple, np.ndarray)) else v
+    ent = [json.dumps({k: _r(v) for k, v in l.items()}, ensure_ascii=False, separators=(",", ":")).join(["  ", ""]) if l.get("pin") else
+           textwrap.indent(json.dumps({k: (v if not isinstance(v, np.ndarray) else v.tolist()) for k, v in l.items()}, ensure_ascii=False, indent=1), "  ") for l in all_l]
+    cont = json.dumps({key: [{"name": n, "mean": round(m, 2), "p95": round(p, 2), "used": round(u, 2)} for n, m, p, u in cres[key]] for key in cres}, ensure_ascii=False, indent=1)
+    (MODEL / "keyforms.targets.json").write_text('{\n "landmarks": [\n' + ",\n".join(ent) + '\n ],\n "contours": ' + textwrap.indent(cont, " ").lstrip() + "\n}\n")
     print("書いた:", OUT.relative_to(ROOT), f"({OUT.stat().st_size} bytes)")
     await check(args)
+
+
+def tree(src=None, quiet=False):
+    """デフォーマの親子の点検(F29): 頭について行く部品(rig.json の役の head が 0 でない部品)のデフォーマは、顔のデフォーマと同じ根(頭の回転 → 頭の曲面)の下に置く。
+    親なしで別に動かすと、頭の傾き・回り込みを受け継がず、自分のキーの小さな平行移動だけになる(じゅん「後ろ髪って全くデフォーマしてなくない？」「メッシュじゃなくてデフォーマの話よ？」)。
+    わざと外す部品は keyforms.src.json の treeAllow { デフォーマ: 理由 } に書く。返り: 外れているデフォーマの名前"""
+    src = src or json.loads(SRC.read_text()); info = RigInfo(); D = src["deformers"]
+    def chain_of(n):
+        out = []
+        while n: out.append(n); n = D[n].get("parent")
+        return out
+    face = chain_of(src["parts"]["face"]["deformer"]); head = face[1] if len(face) > 1 else face[0]      # 顔のデフォーマの親 = 頭の曲面
+    bad, rows = [], []
+    for n in D:
+        layers = [l for l, pc in src["parts"].items() if pc.get("deformer") == n]
+        if not layers: continue
+        hw = max(float(info.head_w(l, np.array([info.meta[l]["y"]], float))[0]) for l in layers if l in info.meta)
+        ch = chain_of(n); ok = head in ch or hw <= 0; allow = src.get("treeAllow", {}).get(n)
+        rows.append((n, " → ".join(reversed(ch)), hw, "OK" if ok else ("親なし(わざと: " + allow + ")" if allow else "外れ: 頭の下に無い")))
+        if not ok and not allow: bad.append(n)
+    if not quiet:
+        print(f"デフォーマの親子(頭の曲面 = {head})\n\n| デフォーマ | 親子(根 → 自分) | 頭について行く割合(部品の上の端) | 判定 |\n|---|---|---|---|")
+        for r in rows: print(f"| {r[0]} | {r[1]} | {r[2]:.2f} | {r[3]} |")
+    return bad
 
 
 async def check(args):
@@ -963,7 +1040,7 @@ async def match(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["build", "check", "match", "folds"])
+    ap.add_argument("cmd", choices=["build", "check", "match", "folds", "tree"])
     ap.add_argument("--all", action="store_true", help="表に全部の目印を出す")
     ap.add_argument("--over", type=float, default=3.0, help="表に出すずれの下限 px")
     ap.add_argument("--out", default="match.png")
@@ -971,4 +1048,5 @@ if __name__ == "__main__":
     ap.add_argument("--symmetric", action="store_true", help="build: 左右の形を、横 a と裏返した横 b の真ん中にそろえる(デフォーマの箱が x=482 で左右対称の時)")
     ap.add_argument("--debug", help="輪郭の合わせ具合の絵を出すフォルダ(赤 = 見本の線、青 = あいの線、緑 = 目印の目標)")
     a = ap.parse_args()
+    if a.cmd == "tree": sys.exit(1 if tree() else 0)
     asyncio.run({"build": build, "check": check, "match": match, "folds": lambda _: folds()}[a.cmd](a))
