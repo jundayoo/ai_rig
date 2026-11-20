@@ -73,18 +73,21 @@ def low(img, m, sigma):
     return c, w
 
 
-def side_band(shape, c):
+def side_band(shape, c, weight=False):
     """顔の横の帯(後ろ髪の絵の座標の bool): 顔の絵の肌の輪郭の左右の外側で、高さは 目の上の端 + side.top × 目の高さ 〜 あごの先 + side.bottom × 目の高さ。
     顔の上・首の後ろ・髪の内側は入らない(じゅん「横だけでええんよ」)。目とあごは、まつ毛の絵の箱と顔の絵の下の端から(キャラに依らない)"""
     model = json.load(open(MODEL / "model.json")); L = {l["name"]: l for l in model["layers"]}; S = c["side"]
     bh, fc, ey = L[c["layer"]], L[S.get("face", "face")], L[S.get("eye", "eyelash")]
     fa = np.asarray(Image.open(MODEL / fc["file"]).convert("RGBA").resize((fc["w"], fc["h"])))[..., 3] > 128
     y0 = ey["y"] + S.get("top", -1.0) * ey["h"]; y1 = fc["y"] + fc["h"] + S.get("bottom", 0.0) * ey["h"]
-    out = np.zeros(shape, bool); xs = np.arange(shape[1]) + bh["x"]
+    out = np.zeros(shape, float if weight else bool); xs = np.arange(shape[1]) + bh["x"]; fade = max(1e-6, S.get("fade", 0) * ey["h"])
     for j in range(shape[0]):
         y = j + bh["y"]; r = int(round(y - fc["y"]))
         if not (y0 <= y <= y1) or not (0 <= r < fa.shape[0]) or not fa[r].any(): continue
-        cols = np.nonzero(fa[r])[0]; out[j] = (xs < fc["x"] + cols.min()) | (xs > fc["x"] + cols.max())
+        cols = np.nonzero(fa[r])[0]; m = (xs < fc["x"] + cols.min()) | (xs > fc["x"] + cols.max())
+        # fade: 帯の上下の端から 目の高さ × fade の間で、塗る強さを 0 → 1 に(端に横一文字の境目を作らない・下の方まで塗りすぎない)
+        if S.get("_rows"): m = np.ones(shape[1], bool)          # 高さの帯だけ(横は切らない)
+        t = min(1.0, (y - y0) / fade, (y1 - y) / fade); out[j] = m * (t * t * (3 - 2 * t)) if weight else m
     return out
 
 
@@ -98,18 +101,29 @@ def plan(a, M, c):
     # 元のゆるやかな色は、隠れている所だけでならす(見えている明るい髪を混ぜると、境目のすぐ内側で底上げが足りず段差が残る)
     Ball, _ = low(a, op, c["blur"]); B, wb = low(a, op & ~front, c["blur"]); B = np.where((wb > 0.05)[..., None], B, Ball)
     # 目標の色は、同じ高さのすぐ隣の見えている髪から取る: 横に reach・縦に reachY でならす(髪の筋は縦に流れるので、横の隣 = 同じ筋の続きの明るさ)
-    T, w = low(B, front, (c.get("reachY") or c["reach"], c["reach"]))
-    lit = np.median(a[front][:, :3], 0)
-    T = np.where((w > 0.02)[..., None], T, lit)          # まわりに見えている所が無い時は、見えている後ろ髪の真ん中の色
+    # スポイト: 見えている髪そのものの色(元の絵)を、正面で見えている画素だけから取って広げる(隠れている所の暗い色を混ぜない)
+    ry, rx = c.get("reachY") or c["reach"], c["reach"]
+    T1, w1 = low(a, front, (ry, rx)); T2, w2 = low(a, front, (ry * 4, rx * 4)); lit = np.median(a[front][:, :3], 0)
+    # すぐ隣に見えている髪がある所は近くの色(スポイト)、遠い所は広く取った色へ、切れ目なくつなぐ(急に別の色へ切り替えると段差になる)
+    t1 = np.clip(w1 / 0.2, 0, 1)[..., None]; t2 = np.clip(w2 / 0.05, 0, 1)[..., None]
+    T = t1 * T1 + (1 - t1) * (t2 * T2 + (1 - t2) * lit); w = w1
     T = T + (lit - T) * c.get("lift", 0)                 # lift: 目標を、正面で見えている後ろ髪全体の真ん中の色へ寄せる割合(1 = まわりに関係なくその色)
     return op, front, any_ & op, N, B, T
 
 
 def recolor(a, M, c):
+    """影を消す。side がある時: 顔の横の高さの帯(上下はなだらかに 0 へ)の中で、色のゆるやかな成分が「すぐ隣の見えている髪の色」より暗い分だけ、足し算で底上げする。
+    範囲を前の層(顔・首)の輪郭で切らない(切ると、横を向いた時に顔の形の色の島が見える。じゅん「正面で見えてないところだけ塗ってあるからおかしいのよ」)。
+    顔の裏(どの向きでも見えない所)まで一緒に明るくなるが、見えないので構わない。正面で見えている髪は、もともと目標の色に近いのでほとんど変わらない(変わった量は check が測る)"""
     op, front, any_, N, B, T = plan(a, M, c)
-    # 底上げは足し算: 元の色 + (目標のゆるやかな色 − 元のゆるやかな色)。掛け算だと髪の筋の濃淡まで強まって、筋がギザギザに見える
-    add = np.clip(T - B, (c["gain"][0] - 1) * B, (c["gain"][1] - 1) * B)
-    w = ndi.gaussian_filter(N.astype(float), c["feather"]) * (~front) * op      # 縁はなだらかに(硬い縁は階段に見える)。正面で見える画素は変えない
+    if c.get("side"):
+        Ball, _ = low(a, op, c["blur"])
+        rows = side_band(a.shape[:2], {**c, "side": {**c["side"], "_rows": True}}, weight=True)
+        w = ndi.gaussian_filter(rows, 2) * op
+        add = np.clip(T - Ball, 0, (c["gain"][1] - 1) * Ball)                      # 明るくするだけ(暗くはしない)
+    else:
+        add = np.clip(T - B, (c["gain"][0] - 1) * B, (c["gain"][1] - 1) * B)
+        w = ndi.gaussian_filter(N.astype(float), c["feather"]) * (~front) * op
     out = a.copy(); out[..., :3] = np.clip(a[..., :3] + add * w[..., None], 0, 255)
     return out
 
@@ -130,15 +144,21 @@ def paint_quality(img, base, front, op, c):
     """塗りの上手さ(F22。じゅん「塗るの下手やなw」): 塗った所 = 元の絵から変わった画素。
       境目の差 = 塗った所の縁(正面で見えている髪との境)で、縁の内側 3px と外側 3px の明るさ(4px でならした)の差の平均。小さいほど境目が見えない
       段差 = 塗った所とそのまわり 8px で、隣の画素との明るさの差が 10 を超える所のうち、元の絵には無かった数(÷ 塗った画素 1000 個)。ギザギザ・階段の数
+      境目の色の差 = 境目を 12px の升に切り、升ごとに 塗った側 と 隣の見えている髪 の色(RGB)の距離。物差しは、見えている髪どうしの 6px 隣の色の差(じゅん「スポイトを上手く使った方がいい　今は明らかに修正場所から色がちがう」)
       筋の残り = 塗った所の細かい濃淡(6px でならした色との差の散らばり)が、元の絵の何倍残っているか。1 に近いほど筋が残っている(のっぺりは 0 に近い)"""
     ch = (np.abs(img[..., :3] - base[..., :3]).max(-1) > 1.0) & op
-    if ch.sum() < 50: return dict(n=int(ch.sum()), edge=0.0, steps=0.0, keep=1.0)
+    if ch.sum() < 50: return dict(n=int(ch.sum()), edge=0.0, steps=0.0, keep=1.0, cmean=0.0, cmax=0.0, nmean=0.0, n95=0.0, lines=(0, 0), lines0=(0, 0), front=(0.0, 0.0, 0.0), sharp=0.0, on_contour=0.0)
     L1, L0 = LUM(low(img, op, 2)[0]), LUM(low(base, op, 2)[0])
     inner = ch & ndi.binary_dilation(front, iterations=3); outer = front & ndi.binary_dilation(ch, iterations=3)
-    lab, n = ndi.label(ndi.binary_dilation(inner | outer, iterations=2)); diffs = []
-    for i in range(1, min(n, 400) + 1):
-        m = lab == i; a_, b_ = L1[m & inner], L1[m & outer]
-        if len(a_) > 5 and len(b_) > 5: diffs.append(abs(a_.mean() - b_.mean()))
+    # 境目を 12px の升に切って、升ごとに内側(塗った所)と外側(隣の見えている髪)の色を比べる(場所ごとの色の差)
+    C1 = low(img, op, 2)[0]; diffs, cds = [], []
+    ys, xs = np.nonzero(inner | outer); cell = (ys // 12) * 10000 + xs // 12
+    for cc in np.unique(cell):
+        k = cell == cc; yy, xx = ys[k], xs[k]; ia, ib = inner[yy, xx], outer[yy, xx]
+        if ia.sum() > 5 and ib.sum() > 5:
+            diffs.append(abs(L1[yy, xx][ia].mean() - L1[yy, xx][ib].mean())); cds.append(float(np.linalg.norm(C1[yy, xx][ia].mean(0) - C1[yy, xx][ib].mean(0))))
+    # 物差し: 見えている髪どうしで、6px 離れた隣の色の差(ふつうの隣どうしの差)
+    both = front[:, 6:] & front[:, :-6]; nb = np.linalg.norm(C1[:, 6:] - C1[:, :-6], axis=-1)[both]
     zone = ndi.binary_dilation(ch, iterations=8) & op
     def steps(L):
         gx = np.abs(np.diff(L, axis=1))[:, :-0 or None]; gy = np.abs(np.diff(L, axis=0))
@@ -146,7 +166,23 @@ def paint_quality(img, base, front, op, c):
         return (sx | sy) & zone
     new = steps(LUM(img)) & ~ndi.binary_dilation(steps(LUM(base)), iterations=1)
     hf = lambda x: (LUM(x) - LUM(low(x, op, 6)[0]))[ch].std()
-    return dict(n=int(ch.sum()), edge=float(np.mean(diffs)) if diffs else 0.0, steps=float(new.sum() / ch.sum() * 1000), keep=float(hf(img) / max(1e-6, hf(base))))
+    # 線の続き: 境目のすぐ外(見えている髪)にある暗い細い線のうち、境目の内側 4px に線が続いていない割合(じゅん「線はしっかり続かせるように」)
+    def lines(x): return (LUM(low(x, op, 1)[0]) - LUM(low(x, op, 5)[0])) < -6
+    def cut(x):
+        ln = lines(x); lab_, n_ = ndi.label(ln & outer); inn = ndi.binary_dilation(ln & ch & ~front, iterations=4); tot_ = end_ = 0
+        for sl_i, sl in enumerate(ndi.find_objects(lab_)):
+            m_ = lab_[sl] == sl_i + 1
+            if m_.sum() < 3: continue
+            tot_ += 1; end_ += not (inn[sl] & ndi.binary_dilation(m_, iterations=2)).any()
+        return end_, tot_
+    ce, ct = cut(img); ce0, ct0 = cut(base)
+    # 正面の見た目の差: 正面で見えている画素の、元の絵との明るさの差(平均・99%・最大)
+    fd = np.abs(LUM(img) - LUM(base))[front]
+    # 塗りの縁: 変わった量(2px でならした明るさの差)が 1px で 2.5 より急に変わる所。塗った 1000 画素あたりの数と、そのうち前の層の輪郭(正面で見える / 見えないの境)の 2px 以内にある割合
+    D = L1 - L0; gy, gx = np.gradient(D); sharp = (np.hypot(gx, gy) > 2.5) & op
+    fb = ndi.binary_dilation(front, iterations=2) & ndi.binary_dilation(~front & op, iterations=2)
+    return dict(front=(float(fd.mean()), float(np.percentile(fd, 99)), float(fd.max())), sharp=float(sharp.sum() / ch.sum() * 1000), on_contour=float((sharp & fb).sum() / max(1, sharp.sum())), lines=(ce, ct), lines0=(ce0, ct0), n=int(ch.sum()), edge=float(np.mean(diffs)) if diffs else 0.0, steps=float(new.sum() / ch.sum() * 1000), keep=float(hf(img) / max(1e-6, hf(base))),
+                cmean=float(np.mean(cds)) if cds else 0.0, cmax=float(np.max(cds)) if cds else 0.0, nmean=float(nb.mean()), n95=float(np.percentile(nb, 95)))
 
 
 async def main():
@@ -182,19 +218,23 @@ async def main():
     tot = lambda d: (sum(v[0] for v in d.values()), sum(v[1] for v in d.values()))
     print(f"| 合計 | {tot(cnt0)[0]} / {tot(cnt0)[1]} |" + (f" {tot(cb)[0]} / {tot(cb)[1]} |" if cb else "") + (f" {tot(cnt)[0]} / {tot(cnt)[1]} |" if args.cmd != "measure" else ""))
     if args.mask:
-        v = np.zeros(op.shape + (3,), np.uint8); v[op] = (70, 70, 70); v[N] = (150, 60, 60); v[any_ & ~front] = (255, 60, 60); v[front] = (60, 200, 90)
-        Image.fromarray(np.hstack([v, base[..., :3].astype(np.uint8), img[..., :3].astype(np.uint8)])).save(args.mask); print("書いた:", args.mask, "(左 = マスク: 緑 正面で見える・赤 見えてくる所・暗い赤 広げた分、中 = 元の絵、右 = 今の絵)")
+        v = np.zeros(op.shape + (3,), np.uint8); v[op] = (70, 70, 70); v[any_ & ~front] = (120, 90, 60); v[front] = (60, 150, 90)
+        dl = np.clip(np.abs(LUM(img) - LUM(base)) * 5, 0, 255).astype(np.uint8); v[..., 0] = np.maximum(v[..., 0], dl); v[dl > 20, 1] //= 2      # 赤 = 塗った強さ
+        Image.fromarray(np.hstack([v, base[..., :3].astype(np.uint8), img[..., :3].astype(np.uint8)])).save(args.mask); print("書いた:", args.mask, "(左 = 範囲: 緑 正面で見える・茶 首を振ると見えてくる・赤 塗った強さ、中 = 元の絵、右 = 今の絵)")
     if args.cmd == "measure": return
     Q = paint_quality(img, base, front, op, c); rows = [("今の絵", Q)]
     if Mb is not None:
         rows.insert(0, (f"前({args.before})", paint_quality(np.asarray(Image.open(io.BytesIO(b)).convert("RGBA")).astype(float), base, Mb["正面"] & op, op, c)))
-    print("\n塗りの上手さ(塗った所 = 元の絵から変わった画素)\n\n| 誰 | 塗った画素 | 境目の差(明るさ。小さいほど境目が見えない) | 段差(新しくできた急な明るさの差。塗った 1000 画素あたり) | 筋の残り(元の絵の細かい濃淡の何倍) |\n|---|---|---|---|---|")
-    for nm, q in rows: print(f"| {nm} | {q['n']} | {q['edge']:.1f} | {q['steps']:.1f} | {q['keep']:.2f} |")
-    QL = c.get("quality", {"edge": 8, "steps": 5, "keep": 0.8}); qok = Q["edge"] <= QL["edge"] and Q["steps"] <= QL["steps"] and Q["keep"] >= QL["keep"]
-    d, n = tot(cnt); ok = d <= c["tol"] * max(1, n) and changed == 0 and qok
-    print(f"\n| 検査 | 今の絵 | 決まり | 判定 |\n|---|---|---|---|\n| 見えてくる所の暗い画素の割合 | {d / max(1, n):.3f} | {c['tol']} 以下 | {'OK' if d <= c['tol'] * max(1, n) else '外れ'} |\n"
-          f"| 正面で見えている画素のうち、元の絵から変わった数 | {changed} | 0 | {'OK' if changed == 0 else '外れ'} |"
-          + f"\n| 塗りの上手さ(境目の差・段差・筋の残り) | {Q['edge']:.1f}・{Q['steps']:.1f}・{Q['keep']:.2f} | {QL['edge']} 以下・{QL['steps']} 以下・{QL['keep']} 以上 | {'OK' if qok else '外れ'} |")
+    print("\n塗りの上手さ(塗った所 = 元の絵から変わった画素)\n\n| 誰 | 塗った画素 | 境目の差(明るさ。小さいほど境目が見えない) | 段差(新しくできた急な明るさの差。塗った 1000 画素あたり) | 筋の残り(元の絵の細かい濃淡の何倍) | 境目をまたいだ色の差(RGB の距離。升ごとの 平均 / 最大) | 物差し: 見えている髪どうしの隣(6px)の色の差(平均 / 95%) | 境目で終わる線(境目の外の暗い線のうち、内側に続いていない数 / 全部。かっこ = 同じ所の元の絵) | 塗りの急な縁(塗った 1000 画素あたり)・そのうち前の層の輪郭に乗っている割合 | 正面の見た目の差(正面で見える画素の明るさの差 平均 / 99% / 最大) |\n|---|---|---|---|---|---|---|---|---|---|")
+    for nm, q in rows: print(f"| {nm} | {q['n']} | {q['edge']:.1f} | {q['steps']:.1f} | {q['keep']:.2f} | {q['cmean']:.1f} / {q['cmax']:.1f} | {q['nmean']:.1f} / {q['n95']:.1f} | {q['lines'][0]} / {q['lines'][1]}({q['lines0'][0]} / {q['lines0'][1]}) | {q['sharp']:.1f}・{q['on_contour']:.2f} | {q['front'][0]:.2f} / {q['front'][1]:.1f} / {q['front'][2]:.1f} |")
+    QL = {"edge": 8, "steps": 5, "keep": 0.8, "color": 1.5, "sharp": 10, "front": [2.0, 25.0], **c.get("quality", {})}; qok = Q["edge"] <= QL["edge"] and Q["steps"] <= QL["steps"] and Q["keep"] >= QL["keep"] and Q["cmean"] <= max(Q["nmean"] * QL["color"], 1e-6) and Q["sharp"] <= QL["sharp"] and Q["front"][0] <= QL["front"][0] and Q["front"][1] <= QL["front"][1]
+    d, n = tot(cnt); ok = d <= c["tol"] * max(1, n) and qok
+    okm = lambda b_: "OK" if b_ else "外れ"
+    print(f"\n| 検査 | 今の絵 | 決まり | 判定 |\n|---|---|---|---|\n| 見えてくる所の暗い画素の割合 | {d / max(1, n):.3f} | {c['tol']} 以下 | {okm(d <= c['tol'] * max(1, n))} |\n"
+          f"| 境目の差・段差・筋の残り | {Q['edge']:.1f}・{Q['steps']:.1f}・{Q['keep']:.2f} | {QL['edge']} 以下・{QL['steps']} 以下・{QL['keep']} 以上 | {okm(Q['edge'] <= QL['edge'] and Q['steps'] <= QL['steps'] and Q['keep'] >= QL['keep'])} |\n"
+          f"| 境目をまたいだ色の差の平均 | {Q['cmean']:.1f} | 見えている髪どうしの隣の差 {Q['nmean']:.1f} の {QL['color']} 倍以下 | {okm(Q['cmean'] <= Q['nmean'] * QL['color'])} |\n"
+          f"| 塗りの急な縁(前の層の輪郭の形の島が無いこと) | {Q['sharp']:.1f}(輪郭に乗っている割合 {Q['on_contour']:.2f}) | 塗った 1000 画素あたり {QL['sharp']} 以下 | {okm(Q['sharp'] <= QL['sharp'])} |\n"
+          f"| 正面の見た目の差(明るさ 平均・99%) | {Q['front'][0]:.2f}・{Q['front'][1]:.1f}(最大 {Q['front'][2]:.1f}・変わった画素 {changed}) | {QL['front'][0]} 以下・{QL['front'][1]} 以下 | {okm(Q['front'][0] <= QL['front'][0] and Q['front'][1] <= QL['front'][1])} |")
     sys.exit(0 if ok else 1)
 
 
