@@ -31,6 +31,7 @@ keyforms.src.json(手で書く元。models/ai4/):
   mouth      { chinRatio: { キー: 比 } }(そのキーでの閉じ口の線の高さ = 口→あご ÷ 正面の口→あご)
   parts の body: true = 頭について行かない所(首より下)にもキーフォームを足す(垂れた後ろ髪)
   refs.shift { キー: [dx, dy] }(その見本だけ置く位置をずらす。上向きは襟の高さをあいにそろえる)
+  landmarks の dDiag { "1,1": [dx, dy] }(手の目印を、その斜めのキーでだけ、土台 = 横のキー × rx + 縦のキー × ry からずらす。首のつなぎ目など、足し合わせで出ない形)
   refs.mirror { "-1,0": "1,0", "-1,1": "1,1", "-1,-1": "1,-1" }(左右対称のキャラ: そのキーは解かず、元のキーの形を左右に裏返して作る。軸は refs.mirrorX か rig の head.center)
   refs.diag  { "1,1": 見本, ... }(斜めの見本。ある向きは、斜めのキーを見本から直接解く。上下・左右のキーは解き直さない)
   diag       { position: "ref"(頭の動く量も見本どおり)か "additive"(動く量は足し合わせのまま、形だけ見本), lidW: まぶたの線の目印の重み }
@@ -630,6 +631,11 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
     # 目印: 横のキーの目印の一覧を型にして(名前・点・重み)、見本から決まる物は「見本の中での動き」を目標に、ほかは土台のまま
     tmpl = [l for l in lms if l["key"] == "1,0"]
     items = [{"name": l["name"], "layer": l["layer"], "p": l["p"], "w": l["w"], "pin": l.get("pin", False), "abs": None, "follow": l.get("follow", 0), "hang": l.get("hang", False), "field": l.get("field", "outline")} for l in tmpl]
+    # 手の目印の dDiag { 斜めのキー: [dx, dy] }: その斜めのキーでだけ、土台(横のキー × rx + 縦のキー × ry)からこの分ずらす。横のキーに無い目印は、ここで足す
+    # (首のつなぎ目: 斜め上の見本は、あごの線の下に首が広く付く。横と上のキーの足し合わせでは出ない形。じゅん「ここが大事だからね」F07)
+    for lm in src.get("landmarks", []):
+        if key in lm.get("dDiag", {}) and lm["name"] not in {i["name"] for i in items}:
+            items.append({"name": lm["name"], "layer": lm["layer"], "p": lm["p"], "w": lm.get("w", 1.0), "pin": False, "abs": None, "follow": 0, "hang": False, "field": "outline"})
     by = {i["name"]: i for i in items}
     tgt = lambda p, a, b: [p[0] + b[0] - a[0] + shift[0], p[1] + b[1] - a[1] + shift[1]]      # あいの正面の点 + 見本の中での動き
     split = info.rig["eyes"]["sideSplitX"]; white = info.alpha("eyewhite") > 128
@@ -672,6 +678,9 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
         it = by["鼻"]; it["abs"] = [it["add"][0] + (Mg[0] - Mb[0]) + shear * vfrac(it), it["add"][1] + (Mg[1] - Mb[1])]
     for nm in ("首の上の端 左", "首の上の端 右"):
         if nm in by: by[nm]["abs"] = [by[nm]["add"][0] + chin["abs"][0] - chin["add"][0], by[nm]["add"][1] + chin["abs"][1] - chin["add"][1]]
+    for lm in src.get("landmarks", []):
+        dd = lm.get("dDiag", {}).get(key)
+        if dd is not None: by[lm["name"]]["abs"] = [by[lm["name"]]["add"][0] + dd[0], by[lm["name"]]["add"][1] + dd[1]]
     # 奥の目が房に隠れないように(房の内側の線との重なりが正面を超える分だけ内へ)
     far_left = sx.startswith("-")
     side, endname, lockname = ("画面左の目", "画面左の目 左の端", "左の房の内側の線(目の高さ)") if far_left else ("画面右の目", "画面右の目 右の端", "右の房の内側の線(目の高さ)")
