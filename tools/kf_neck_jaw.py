@@ -10,12 +10,15 @@
   (b) 後ろの縁の上がり    つなぎ目の後ろの端が、あごの先より何 px 上か。耳までの距離 = そこから耳たぶの下の端まで(縦。+ = 耳が上)
   (c) 首の縁の見える長さ  つなぎ目の端から下へ、首の縁の外が襟(青)になる行まで。後ろ / 前。長い = ろくろっ首
       あごの先 → 襟       あごの先の真下で最初に襟(青)が出る行 − あごの先
+  縁の輪郭               行(あごの先からの高さ)ごとの、後ろの縁・前の縁の位置(あごの先からの横の距離)と幅。
+                         上の端の開き = 後ろの縁の上の端が、まっすぐな所(あごの先の高さ 〜 10px 下)より何 px 外か(見本は上へ行くほど外へ開く。じゅん「上の方に広がってくんだよ？」)
   (d) 影の三角の高さ      あごの下の影(首の肌の暗い方)のいちばん低い点 − その列のあごの線。影の先の高さ = いちばん低い点 − あごの先
 
 使い方:
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_neck_jaw.py [--before <版>] [--rev <版>] [--out 絵.png]   # 表(見本・前・後)と、測った所を描いた絵
   … tools/kf_neck_jaw.py --before <版> --sheet 絵.png    # 見本 / 前 / 後 の 3 段(右上・左上・上・右・マウス追従の角 2 つ)も書く
-  … tools/kf_neck_jaw.py check [--rev <版>]     # 右上・左上の (a)〜(d) が見本から許す幅の中か(外れ = 終了コード 1)
+  … tools/kf_neck_jaw.py --before <版> --graph 絵.png    # 縁の輪郭のグラフ(高さ × 位置。見本・前・後を重ねる)
+  … tools/kf_neck_jaw.py check [--rev <版>]     # 右上・左上のつなぎ目と、縁の開き方が見本から許す幅の中か(外れ = 終了コード 1)
 """
 import argparse, asyncio, json, sys
 from pathlib import Path
@@ -33,9 +36,12 @@ ROOT = kf_cdp.ROOT
 MODEL = ROOT / "models/ai4"
 POSES = [("右上", "1,1", {"angleX": 1, "angleY": 1}), ("左上", "-1,1", {"angleX": -1, "angleY": 1})]
 KEYS = ["つなぎ目の幅", "前のすき間", "後ろの縁の上がり", "耳までの距離", "後ろの縁の見える長さ", "前の縁の見える長さ", "あごの先 → 襟", "影の三角の高さ", "影の先の高さ"]
-# check: 見本との差の許す幅(px)。キーフォームの形で合わせる 3 つだけ見る(直す前のあい: 幅 −19・前のすき間 +6・上がり −7 〜 0)。
-# 縁の見える長さ・あごの先 → 襟 は体(襟)の高さ、影は首の絵、耳までの距離は耳の絵と形の違いで、首の形では合わせない(表には出す)
-TOL = {"つなぎ目の幅": 10, "前のすき間": 5, "後ろの縁の上がり": 5}
+# check: 見本との差の許す幅(px)。キーフォームの形で合わせる物だけ見る。
+# 縁の見える長さ・あごの先 → 襟 は体(襟)の高さ、影は首の絵、耳までの距離は耳の絵と形の違いで、首の形では合わせない(表には出す)。
+# 後ろの縁の上がりは、あごの線の丸さがキャラで違うので広め(縁を外へ開くほど、立ち上がるあごの線の上の方に当たる)
+TOL = {"つなぎ目の幅": 10, "前のすき間": 5, "後ろの縁の上がり": 12}
+# 輪郭の check: 後ろの縁の上の端の開き(まっすぐな所より何 px 外か)= 見本 ±3 で、必ず +3 以上(上で外へ開く)。あごの先の 5px 下の行の幅 = 見本 ±6
+TOL_FLARE, MIN_FLARE, TOL_W5 = 3, 3, 6
 font = lambda n: ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", n)
 
 
@@ -113,7 +119,27 @@ def measure(img):
         while n < len(col) and (col[n] or col[n:n + 3].any()): n += 1      # 2px までの切れ目はつなぐ
         if n < 119 and (tip is None or y0 + n > tip[1]): tip = (x, int(y0 + n))
     M["影の三角の高さ"] = tip[1] - bottom[tip[0]] if tip else None; M["影の先の高さ"] = tip[1] - cyi if tip else None
-    marks = {"chin": (cxi, cyi), "front": (front, bottom[front]), "back": (back, bottom[back]), "pb": pb, "pf": pf, "tip": tip, "ear": ear and (ear[2], ear[1]),
+    # 縁の輪郭: 後ろの縁・前の縁を、それぞれの上の端(あごの線に当たる所)から下へ 1 行ずつたどる(外が襟でも首の肌が続く間)。
+    # 値 = あごの先からの横の距離(+ = 後ろ側)。上へ行くほど後ろの縁の値が大きく・前の縁の値が小さくなる = 上で外へ開く
+    def edge_prof(x0, y0, sg, n=60, skip=0):
+        out = {}; x = x0; miss = 0
+        for k in range(skip, n):
+            # 最初の行だけ広く探す(前の端のすぐ下は、あごの裏の細い肌が先まで伸びていて、縁はもっと後ろにある)
+            y = y0 + k; wd = 6 if out else 6 + 4 * skip; row = np.nonzero(neck[y, max(0, x - wd):x + wd + 1])[0] if y < H else []
+            if len(row) and not out and skip:                 # あごの裏の細い肌(3px より薄い)でなく、下に 6px 以上続く首の肌の端を取る
+                xs_ = max(0, x - wd) + row; deep = [q for q in xs_ if neck[y:y + 6, q].all()]
+                row = np.array(deep) - max(0, x - wd) if deep else []
+            if not len(row):
+                miss += 1
+                if miss > 6: break
+                continue                                      # 上の端の細い所は、線のにじみで 1〜数行切れる事がある
+            miss = 0; x = max(0, x - wd) + int(row.min() if sg < 0 else row.max()); out[y - cyi] = (x, y)
+        ks = sorted(out)                                       # 3 行の中央の値でならす(線のにじみの 1 行だけの飛び)
+        return {t: (int(np.median([out[u][0] for u in ks[max(0, i - 1):i + 2]])), out[t][1]) for i, t in enumerate(ks)}
+    eb = edge_prof(back, bottom[back], -side); ef = edge_prof(front, bottom[front], side, skip=3)
+    dist = lambda p: (cxi - p[0]) * side
+    M["_prof"] = {"back": {t: dist(v) for t, v in eb.items()}, "front": {t: dist(v) for t, v in ef.items()}}
+    marks = {"eb": list(eb.values()), "ef": list(ef.values()), "chin": (cxi, cyi), "front": (front, bottom[front]), "back": (back, bottom[back]), "pb": pb, "pf": pf, "tip": tip, "ear": ear and (ear[2], ear[1]),
              "junction": [(x, bottom[x]) for x in range(l, r + 1) if x in bottom and bottom[x] > cy - 75]}
     return M, marks
 
@@ -126,7 +152,7 @@ def tile(img, marks, text, col, box=(-150, -85, 90, 95), zoom=3):
     t = Image.fromarray(img).crop(b).resize(((b[2] - b[0]) * zoom, (b[3] - b[1]) * zoom), Image.LANCZOS); dr = ImageDraw.Draw(t)
     P = lambda p: ((p[0] - b[0] + 0.5) * zoom, (p[1] - b[1] + 0.5) * zoom)
     dr.line([P((x, y + 1)) for x, y in marks["junction"]], fill=(230, 0, 40), width=2)
-    for pts in (marks["pb"], marks["pf"]):
+    for pts in (marks.get("eb") or marks["pb"], marks.get("ef") or marks["pf"]):
         if len(pts) > 1: dr.line([P(p) for p in pts], fill=(255, 140, 0), width=2)
     for key, colr in (("front", (230, 0, 40)), ("back", (230, 0, 40)), ("chin", (0, 120, 255)), ("tip", (150, 0, 200)), ("ear", (0, 160, 60))):
         if marks.get(key):
@@ -190,9 +216,67 @@ def table(cols, res):
     return "\n".join(lines)
 
 
+PROF_T = [-30, -27, -24, -20, -15, -10, -5, 0, 5, 10]          # 行の高さ(あごの先から。− = 上)
+STRAIGHT = (0, 10)          # 後ろの縁の「まっすぐな所」= あごの先の高さ 〜 10px 下(ここを基準に、上でどれだけ外へ開くか)
+
+
+def flare(P):
+    """縁の開き方。後ろ: まっすぐな所(あごの先の高さ 〜 10px 下)の平均より、各行で何 px 外(後ろ)か。top = 上の端の開き、top_t = 上の端の高さ、
+    start = 開き始める高さ(下から見て、開きが 2px を超える最初の行)。前: 上の端が、10px 下より何 px 前(あごの先の側)か"""
+    b = P["back"]; base = [b[t] for t in range(STRAIGHT[0], STRAIGHT[1] + 1) if t in b]
+    if not base: return None
+    base = float(np.mean(base)); f = {t: b[t] - base for t in b}; top_t = min(f)
+    start = next((t for t in sorted(f, reverse=True) if t < STRAIGHT[0] and f[t] > 2), None)
+    fr = P["front"]; ft = min(fr) if fr else None
+    return {"base": base, "f": f, "start": start, "top": float(np.mean([f[t] for t in sorted(f)[:3]])), "top_t": top_t,
+            "front": (fr[ft + 10] - fr[ft]) if fr and ft + 10 in fr else None}
+
+
+def prof_table(cols, res):
+    L = ["", "縁の輪郭(px。行 = あごの先からの高さ、− = 上。値 = あごの先からの横の距離、+ = 後ろ側。後ろの縁のかっこ = まっすぐな所(あごの先の高さ 〜 10px 下)より何 px 外か。幅 = 後ろ − 前)",
+         "| 行 | " + " | ".join(f"{pn} {cn}" for pn, _, _ in POSES for cn in cols) + " |", "|---|" + "---|" * (len(cols) * len(POSES))]
+    F = {pn: {cn: flare(res[pn][cn]["_prof"]) for cn in cols} for pn, _, _ in POSES}
+    each = lambda fn: " | ".join(fn(res[pn][cn]["_prof"], F[pn][cn]) for pn, _, _ in POSES for cn in cols)
+    for t in PROF_T:
+        L.append(f"| 後ろの縁 {t:+d} | " + each(lambda P, fl: "—" if t not in P["back"] else f"{P['back'][t]}" + (f" ({fl['f'][t]:+.0f})" if fl else "")) + " |")
+    for t in PROF_T:
+        if t >= -10: L.append(f"| 前の縁 {t:+d} | " + each(lambda P, fl: str(P["front"].get(t, "—"))) + " |")
+    for t in PROF_T:
+        if t >= -5: L.append(f"| 幅 {t:+d} | " + each(lambda P, fl: str(P["back"][t] - P["front"][t]) if t in P["back"] and t in P["front"] else "—") + " |")
+    L.append("| 後ろの縁: 上の端の開き px | " + each(lambda P, fl: f"{fl['top']:+.0f}" if fl else "—") + " |")
+    L.append("| 後ろの縁: 上の端の高さ | " + each(lambda P, fl: f"{fl['top_t']:+d}" if fl else "—") + " |")
+    L.append("| 後ろの縁: 開き始める高さ | " + each(lambda P, fl: f"{fl['start']:+d}" if fl and fl["start"] is not None else "開かない") + " |")
+    L.append("| 前の縁: 上の端の開き px(10px 下より何 px 前か) | " + each(lambda P, fl: f"{fl['front']:+d}" if fl and fl["front"] is not None else "—") + " |")
+    return "\n".join(L)
+
+
+def graph(out, cols, res):
+    """輪郭のグラフ: 縦 = あごの先からの高さ、横 = あごの先からの横の距離(左 = 後ろ)。後ろの縁と前の縁を、見本(青)・前(灰)・後(赤)で重ねる"""
+    Z, W, H, X0, T0 = 7, 100, 62, 118, -46          # 1px = 7 画素。横 118(後ろ)〜 18、縦 −46 〜 +16
+    COL = {"見本": (0, 90, 200), "前": (140, 140, 140), "後": (220, 0, 60), "あい": (220, 0, 60)}
+    im = Image.new("RGB", ((W * Z + 90) * len(POSES), H * Z + 90), (255, 255, 255)); dr = ImageDraw.Draw(im)
+    for i, (pn, _, _) in enumerate(POSES):
+        ox, oy = i * (W * Z + 90) + 60, 50
+        P = lambda d, t: (ox + (X0 - d) * Z, oy + (t - T0) * Z)
+        for t in range(-40, 17, 10):
+            dr.line([P(X0, t), P(X0 - W, t)], fill=(225, 225, 225)); dr.text((ox - 42, P(0, t)[1] - 8), f"{t:+d}", font=font(14), fill=(90, 90, 90))
+        for d in range(20, 119, 10):
+            dr.line([P(d, T0), P(d, T0 + H)], fill=(225, 225, 225)); dr.text((P(d, 0)[0] - 10, oy + H * Z + 4), str(d), font=font(14), fill=(90, 90, 90))
+        dr.line([P(X0, 0), P(X0 - W, 0)], fill=(150, 150, 150))
+        dr.text((ox, 8), f"{pn}: 首の縁の輪郭(縦 = あごの先からの高さ px・横 = あごの先からの距離 px、左が後ろ)", font=font(15), fill=(0, 0, 0))
+        for j, cn in enumerate(cols):
+            pr = res[pn][cn]["_prof"]
+            for key in ("back", "front"):
+                pts = [P(pr[key][t], t) for t in sorted(pr[key]) if t <= 16 and 18 <= pr[key][t] <= X0]
+                if len(pts) > 1: dr.line(pts, fill=COL[cn], width=4 if cn != "前" else 2)
+            fl = flare(pr)
+            dr.text((ox + 250, oy + 30 + j * 22), f"{cn}: 上の端の開き {fl['top']:+.0f}px・上の端 {fl['top_t']:+d}" if fl else cn, font=font(16), fill=COL[cn])
+    im.save(out); print("書いた:", out, im.size)
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("cmd", nargs="?", default="table"); ap.add_argument("--before"); ap.add_argument("--rev"); ap.add_argument("--out")
-    ap.add_argument("--sheet")
+    ap.add_argument("--sheet"); ap.add_argument("--graph")
     a = ap.parse_args()
     rev = None if a.rev in (None, "work") else a.rev
     if a.sheet: asyncio.run(sheet(a.sheet, a.before or "HEAD", rev))
@@ -205,11 +289,12 @@ def main():
             img = refs[key] if cn == "見本" else S[cn][key]
             res[pn][cn], marks = measure(img)
             tiles.append(tile(img, marks, f"{cn} {pn}", (0, 90, 200) if cn == "見本" else (90, 90, 90) if cn == "前" else (220, 0, 60)))
-    print(table(cols, res))
+    print(table(cols, res)); print(prof_table(cols, res))
     if a.out:
         w, h = tiles[0].size; big = Image.new("RGB", (w * len(POSES), h * len(cols)), (255, 255, 255))
         for i, t in enumerate(tiles): big.paste(t, ((i // len(cols)) * w, (i % len(cols)) * h))
         big.save(a.out); print("書いた:", a.out, big.size)
+    if a.graph: graph(a.graph, cols, res)
     if a.cmd == "check":
         last = cols[-1]; bad = 0
         print(f"\n検査: {last} − 見本(許す幅 px)")
@@ -221,6 +306,16 @@ def main():
                 if x is None or y is None: cells.append("測れない"); continue
                 ng = abs(x - y) > tol; bad += ng; cells.append(f"{x - y:+d}" + (" NG" if ng else ""))
             print(f"| {k} | " + " | ".join(cells) + f" | ±{tol} |")
+        cells = []; cells2 = []
+        for pn, _, _ in POSES:
+            fa, fr = flare(res[pn][last]["_prof"]), flare(res[pn]["見本"]["_prof"])
+            ng = fa is None or fr is None or abs(fa["top"] - fr["top"]) > TOL_FLARE or fa["top"] < MIN_FLARE; bad += ng
+            cells.append("測れない" if fa is None or fr is None else f"{fa['top']:+.0f}(見本 {fr['top']:+.0f})" + (" NG" if ng else ""))
+            A, B = res[pn][last]["_prof"], res[pn]["見本"]["_prof"]; w = lambda P: P["back"][5] - P["front"][5] if 5 in P["back"] and 5 in P["front"] else None
+            ng = w(A) is None or w(B) is None or abs(w(A) - w(B)) > TOL_W5; bad += ng
+            cells2.append("測れない" if w(A) is None or w(B) is None else f"{w(A) - w(B):+d}" + (" NG" if ng else ""))
+        print("| 後ろの縁の上の端の開き(上で外へ開く) | " + " | ".join(cells) + f" | 見本 ±{TOL_FLARE}・+{MIN_FLARE} 以上 |")
+        print("| 幅(あごの先の 5px 下の行) | " + " | ".join(cells2) + f" | ±{TOL_W5} |")
         print("NG" if bad else "OK", f"(外れ {bad} 個)")
         sys.exit(1 if bad else 0)
 
