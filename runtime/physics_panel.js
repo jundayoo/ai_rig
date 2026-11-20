@@ -10,7 +10,7 @@ const FIELDS = [
   { k: 'gain', label: '揺れの強さ', min: 0, max: 8, step: 0.1 },
   { k: 'hz', label: '揺れの速さ', min: 0.3, max: 3, step: 0.01 },
   { k: 'damping', label: '止まりやすさ', min: 0.03, max: 1, step: 0.01 },
-  { k: 'maxPx', label: '振れ幅の上限', min: 2, max: 60, step: 1 },
+  { k: 'maxPx', label: '振れ幅の上限', min: 2, max: 200, step: 1 },
   { k: 'idlePx', label: '待機のそよぎ', min: 0, max: 8, step: 0.1 },
 ];
 

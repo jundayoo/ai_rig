@@ -750,7 +750,7 @@
    "hz": 1.05,
    "damping": 0.7,
    "gain": 0.9,
-   "maxPx": 11,
+   "maxPx": 25,
    "exp": 1.5,
    "idlePx": 0.8
   },
@@ -766,7 +766,7 @@
    "hz": 0.92,
    "damping": 0.7,
    "gain": 0.9,
-   "maxPx": 11,
+   "maxPx": 25,
    "exp": 1.5,
    "idlePx": 0.8
   },
@@ -777,7 +777,7 @@
    "hz": 0.75,
    "damping": 0.8,
    "gain": 1,
-   "maxPx": 14,
+   "maxPx": 60,
    "exp": 1.6,
    "idlePx": 1.4,
    "chain": 5
@@ -789,7 +789,7 @@
    "hz": 0.82,
    "damping": 0.8,
    "gain": 1,
-   "maxPx": 14,
+   "maxPx": 60,
    "exp": 1.6,
    "idlePx": 1.4,
    "chain": 5
@@ -806,7 +806,7 @@
    "hz": 0.6,
    "damping": 0.8,
    "gain": 1,
-   "maxPx": 24,
+   "maxPx": 90,
    "exp": 1.7,
    "idlePx": 2.2,
    "chain": 5
@@ -823,7 +823,7 @@
    "hz": 0.67,
    "damping": 0.8,
    "gain": 1,
-   "maxPx": 24,
+   "maxPx": 90,
    "exp": 1.7,
    "idlePx": 2.2,
    "chain": 5
