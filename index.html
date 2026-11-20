@@ -72,9 +72,9 @@ const setBg = (c) => { document.body.style.background = c; };
 if (!transparent) setBg(bgParam ? (BGS[bgParam] || bgParam) : BGS.gray);
 
 const canvas = document.getElementById('c');
-const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + (q.get('model') || 'ai3') + '/' });
+const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + (q.get('model') || 'ai4') + '/' });
 puppet.auto = q.get('auto') !== '0';
-if (!bare) mountPhysicsPanel(puppet, document.getElementById('physics'), q.get('model') || 'ai3');
+if (!bare) mountPhysicsPanel(puppet, document.getElementById('physics'), q.get('model') || 'ai4');
 
 // ?set=angleX:0.8,mouthOpen:0 は最初から手動で固定(物理も最初からその値で進む)
 if (q.get('set')) for (const kv of q.get('set').split(',')) {
