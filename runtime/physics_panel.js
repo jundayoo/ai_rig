@@ -52,16 +52,18 @@ export function mountPhysicsPanel(puppet, box, modelName) {
   btns.className = 'btns';
   btns.style.marginTop = '6px';
   const mk = (text, fn) => { const el = document.createElement('button'); el.textContent = text; el.onclick = fn; btns.appendChild(el); return el; };
-  // 首を左右に大きく振ってから止める(止めた後の毛先の残り揺れを見る)
-  mk('首を振って試す', () => {
+  // 首を振る・傾げる(なめらかに動かして止め、止めた後の毛先の残り揺れを見る)
+  const move = (param, sec) => {
     const t0 = performance.now();
     const step = () => {
       const t = (performance.now() - t0) / 1000;
-      if (t < 1.4) { puppet.set('angleX', Math.sin(t * Math.PI * 2 * 1.4)); requestAnimationFrame(step); }
-      else puppet.release('angleX');
+      if (t < sec) { puppet.set(param, Math.sin(t / sec * Math.PI * 2)); requestAnimationFrame(step); }
+      else puppet.release(param);
     };
     step();
-  });
+  };
+  mk('首を振って試す', () => move('angleX', 1.4));
+  mk('首を傾げて試す', () => move('angleZ', 1.6));
   mk('元に戻す', () => {
     for (const n in orig) Object.assign(S[n], orig[n]);
     inputs.forEach((f) => f());
