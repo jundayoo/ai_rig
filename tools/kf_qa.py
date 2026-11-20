@@ -15,6 +15,7 @@
   lockgap: 手前の側の横の房(前髪の絵)の内側の線と、顔の縁の間のすき間(px)。正面より増えたら、房が顔から離れている(F18)。--out で 前(--before)/ 後 の絵
   mirror: 左右の対(右↔左・右上↔左上・右下↔左下)と上・下で、動きが左右対称か(鏡に映した差 px)。--out で 対を並べた 見本 / 前(--before)/ 後 の 1 枚(F19)
   cheek: 奥の頬の幅(あごの先 → 奥の側の見えている肌の端)と、顔の面積・縦の長さを見本と比べる(F21)。--before で前後、--out で 見本 / 前 / 後 の 1 枚、--keep <版> で目の点が変わっていないか
+  bangslip: 下向きで、前髪の根元(分け目)が頭のてっぺんの髪の上をすべる量(F23)。目の縦の動きに対する比。--before で前後、--out で 前 / 後 の 1 枚
   tilt: かしげの量を比べる動画と止め絵(F17。値は変えない)。マウスの的を 右 → 右上 → 左上 → 左 → 左下 → 右下 と動かし、かしげ = −angleX × 0.25 / 0.5 / 0.75 / 1.0 と、
         上向きの時だけ強くする案(−angleX × (0.25 + 0.5 × max(angleY, 0)))を横に並べる。--out <mp4>(同じ名前の .png に角 4 つと左右の止め絵)
   maxref: 向ける MAX は見本の向きまで(F17)。マウス追従の角で、見本に無い成分(かしげ angleZ・目線)がどれだけ足されているかの表。
@@ -682,6 +683,38 @@ async def cheek(args):
     sh.save(args.out); print("書いた:", args.out, sh.size)
 
 
+async def bangslip(args):
+    """下向きで前髪だけずるっと落ちて見えないか(F23。じゅん「下向いた時に前髪だけずるっと落ちるのw」)。
+    すべり = 前髪の根元(手の目印「前髪の分け目(根元)」)の縦の動き − その真上の頭のてっぺんの髪の縦の動き。下向きのキー(下・右下・左下)で、目の上の端の縦の動きで割った比が limit(0.3)以下なら OK。
+    前髪の伸び = 前髪の真ん中の先の縦の動き − 根元の縦の動き(すべりを減らした分、前髪の絵が縦に伸びる)"""
+    import numpy as np
+    src = json.loads((MODEL / "keyforms.src.json").read_text()); lm = {l["name"]: l for l in src["landmarks"]}; limit = 0.3
+    root, tip = lm["前髪の分け目(根元)"]["p"], lm["前髪の真ん中の先"]["p"]
+    T = json.loads((MODEL / "keyforms.targets.json").read_text())["landmarks"]; eye = next(l for l in T if l["name"] == "画面左の目 上の端")["p"]
+    items = [["front hair", *root], ["hair top", root[0], root[1]], ["front hair", *tip], ["eyelash", *eye]]
+    poses = [("下 半分", {"angleY": -0.5}), ("下", {"angleY": -1}), ("右下", {"angleX": 1, "angleY": -1}), ("左下", {"angleX": -1, "angleY": -1}), ("上", {"angleY": 1})]
+    bad = 0
+    async with Page() as pg:
+        pup = ([("前", "sb", args.before)] if args.before else []) + [("後", "sa", None)]
+        for _, k, rev in pup: await pg.puppet(k, rev=rev)
+        print(f"前髪の根元のすべり(縦 px。+ = 前髪が頭のてっぺんの髪より下へ)。比 = ÷ 目の上の端の縦の動き。決まり: 下向きの比 {limit} 以下\n")
+        print("| 向き | 誰 | 前髪の根元 | 頭のてっぺんの髪 | すべり | 目の上の端 | 比 | 前髪の伸び(先 − 根元) |\n|---|---|---|---|---|---|---|---|")
+        for nm, v in poses:
+            for who, k, _ in pup:
+                d = (np.array(await pg.points(k, items, v)) - np.array(await pg.points(k, items, {})))[:, 1]; r = (d[0] - d[1]) / d[3]
+                if who == "後" and v["angleY"] == -1 and r > limit: bad += 1      # 判定はキーの形(下・右下・左下)で。途中は、頭のてっぺんが上でも下でも下がる谷の補間で遅れるので、目安として出すだけ
+                print(f"| {nm} | {who} | {d[0]:+.1f} | {d[1]:+.1f} | {d[0] - d[1]:+.1f} | {d[3]:+.1f} | {r:.2f} | {d[2] - d[0]:+.1f} |")
+        if args.out != "out.png":
+            ps = [("下 0.3", {"angleY": -0.3}), ("下 0.6", {"angleY": -0.6}), ("下", {"angleY": -1}), ("右下", {"angleX": 1, "angleY": -1}), ("左下", {"angleX": -1, "angleY": -1}), ("右下 追従の角", {"angleX": 1, "angleY": -1, "angleZ": -0.25, "eyeX": 1, "eyeY": -1})]
+            box, tw = (230, 30, 730, 530), 375; sh = Image.new("RGB", (tw * len(ps), tw * len(pup)), (255, 255, 255))
+            for r_, (who, k, rev) in enumerate(pup):
+                for c_, (nm, v) in enumerate(ps):
+                    await pg.pose(k, v); sh.paste(label((await pg.shot(k, 1.0, (0.88, 0.88, 0.88, 1))).convert("RGB").crop(box).resize((tw, tw), Image.LANCZOS), f"{who}{'(' + rev[:7] + ')' if rev else ''} {nm}", size=18, fill=(220, 0, 60) if who == "後" else (90, 90, 90)), (c_ * tw, r_ * tw))
+            sh.save(args.out); print("書いた:", args.out, sh.size)
+    print(f"\n判定: {'OK' if not bad else '外れ ' + str(bad) + ' 個'}")
+    if bad: sys.exit(1)
+
+
 async def tilt(args):
     """かしげ(angleZ)の量の比べ(F17。じゅん「首かしげさせたら斜め上がめっちゃ良くなった！」)。rig や puppet.js の値は変えず、画面に出さないパペットに値を直接入れて撮る。
     マウス追従と同じ遅れ(auto.follow の tau・eyeTau)で首と目を寄せる。揺らぎは入れない(列の違いがかしげだけになるように)"""
@@ -995,7 +1028,7 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "tilt", "cheek"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "tilt", "cheek", "bangslip"])
     ap.add_argument("--before", help="shape / alive / compare / video / outline: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
@@ -1003,7 +1036,7 @@ if __name__ == "__main__":
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "tilt": tilt, "cheek": cheek}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "tilt": tilt, "cheek": cheek, "bangslip": bangslip}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
