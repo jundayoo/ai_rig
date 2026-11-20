@@ -8,7 +8,7 @@
   check: 元の絵と、パーツを重ねた絵で、下まぶたの縁の下の帯にある暗い線(肌より暗い・白目でも黒目でもない画素)を数えて比べる。
          決まり: 帯の中の線の画素の数が、元の絵の lowerLash.keep(0.7)〜 over(1.4)倍(外れ = 終了コード 1)。--out で 元の絵 / 層なし / パーツ の拡大
 
-使い方(ai_rig の中で): uv run -q --with pillow --with numpy --with scipy python tools/kf_lowerlash.py make|check [--out 絵.png]
+使い方(ai_rig の中で): uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_lowerlash.py make|check [--out 絵.png]
 """
 import argparse, json, sys
 from pathlib import Path
