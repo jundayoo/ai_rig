@@ -513,30 +513,61 @@ async def shape(args):
                 got = np.array(await pg.points(k, pts, {"angleX": params.get("angleX", 0), "angleY": params.get("angleY", 0)}))
                 base = np.array(await pg.points(k, pts, {}))
                 mv[k, key] = (got - base).reshape(len(rows_y), 2, 2).mean(1)
-    # (4) 後ろ髪の縦の線の折れ: 後ろ髪の絵の上の縦の線(x を決めて y 100〜900 を 40px おき)を変形して、隣り合う区間の向きの変わり方(度)の最大
-    xs_line = [x for x in (130, 230, 330, 630, 730, 830)]
-    line_pts = {}
-    for x in xs_line:
-        ys_ok = [y for y in range(100, 901, 40) if al[y, x]]
-        if len(ys_ok) >= 6: line_pts[x] = [["back hair", float(x), float(y)] for y in ys_ok]
+    # (4) 髪の縦の線の折れ: 髪の絵の上の縦の線(x を決めて 40px おき)を変形して、隣り合う区間の向きの変わり方(度)の最大。後ろ髪と、前に垂れた横の房(前髪の絵)
+    def layer_alpha(name):
+        m_ = {l["name"]: l for l in json.loads((MODEL / "model.json").read_text())["layers"]}[name]
+        a_ = np.zeros((960, 960), bool)
+        a_[m_["y"]:m_["y"] + m_["h"], m_["x"]:m_["x"] + m_["w"]] = np.asarray(Image.open(MODEL / m_["file"]).convert("RGBA").resize((m_["w"], m_["h"])))[..., 3] > 128
+        return a_
+    groups = []
+    al_ = layer_alpha("back hair"); lines = {}
+    for x in (130, 230, 330, 630, 730, 830):
+        ys_ok = [y for y in range(100, 901, 40) if al_[y, x]]
+        if len(ys_ok) >= 5: lines[x] = [["back hair", float(x), float(y)] for y in ys_ok]
+    groups.append(("後ろ髪", lines))
+    # 前に垂れた横の房: 前髪の絵の、左右それぞれの房の真ん中を通る線(y 340 から毛先まで 20px おき)
+    al_ = layer_alpha("front hair"); lines = {}
+    for nm, sl in (("左の房", slice(0, 430)), ("右の房", slice(534, 960))):
+        pts_ = []
+        for y in range(340, 540, 20):
+            xs_ = np.nonzero(al_[y, sl])[0]
+            if len(xs_) >= 4: pts_.append(["front hair", float(xs_.mean() + sl.start), float(y)])
+        if len(pts_) >= 5: lines[nm] = pts_
+    groups.append(("前に垂れた横の房(前髪の絵。y 340 より下)", lines))
     bend_poses = (("右", 1, 0), ("左", -1, 0), ("上", 0, 1), ("下", 0, -1), ("右上", 1, 1), ("右下", 1, -1), ("左上", -1, 1), ("左下", -1, -1))
     async with Page() as pg:
         for _, k, rev in pup: await pg.puppet(k, rev=rev)
         bend = {}
+        for title, lines in groups:
+            for _, k, _ in pup:
+                for name, ax, ay in bend_poses:
+                    worst, where = 0.0, None
+                    for x, pts_ in lines.items():
+                        g = np.array(await pg.points(k, pts_, {"angleX": ax, "angleY": ay}))
+                        r0 = np.array([[p_[1], p_[2]] for p_ in pts_])
+                        seg = lambda q: np.degrees(np.arctan2(np.diff(q, axis=0)[:, 0], np.diff(q, axis=0)[:, 1]))
+                        turn = np.abs(np.diff(seg(g)) - np.diff(seg(r0)))                 # 元の線の曲がりは引く
+                        i = int(np.argmax(turn))
+                        if turn[i] > worst: worst, where = float(turn[i]), (x, int(pts_[i + 1][2]))
+                    bend[title, k, name] = (worst, where)
+    # 前に垂れた横の房の毛先(y 500 あたり)の動き
+    tip_pts = [pts_[-1] for pts_ in groups[1][1].values()]
+    async with Page() as pg:
+        for _, k, rev in pup: await pg.puppet(k, rev=rev)
+        tipmv = {}
         for _, k, _ in pup:
+            base = np.array(await pg.points(k, tip_pts, {}))
             for name, ax, ay in bend_poses:
-                worst, where = 0.0, None
-                for x, pts_ in line_pts.items():
-                    g = np.array(await pg.points(k, pts_, {"angleX": ax, "angleY": ay}))
-                    v = np.diff(g, axis=0); ang = np.degrees(np.arctan2(v[:, 0], v[:, 1]))
-                    turn = np.abs(np.diff(ang))
-                    i = int(np.argmax(turn))
-                    if turn[i] > worst: worst, where = float(turn[i]), (x, int(pts_[i + 1][2]))
-                bend[k, name] = (worst, where)
-    print("\n(4) 後ろ髪の縦の線の折れ(度)。後ろ髪の絵の縦の線 " + str(len(line_pts)) + " 本(x = " + "・".join(str(x) for x in line_pts) + "、y 100〜900 を 40px おき)を変形して、隣り合う区間の向きがいちばん変わる所の角度(かっこ = その場所 x, y)\n")
+                tipmv[k, name] = (np.array(await pg.points(k, tip_pts, {"angleX": ax, "angleY": ay})) - base).mean(0)
+    print("\n(5) 前に垂れた横の房の毛先(左右の房のいちばん下の点の平均)の動き(px。横, 縦)\n")
     print("| 向き | " + " | ".join(f"あい {nm}" for nm, _, _ in reversed(pup)) + " |\n|---|" + "---|" * len(pup))
     for name, _, _ in bend_poses:
-        print(f"| {name} | " + " | ".join(f"{bend[k, name][0]:.1f}°{bend[k, name][1]}" for _, k, _ in reversed(pup)) + " |")
+        print(f"| {name} | " + " | ".join(f"{tipmv[k, name][0]:+.1f}, {tipmv[k, name][1]:+.1f}" for _, k, _ in reversed(pup)) + " |")
+    for title, lines in groups:
+        print(f"\n(4) {title}の縦の線の折れ(度)。縦の線 {len(lines)} 本(x = " + "・".join(str(x) for x in lines) + ")を 40px おきに変形して、隣り合う区間の向きがいちばん変わる所の角度(かっこ = その場所 x, y)\n")
+        print("| 向き | " + " | ".join(f"あい {nm}" for nm, _, _ in reversed(pup)) + " |\n|---|" + "---|" * len(pup))
+        for name, _, _ in bend_poses:
+            print(f"| {name} | " + " | ".join(f"{bend[title, k, name][0]:.1f}°{bend[title, k, name][1]}" for _, k, _ in reversed(pup)) + " |")
     print("\n(3) 後ろ髪の絵の点の動き(px。行ごとの左右の端の平均。上・下は縦の動き、左・右は横の動き。y 440 = 首の高さ、900 = 毛先)\n")
     print("| 後ろ髪の高さ y | " + " | ".join(f"{KEYS[key][0]} {nm}" for key in KEYS for nm, _, _ in reversed(pup)) + " |\n|---|" + "---|" * (len(pup) * 4))
     for r, y in enumerate(rows_y):

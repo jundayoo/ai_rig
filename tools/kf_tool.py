@@ -266,15 +266,15 @@ def follow_motion(src, lms):
 
 def hand_landmarks(src, S, info):
     """手の目印。follow: f があると、頭についた髪の動き S × f を足す(止める点は「頭と一緒に動く点」になる)。
-    hang: true の止める点(垂れた後ろ髪)は、f を高さで変える: follow.neckY より上は 1、そこから follow.tipY(毛先)で follow.tip まで減らす。
+    hang: true の止める点(垂れた後ろ髪・前に垂れた横の房)は、f を高さで変える: follow.neckY より上は 1、そこから follow.tipY(毛先)で follow.tip まで減らす。
     さらに上を向くと内へ・下を向くと外へ、真ん中からの離れ × follow.spread だけ寄せる(上を向くと後ろへ引かれ、下を向くと前へ落ちる感じ)"""
     F = src.get("follow", {})
-    def hang(p, key):
+    def hang(p, key, layer):
         f = float(np.interp(p[1], [F.get("neckY", 440), F.get("tipY", 918)], [1, F.get("tip", 0.25)]))
         t = float(np.clip((p[1] - F.get("neckY", 440)) / (F.get("tipY", 918) - F.get("neckY", 440)), 0, 1))
         spread = -KEYS[key][1] * F.get("spread", 0) * t * (p[0] - F.get("centerX", 482))
         # 動きは「正面で描かれる位置」からの差で決める(首より下は body.liftY の分だけ上に描かれている)
-        rest_y = p[1] - (1 - info.head_w("back hair", np.array([p[1]], float))[0]) * info.rig.get("body", {}).get("liftY", 0)
+        rest_y = p[1] - (1 - info.head_w(layer, np.array([p[1]], float))[0]) * info.rig.get("body", {}).get("liftY", 0)
         return [p[0] + f * S[key][0] - spread, rest_y + f * S[key][1]]
     out = []
     for lm in src.get("landmarks", []):
@@ -288,7 +288,7 @@ def hand_landmarks(src, S, info):
         f = pin.get("follow", 0)
         for key in pin.get("keys", list(KEYS)):
             for i, p in enumerate(pin["points"]):
-                out.append({"name": f"止める点 {pin['layer']} {i}", "layer": pin["layer"], "p": p, "key": key, "q": hang(p, key) if pin.get("hang") else [p[0] + f * S[key][0], p[1] + f * S[key][1]], "w": pin.get("w", 1.0), "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True})
+                out.append({"name": f"止める点 {pin['layer']} {i}", "layer": pin["layer"], "p": p, "key": key, "q": hang(p, key, pin["layer"]) if pin.get("hang") else [p[0] + f * S[key][0], p[1] + f * S[key][1]], "w": pin.get("w", 1.0), "wx": pin.get("wx", 1), "wy": pin.get("wy", 1), "pin": True})
     return out
 
 
