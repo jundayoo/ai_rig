@@ -614,6 +614,12 @@ def solve_diag_ref(src, info, key, axis_forms, g, lms, r0, rk, lock_p, S=None):
             d.form["angle"] = round(float(slope(rk) - slope(r0)), 2) if src["deformers"][name].get("auto") == "eyeLine" else rx * (fx or {}).get("angle", 0) + ry * (fy or {}).get("angle", 0)
         else:
             d.off = np.zeros((d.n, 2)) + (rx * np.array(fx).reshape(-1, 2) if fx else 0) + (ry * np.array(fy).reshape(-1, 2) if fy else 0)
+            # diag.spread { デフォーマ: 倍率 }: 縦のキーの「左右への広げ」(行ごとの横のずれ − その行の平均)だけは、ry 倍でなく この倍率で入れる。
+            # 首: 上向きで広げた首の幅が、斜め上で ry(0.67)倍に細るのを防ぐ(じゅん「斜め上になると…ただの上より細く見える」F07)
+            sp = DG.get("spread", {}).get(name)
+            if sp is not None and fy:
+                Fy = np.array(fy, float).reshape(d.rows + 1, d.cols + 1, 2); wide = Fy[..., 0] - Fy[..., 0].mean(1, keepdims=True)
+                d.off[:, 0] += ((sp - ry) * wide).ravel()
             d.base = d.off.copy()
     # 目印: 横のキーの目印の一覧を型にして(名前・点・重み)、見本から決まる物は「見本の中での動き」を目標に、ほかは土台のまま
     tmpl = [l for l in lms if l["key"] == "1,0"]
