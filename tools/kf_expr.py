@@ -3,6 +3,7 @@
 
   measure: 素の部品(眉・目・口)と、表情の絵(expressions の show に入っている目・眉・口の絵)から、同じ決まりで目印を拾い、
            素からの差 = その表情のパラメータの値(眉の高さ px・角度 度・山 px、目の開きの比・目尻の傾き 度・下まぶたの上がり px、口の両端の上がり px)を表にする
+  morph:   素の目と表情の目の絵の両方から同じ目印を拾い、その間を結ぶ格子の場(行き・帰り)を解いて表にする。--write で rig.json の exprMorph に書く(設計の追記「目はモーフにする」)
   apply:   測った値を rig.json に書く(exprParams = パラメータ ±1 の量、expressions.<名前>.params = その表情の値 −1〜+1)。手で形をいじらない
 
 拾い方(色と不透明な所。キャラに依らない):
@@ -149,8 +150,77 @@ def to_params(rows):
     return scale, P
 
 
+# ---------------------------------------------------------------- モーフ(素の目 ↔ 表情の目の絵)
+MORPH_BOX, MORPH_COLS, MORPH_ROWS = [340, 196, 624, 346], 24, 13
+BASE_LAYERS = ["eyelash", "eyewhite", "irides", "eyebrow", "eye_close-l", "eye_close-r"]
+
+
+def eye_landmarks(a, split, eye_y, brow_alpha=None, want_brow=True):
+    """片目ごとの目印 {名前: (x, y)}: 上まぶた・下まぶたの線 9 点ずつ(目の横の範囲を同じ割合で切った列)・目頭と目尻・黒目の箱(真ん中と 4 辺)・眉の線 7 点"""
+    brow, eye = masks(a, brow_alpha); out = {}
+    for side, (lo, hi) in (("L", (0, split)), ("R", (split, a.shape[1]))):
+        e = eye.copy(); e[:, :lo] = False; e[:, hi:] = False; e[:eye_y[0]] = False; e[eye_y[1]:] = False
+        lab, n = ndi.label(ndi.binary_closing(e, np.ones((3, 3))))
+        if n == 0: continue
+        sz = ndi.sum(e, lab, range(1, n + 1)); e = lab == int(np.argmax(sz)) + 1
+        C = side_cols(e, lo, hi); x0, x1 = C[:, 0].min(), C[:, 0].max()
+        for i, f in enumerate(np.linspace(0.05, 0.95, 9)):
+            x = x0 + f * (x1 - x0); out[f"{side} 上まぶた {i}"] = (x, float(np.interp(x, C[:, 0], C[:, 1]))); out[f"{side} 下まぶた {i}"] = (x, float(np.interp(x, C[:, 0], C[:, 2])))
+        out[f"{side} 目の左の端"] = (x0, float(C[:3, 1:3].mean())); out[f"{side} 目の右の端"] = (x1 + 1, float(C[-3:, 1:3].mean()))
+        bl = (a[..., 2] - a[..., 0] > 40) & (a[..., 3] > 128) & e
+        if bl.sum() > 60:
+            ys, xs = np.nonzero(bl); bx0, bx1, by0, by1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+            out[f"{side} 黒目 左"] = (bx0, (by0 + by1) / 2); out[f"{side} 黒目 右"] = (bx1, (by0 + by1) / 2); out[f"{side} 黒目 下"] = ((bx0 + bx1) / 2, by1)
+        if want_brow:
+            bm = brow.copy(); bm[:, :lo] = False; bm[:, hi:] = False; bm[int(C[:, 1].min()) + 6:] = False
+            lab, n = ndi.label(ndi.binary_dilation(bm, np.ones((3, 3))))
+            if n:
+                objs = ndi.find_objects(lab); k = int(np.argmax([o[1].stop - o[1].start for o in objs])); bm &= lab == k + 1
+                B = side_cols(bm, lo, hi)
+                if len(B) > 20:
+                    for i, f in enumerate(np.linspace(0.04, 0.96, 7)):
+                        x = B[:, 0].min() + f * (B[:, 0].max() - B[:, 0].min()); out[f"{side} 眉 {i}"] = (x, float(np.interp(x, B[:, 0], B[:, 3])))
+    return out
+
+
+def solve_field(P, Q):
+    """目印 P → Q を通る格子の場(箱の縁は動かさない)。返り: 格子の点ごとのずれ (n, 2) と、目印の残りのずれ"""
+    sys.path.insert(0, str(Path(__file__).parent))
+    from kf_tool import Warp
+    w = Warp("morph", {"box": MORPH_BOX, "cols": MORPH_COLS, "rows": MORPH_ROWS, "fit": {"smooth": 0.04, "stretch": 0.004, "ridge": 0.0005}})
+    x0, y0, x1, y1 = MORPH_BOX; edge = [(x0 + (x1 - x0) * i / MORPH_COLS, y) for i in range(MORPH_COLS + 1) for y in (y0, y1)] + [(x, y0 + (y1 - y0) * j / MORPH_ROWS) for j in range(MORPH_ROWS + 1) for x in (x0, x1)]
+    PP = np.array(list(P) + edge, float); QQ = np.array(list(Q) + edge, float); ww = np.r_[np.full(len(P), 4.0), np.full(len(edge), 6.0)]
+    w.solve(PP, QQ, np.stack([ww, ww], 1))
+    res = np.hypot(*(w.apply(np.array(P, float)) - np.array(Q, float)).T)
+    return w, res
+
+
+def cmd_morph(write):
+    L, rig = load(); split = rig["eyes"]["sideSplitX"]; ey = (L["eyelash"]["y"] - 55, L["eyelash"]["y"] + L["eyelash"]["h"] + 25)
+    ba = canvas(L, ["eyebrow"])[..., 3] > 128
+    N = eye_landmarks(canvas(L, ["eyewhite", "irides", "eyelash", "eyebrow"]), split, ey, brow_alpha=ba)
+    out = {}; csv = lambda w: ",".join(f"{v:.1f}" for v in w.off.ravel())
+    print("モーフの場(素の目 ↔ 表情の目の絵)。目印の残りのずれ = 場で動かした素の目印 − 絵の目印(px)。途中のずれ = t 0.5 で、素を行きの場 × 0.5・絵を帰りの場 × 0.5 動かした時の差\n")
+    print("| 表情 | 絵 | 目印の数(うち眉) | 行きの場の残り 平均 / 最大 px | 帰りの場の残り 平均 / 最大 px | 途中(t 0.5)のずれ 平均 / 最大 px |\n|---|---|---|---|---|---|")
+    for n, s in art_sets(L, rig).items():
+        if not s["eyes"]: continue
+        sep = [x for x in s["eyes"] if "brow" in x]
+        E = eye_landmarks(canvas(L, s["eyes"]), split, ey, brow_alpha=(canvas(L, sep)[..., 3] > 128) if sep else None, want_brow=not s["keeps_brow"])
+        keys = [k for k in N if k in E]
+        if len(keys) < 20: print(f"| {n} | {'・'.join(s['eyes'])} | 目印が足りない({len(keys)}) | | | |"); continue
+        P = [N[k] for k in keys]; Q = [E[k] for k in keys]
+        F, rf = solve_field(P, Q); I, ri = solve_field(Q, P)
+        a = np.array(P, float) + 0.5 * (F.apply(np.array(P, float)) - np.array(P, float)); b = np.array(Q, float) + 0.5 * (I.apply(np.array(Q, float)) - np.array(Q, float)); mid = np.hypot(*(a - b).T)
+        print(f"| {n} | {'・'.join(s['eyes'])} | {len(keys)}({sum('眉' in k for k in keys)}) | {rf.mean():.2f} / {rf.max():.2f} | {ri.mean():.2f} / {ri.max():.2f} | {mid.mean():.2f} / {mid.max():.2f} |")
+        out[n] = {"layers": s["eyes"], "fwd": csv(F), "inv": csv(I)}
+    if write:
+        rig["exprMorph"] = {"on": True, "swap": 0.5, "box": MORPH_BOX, "cols": MORPH_COLS, "rows": MORPH_ROWS, "base": BASE_LAYERS, "exprs": out}
+        (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n"); print("\n書いた: models/ai4/rig.json(exprMorph)")
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["measure", "apply"]); args = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["measure", "apply", "morph"]); ap.add_argument("--write", action="store_true"); args = ap.parse_args()
+    if args.cmd == "morph": return cmd_morph(args.write)
     base, bm, rows, rig = run()
     o0 = np.mean([base[s]["eye"]["open"] for s in "LR"])
     for r in rows.values():

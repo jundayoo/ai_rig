@@ -291,6 +291,18 @@ export class Puppet {
         this.visNat[l.name] = h ? [h[0] * sx, h[1] * sy] : [rig.visemes.area[2] * 2, rig.visemes.area[3] * 2];
       });
     }
+    // 表情のモーフ(rig.json の exprMorph。tools/kf_expr.py morph が書く): 素の目・眉と表情の目の絵を、途中で同じ形にそろえる格子の場
+    this.morph = null;
+    const MO = rig.exprMorph;
+    if (MO && MO.on !== false) {
+      const num = (t) => Float32Array.from(t.split(','), Number);
+      this.morph = { box: MO.box, cols: MO.cols, rows: MO.rows, swap: MO.swap ?? 0.5, ex: {} };
+      for (const [n, e] of Object.entries(MO.exprs)) {
+        this.morph.ex[n] = { fwd: num(e.fwd), inv: num(e.inv), layers: e.layers };
+        for (const name of e.layers) if (this.byName[name]) this.byName[name].cfg.morphArt = n;
+      }
+      for (const name of MO.base || []) if (this.byName[name]) this.byName[name].cfg.morphBase = true;
+    }
     this.reset(opts.seed ?? 1);
   }
 
@@ -308,9 +320,27 @@ export class Puppet {
 
   // ---- 表情をパーツの変形で作る(rig.json の exprDeform { on }・exprParams・expressions.<名前>.params / deform) ----
   // params のある表情は、絵(show / hide)を入れ替えず、素の部品を変形させる。deform { show, hide } = 変形でも入れ替える物だけ(丸い口・ほお紅など)
-  _exDeform(e) { const D = this.rig.exprDeform; return !!(D && D.on !== false && e.params && e.deform); }
+  _exDeform(e) { const D = this.rig.exprDeform; return !!(D && D.on !== false && e.params && e.deform) && !(this.morph && this._exName(e) in this.morph.ex); }
+  _exName(e) { if (!this._exNames) this._exNames = new Map(Object.entries(this.rig.expressions || {}).map(([n, x]) => [x, n])); return this._exNames.get(e); }
   _exShow(e) { return this._exDeform(e) ? e.deform.show || [] : e.show || []; }
   _exHide(e) { return this._exDeform(e) ? e.deform.hide || [] : e.hide || []; }
+
+  // モーフの場のずれ(格子の双一次補間)。out に [dx, dy]
+  _morphAt(F, x, y, out) {
+    const M = this.morph, [x0, y0, x1, y1] = M.box, c = M.cols, r = M.rows;
+    const u = clamp((x - x0) / (x1 - x0), 0, 1) * c, v = clamp((y - y0) / (y1 - y0), 0, 1) * r;
+    const i = Math.min(c - 1, Math.floor(u)), j = Math.min(r - 1, Math.floor(v)), fu = u - i, fv = v - j, a = (j * (c + 1) + i) * 2, b = a + (c + 1) * 2;
+    const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
+    out[0] = F[a] * w00 + F[a + 2] * w10 + F[b] * w01 + F[b + 2] * w11;
+    out[1] = F[a + 1] * w00 + F[a + 3] * w10 + F[b + 1] * w01 + F[b + 3] * w11;
+  }
+  _isMorph(n) { return !!(this.morph && this.morph.ex[n]); }
+  // レイヤーごとの表情の重み。モーフの表情の目・眉の絵は、形がそろった所(swap)で 1 回だけ切り替える(重ねない)
+  _ewL(n, name) {
+    const part = this._exprPart(name);
+    if (this._isMorph(n) && (part === 'eye' || part === 'brow')) return this._ew(n, 'eye') >= this.morph.swap ? 1 : 0;
+    return this._ew(n, part);
+  }
 
   // ---- 表情の重み ----
   // rig.json の exprCurve が無い(か on: false): 重みは 1 次の指数(exprTau 秒)。全部の部品が同時
@@ -359,9 +389,9 @@ export class Puppet {
     const Q = this.exprQ;
     if (Q[Q.length - 1][1] !== this.exprTarget) Q.push([this.time, this.exprTarget]);
     while (Q.length > 1 && Q[1][0] <= this.time - 2) Q.shift();
-    const k = 1 - Math.exp(-dt / C.tau);
     for (const part in this.exprP) {
       const d = part === 'other' ? 0 : C.delay[part] || 0, P = this.exprP[part];
+      const k = 1 - Math.exp(-dt / ((C.tauPart && C.tauPart[part]) || C.tau));      // tauPart: 部品ごとの速さ(口は速く、目・ほっぺはゆっくり)
       let tgt = Q[0][1];
       for (const [t0, name] of Q) if (t0 <= this.time - d) tgt = name;
       for (const n in this.exprW) {
@@ -935,6 +965,9 @@ export class Puppet {
       const sh = V.shapes[key];
       S.vis = { layer: sh.layer, squash: clamp(v.mouthOpen / sh.ref, V.squash[0], V.squash[1]), width: sh.width };
     }
+    // モーフ: 表情ごとの「目」の重み
+    S.morphW = null;
+    if (this.morph && this.exprW) { S.morphW = {}; for (const n in this.morph.ex) { const w = this._ew(n, 'eye'); if (w > 1e-4) S.morphW[n] = w; } }
     // 表情のパラメータ(変形): 部品ごとの重みで混ぜる。量は exprParams(±1 の px・度)
     const XP = r.exprParams, X = S.ex = { browY: 0, browTilt: 0, browArch: 0, eyeTilt: 0, eyeSmile: 0, mouthForm: 0, eyeOpen: 1 };
     if (XP) for (const [n, e] of Object.entries(r.expressions || {})) {
@@ -1045,7 +1078,7 @@ export class Puppet {
 
   // 1 点を動かす。out に [x, y]
   _deformPoint(x, y, c, S, out) {
-    const r = this.rig;
+    const r = this.rig, mx0 = x, my0 = y;
     // 部品ごとの動き(元の位置の座標で)
     if (c.eye) {
       const E = r.eyes;
@@ -1061,6 +1094,14 @@ export class Puppet {
         // 下まぶたを上げる: 目の真ん中より下を、下の端ほど大きく上へ
         if (X.eyeSmile) y -= X.eyeSmile * clamp((y - ctr[1]) / ((r.exprParams.eyeBottom || E.lineY) - ctr[1]), 0, 1.2);
       }
+    }
+    // モーフ: 素の目・眉は 行きの場 × 重み、表情の絵は 帰りの場 × (1 − 重み)。場は元の位置で読む
+    if (S.morphW && (c.morphBase || c.morphArt)) {
+      const t2 = this._mo || (this._mo = [0, 0]);
+      if (c.morphArt) {
+        const w = S.morphW[c.morphArt] || 0;
+        if (w < 1) { this._morphAt(this.morph.ex[c.morphArt].inv, mx0, my0, t2); x += t2[0] * (1 - w); y += t2[1] * (1 - w); }
+      } else for (const n in S.morphW) { this._morphAt(this.morph.ex[n].fwd, mx0, my0, t2); x += t2[0] * S.morphW[n]; y += t2[1] * S.morphW[n]; }
     }
     // 口の線: 両端を上下(+ = 笑い、− = への字)
     if (c.patch === 'mouth' && S.ex && S.ex.mouthForm) {
@@ -1326,7 +1367,7 @@ export class Puppet {
   _exprMul(name) {
     let show = null, hide = 0;
     for (const [n, e] of Object.entries(this.rig.expressions || {})) {
-      const w = this._ew(n, this._exprPart(name));
+      const w = this._ewL(n, name);
       if (this._exShow(e).includes(name)) show = Math.max(show ?? 0, w);
       else if (e.show?.includes(name) && this._exDeform(e)) show = show ?? 0;      // 変形で出す表情の、使わなくなった絵は出さない
       if (this._exHide(e).includes(name)) hide = Math.max(hide, w);
@@ -1342,7 +1383,7 @@ export class Puppet {
       let isShow = false, w = 0;
       for (const [n, e] of Object.entries(EB.exprs)) {
         if (this._exDeform(this.rig.expressions[n] || {})) { if (e.show.includes(L.name)) isShow = true; continue; }   // 変形の表情: 素の目がまばたきする(描いた閉じ目は出さない)
-        if (e.show.includes(L.name)) { isShow = true; w = Math.max(w, this._ew(n, this._exprPart(L.name))); }
+        if (e.show.includes(L.name)) { isShow = true; w = Math.max(w, this._ewL(n, L.name)); }
         if (shut && e.hide.includes(L.name)) return 0;
       }
       if (isShow) return shut ? w : 0;
@@ -1369,12 +1410,12 @@ export class Puppet {
   // 表情でそのレイヤーを出す重み(show に入っている表情の重みの最大)と、消す重み
   _exprShow(name) {
     let w = 0;
-    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (this._exShow(e).includes(name)) w = Math.max(w, this._ew(n, this._exprPart(name)));
+    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (this._exShow(e).includes(name)) w = Math.max(w, this._ewL(n, name));
     return w;
   }
   _exprHide(name) {
     let w = 0;
-    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (this._exHide(e).includes(name)) w = Math.max(w, this._ew(n, this._exprPart(name)));
+    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (this._exHide(e).includes(name)) w = Math.max(w, this._ewL(n, name));
     return w;
   }
 
