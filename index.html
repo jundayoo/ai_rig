@@ -196,7 +196,7 @@ for (const [g, G] of Object.entries(puppet.rig.color || {})) {
   const btns = {};
   const pick = (lv) => { puppet.setColor(g, lv === 'none' ? null : lv); for (const [k, b] of Object.entries(btns)) b.classList.toggle('on', k === lv); puppet.render(); };
   for (const lv of ['none', ...Object.keys(G.levels || {})]) {
-    const b = document.createElement('button'); b.textContent = (g === 'hair' ? '髪 ' : g + ' ') + (LV[lv] || lv);
+    const b = document.createElement('button'); b.textContent = ({ hair: '髪 ', brow: '眉 ' }[g] || g + ' ') + (LV[lv] || lv);
     b.onclick = () => pick(lv); btns[lv] = b; row.appendChild(b);
   }
   bgs.parentNode.appendChild(row);

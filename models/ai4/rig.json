@@ -1410,6 +1410,37 @@
      "line": 0.2
     }
    }
+  },
+  "brow": {
+   "layers": [
+    "eyebrow",
+    "m_brow_angry"
+   ],
+   "use": "B",
+   "lineAt": [
+    0,
+    0
+   ],
+   "pivot": 0.87,
+   "to": [
+    1,
+    1,
+    1
+   ],
+   "levels": {
+    "A": {
+     "lighten": 0.1,
+     "shadowLift": 0.3
+    },
+    "B": {
+     "lighten": 0.18,
+     "shadowLift": 0.5
+    },
+    "C": {
+     "lighten": 0.25,
+     "shadowLift": 0.7
+    }
+   }
   }
  },
  "_colorDoc": "色の調整(絵は書き換えず、描く時にかける。runtime/puppet.js の setColor)。color.<組> = layers(かけるレイヤー)・use(使う段の名前。null = 元の絵のまま)・levels(段ごとの lighten = to の色へ寄せる割合 / sat = 彩度の倍率 / shadowLift = 明るさ pivot より暗い所を pivot へ寄せる割合(色の比は保つ)/ line = 線にかける割合)・lineAt = 線とみなす明るさ [これより暗い = 線, これより明るい = 地](絵を測って決める)・pivot = その髪の地の明るさ。hair の 弱 weak・中 mid・強 strong は F37(じゅん「もうちょっと色を薄くして透明感を出したい」)の候補。じゅんが選ぶまで use は null。測る・並べる道具は tools/kf_color.py"
