@@ -152,9 +152,10 @@
      "what": "左・右の列で、鼻が奥の目の内側の端から離れた"
     }
    ],
-   "status": "じゅんの確認待ち",
+   "status": "OK",
    "fix": "babed04(keyforms.src.json nose.wrap 0.6)",
-   "check": "kf_tool.py check(鼻の目印)・kf_goal.py compare"
+   "check": "kf_tool.py check(鼻の目印)・kf_goal.py compare",
+   "jun_ok": "あ、鼻は良くなってる"
   },
   {
    "id": "F10",
