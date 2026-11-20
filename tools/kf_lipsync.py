@@ -19,6 +19,12 @@
       (口のなめらかな切り替え visemes.smooth は、時間を進める中でだけ効く)。--lead = 口を声より早く動かす秒、--no-smooth / --rev <版> = 比べる用。
       書き出した後に確かめて出す物: 口の絵の幅・高さが 1 コマで動いた量(px)・絵と声のずれ(コマ。1 コマを超えたら終了コード 1)・音声と絵の始まりと長さ
 
+  既製品 wLipSync(runtime/vendor/wlipsync・runtime/lipsync_wlip.js)と比べる:
+  $R tools/kf_lipsync.py wlip-calib [--cases docs/qa/lipsync/cases_ai.json] [--out models/ai4/wlipsync_profile.json]
+      その声のプロファイル(MFCC の見本)を作る。読みがなで割り当てた区間(自作の強制アラインメント)から、母音ごとの MFCC を切り出す
+  $R tools/kf_lipsync.py analyze --engine wlip …  /  render --softs 0,1 --wlip …  /  graph --softs 0,1 --wlip …   # 列・線に wLipSync を足す
+  $R tools/kf_lipsync.py wlip-score --audio <wav> --text <読みがな> [--cases …]   # 自作(既定)/ 自作 SOFT 1 / wLipSync の数字の表(Markdown)
+
 Chrome(CDP 9477)を使うのは render だけ。analyze と score は node と ffmpeg だけ。
 """
 import argparse, asyncio, csv, json, math, shutil, subprocess, sys, tempfile
@@ -29,6 +35,10 @@ SR = 48000
 VOW = "aiueo"
 
 SOFT_NAME = ["今(97087d4)", "やわらか", "もっとやわらか"]
+WLIP_PROFILE = ROOT / "models/ai4/wlipsync_profile.json"
+WLIP_WASM = ROOT / "runtime/vendor/wlipsync/dist/wlipsync.wasm"
+WLIP_LIB = ROOT / "runtime/lipsync_wlip.js"
+WLIP_NAME = "既製品 wLipSync"
 OPT = {}    # --opt で runtime/lipsync.js の設定を上書きして試す(例: --opt '{"minHold":0.1}')
 
 NODE = r"""
@@ -38,10 +48,17 @@ const [raw, mode, fpsS, optS] = process.argv.slice(2), fps = +fpsS, sr = %(sr)d,
 const b = readFileSync(raw), x = new Float32Array(b.buffer, b.byteOffset, b.length >> 2);
 let rows;
 let meta = {};
-if (mode === 'track') {
+if (mode === 'wlip') {
+  // 既製品 wLipSync(読みがなは使えない)。opt.profile = プロファイルのパス、opt.wlip = runtime/lipsync_wlip.js の設定の上書き
+  const { analyzeTrackW } = await import(%(wlib)s);
+  const tr = await analyzeTrackW(x, sr, JSON.parse(readFileSync(opt.profile, 'utf8')), readFileSync(%(wasm)s), opt.wlip || {});
+  rows = tr.frames(fps);
+  meta = { engine: 'wlipsync', aligned: false, segments: null, step: tr.step, lead: tr.lead, open: Array.from(tr.open, (v) => +v.toFixed(3)), level: Array.from(tr.level, (v) => +v.toFixed(3)), vowel: tr.vowel.join('') };
+}
+else if (mode === 'track') {
   const tr = analyzeTrack(x, sr, opt); rows = tr.frames(fps); if (rows[0]) rows[0].scale = +tr.scale.toFixed(3);
   // 10 ms ごとの生の列(グラフ・点検用)と、読みがなで割り当てた区間
-  meta = { aligned: !!tr.aligned, segments: tr.segments, step: tr.step, lead: tr.lead, open: Array.from(tr.open, (v) => +v.toFixed(3)), level: tr.level ? Array.from(tr.level, (v) => +v.toFixed(3)) : null };
+  meta = { aligned: !!tr.aligned, segments: tr.segments, step: tr.step, lead: tr.lead, vowel: tr.vowel.join(''), open: Array.from(tr.open, (v) => +v.toFixed(3)), level: tr.level ? Array.from(tr.level, (v) => +v.toFixed(3)) : null };
 }
 else {
   // マイクと同じ: 1 コマごとに、その時刻までの最新 2048 個だけを渡す
@@ -83,7 +100,7 @@ def analyze(audio, mode="track", fps=30, tmp=None, text=None, rev=None, meta=Fal
         raw = tmp / "a.f32"
         decode(audio, raw)
         js = tmp / "run.mjs"
-        js.write_text(NODE % {"lib": json.dumps(lib_of(rev, tmp).as_uri()), "sr": SR})
+        js.write_text(NODE % {"lib": json.dumps(lib_of(rev, tmp).as_uri()), "sr": SR, "wlib": json.dumps(WLIP_LIB.as_uri()), "wasm": json.dumps(str(WLIP_WASM))})
         r = subprocess.run(["node", str(js), str(raw), mode, str(fps), json.dumps({**OPT, **(opt or {}), **({"text": text} if text else {})}, ensure_ascii=False)], capture_output=True, text=True)
         if r.returncode:
             sys.exit(r.stderr)
@@ -312,6 +329,7 @@ def cmd_graph(args):
         _, new = analyze(args.audio, "track", 100, tmp, text=text, meta=True)
         extra = [(int(lv), analyze(args.audio, "track", 100, tmp, text=text, meta=True, opt={"soft": int(lv)})[1]) for lv in (args.softs.split(",") if args.softs else []) if int(lv)]
         old = analyze(args.audio, "track", 100, tmp, rev=args.before, meta=True)[1] if args.before else None
+        wl = analyze_wlip(args.audio, 100, tmp, meta=True, wopt=json.loads(args.wopt))[1] if args.wlip else None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     step, lead = new["step"], new["lead"]
@@ -322,8 +340,8 @@ def cmd_graph(args):
         font = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", 19); small = ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc", 15)
     except OSError:
         font = small = ImageFont.load_default()
-    if extra:
-        d.text((M, 28), "やわらかさの段: 赤 = 今  緑 = やわらか  青 = もっとやわらか", fill=(40, 40, 40), font=small)
+    if extra or wl:
+        d.text((M, 28), "やわらかさの段: 赤 = 今  緑 = やわらか  青 = もっとやわらか" + ("   紫 = 既製品 wLipSync(読みがなは使えない。画面に出る時刻にそろえて描いた)" if wl else ""), fill=(40, 40, 40), font=small)
     d.text((M, 8), f"灰 = 声の大きさ  赤 = 口の開き(今{'・読みがなで割り当て' if new.get('aligned') else ''})  青 = 口の開き({args.before or '-'})  字 = 拍(緑の帯 = 閉じる所)。時刻は声のまま(動画ではここから {lead * 1000:.0f} ms 早めて口に入れる)", fill=(40, 40, 40), font=small)
     X = lambda t, r: M + (t - r * per) / per * (W - 2 * M)
     for r in range(rows):
@@ -349,6 +367,9 @@ def cmd_graph(args):
         d.line([(X(i * step, r), Y(new["open"][i])) for i in range(i0, i1)], fill=(225, 40, 40), width=3 if not extra else 2)
         for lv, mt in extra:
             d.line([(X(i * step, r), Y(mt["open"][i])) for i in range(i0, i1)], fill=[(0, 0, 0), (20, 150, 60), (40, 90, 230)][lv], width=3)
+        if wl:
+            sh = round((wl["lead"] - lead) / step)    # wLipSync は解析が遅れる分だけ余計に早めて引く。自作と同じ「画面に出る時刻」で重ねる
+            d.line([(X(i * step, r), Y(wl["open"][max(0, min(len(wl["open"]) - 1, i + sh))])) for i in range(i0, i1)], fill=(150, 50, 200), width=3)
         d.line([M, y1, W - M, y1], fill=(0, 0, 0))
         for k in range(int(per * 2) + 1):
             t = r * per + k * 0.5
@@ -360,7 +381,7 @@ def cmd_graph(args):
 
 def cmd_analyze(args):
     text = Path(args.text).read_text() if args.text and Path(args.text).is_file() else args.text
-    rows, meta = analyze(args.audio, args.mode, args.fps, text=text, meta=True)
+    rows, meta = analyze_wlip(args.audio, args.fps, meta=True) if args.engine == "wlip" else analyze(args.audio, args.mode, args.fps, text=text, meta=True)
     if meta.get("segments"):
         print("拍: " + " ".join(f"{g['kana'] or '_'}{g['t0']:.2f}" for g in meta["segments"] if g["type"] in ("V", "N", "Q", "SIL")), file=sys.stderr)
     if args.out and args.out.endswith(".json"):
@@ -371,6 +392,215 @@ def cmd_analyze(args):
         w.writeheader(); w.writerows(rows)
     fl = flips(rows, args.fps)
     print(f"{len(rows)} コマ・母音の並び {''.join(got_vowels(rows))}・切り替え {fl[0]:.1f} 回/秒・最短の保持 {fl[1]:.2f} 秒", file=sys.stderr)
+
+
+# ---- 既製品 wLipSync(runtime/lipsync_wlip.js)----
+def analyze_wlip(audio, fps=30, tmp=None, meta=False, profile=None, wopt=None):
+    """音声 → wLipSync の表(analyze と同じ形)。profile = プロファイルのパス、wopt = runtime/lipsync_wlip.js の設定の上書き"""
+    return analyze(audio, "wlip", fps, tmp, meta=meta, opt={"profile": str(profile or WLIP_PROFILE), "wlip": wopt or {}})
+
+
+NODE_CALIB = r"""
+// その声の wLipSync のプロファイルを作る: 読みがなで割り当てた区間(自作の強制アラインメント)→ 窓の真ん中がその区間の中にあるコマの MFCC を集める
+import { analyzeTrack } from %(lib)s;
+import { mfccFrames } from %(wlib)s;
+import { readFileSync } from 'node:fs';
+const [listS, countS] = process.argv.slice(2), sr = %(sr)d, count = +countS, wasm = readFileSync(%(wasm)s);
+const P = { targetSampleRate: 16000, sampleCount: 1024, melFilterBankChannels: 30, compareMethod: 2, useStandardization: false };   // uLipSync の既定(コサイン類似度)
+// 音素の並び: 母音は 2 つずつ(同じ母音でも前後の子音で形が違うので、2 つの見本に分ける)+ N(ん・ま行の子音)+ S(声帯の鳴らない子音)= 12 個。
+// 12 個にそろえるのは、wLipSync 1.3.1 が MFCC を「音素の数」ぶんしか使わない作りのため(src/main.c: for i <= profile.mfccCount。5 個だと 12 個のうち 5 個の数しか比べない)
+const LAYOUT = [['A', 2], ['I', 2], ['U', 2], ['E', 2], ['O', 2], ['N', 1], ['S', 1]];
+const half = Math.ceil(P.sampleCount * sr / P.targetSampleRate) / sr / 2, by = {};
+for (const c of JSON.parse(listS)) {
+  const b = readFileSync(c.raw), x = new Float32Array(b.buffer, b.byteOffset, b.length >> 2);
+  const segs = analyzeTrack(x, sr, { text: c.kana }).segments;
+  if (!segs) continue;
+  for (const f of await mfccFrames(x, sr, P, wasm, 128)) {
+    const t = f.t - half, g = segs.find((q) => q.t0 <= t && t < q.t1);
+    if (!g || f.rms <= 0.01) continue;
+    const inner = Math.min(t - g.t0, g.t1 - t) >= Math.min(0.02, (g.t1 - g.t0) / 2 - 0.006);   // 区間の端(隣の音が窓に混ざる所)は使わない
+    const l = g.type === 'V' ? (inner ? g.vowel.toUpperCase() : null) : g.type === 'N' ? (inner ? 'N' : null)
+      : g.type === 'C' && g.cons === 'lip' && 'まみむめも'.includes(g.kana[0]) ? 'N' : g.type === 'C' && g.cons === 'unvoiced' ? 'S' : null;
+    if (l) (by[l] ||= []).push(f.mfcc);
+  }
+}
+const d2 = (a, b) => a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0);
+function kmeans(X, k) {                       // 最初の中心は「いちばん遠い物」を順に取る(乱数なし = 何回作っても同じ)
+  let cen = [X[0]];
+  while (cen.length < k) { let bd = -1, bx = null; for (const x of X) { const d = Math.min(...cen.map((c) => d2(c, x))); if (d > bd) { bd = d; bx = x; } } cen.push(bx); }
+  let grp;
+  for (let it = 0; it < 30; it++) {
+    grp = cen.map(() => []);
+    for (const x of X) { let bi = 0, bd = 1e18; cen.forEach((c, i) => { const d = d2(c, x); if (d < bd) { bd = d; bi = i; } }); grp[bi].push(x); }
+    cen = grp.map((g, i) => (g.length ? g[0].map((_, j) => g.reduce((a, x) => a + x[j], 0) / g.length) : cen[i]));
+  }
+  return grp.filter((g) => g.length);
+}
+const mfccs = [];
+for (const [name, k] of LAYOUT) {
+  if (!by[name] || by[name].length < k) throw new Error(name + ' のコマが足りない');
+  for (const g of kmeans(by[name], k)) mfccs.push({ name, mfccCalibrationDataList: Array.from({ length: count }, (_, i) => ({ array: g[Math.floor(i * g.length / count)].map((v) => +v.toFixed(4)) })) });
+}
+console.log(JSON.stringify({ ...P, mfccNum: 12, mfccDataCount: count, mfccs, frames: Object.fromEntries(Object.entries(by).map(([k, v]) => [k, v.length])) }));
+"""
+
+
+def load_cases(path):
+    cj = json.loads(Path(path).read_text())
+    base = Path(cj.get("base", "")).expanduser()
+    return cj, [(base / c["file"], c["kana"]) for c in cj["cases"] if (base / c["file"]).exists()]
+
+
+def build_profile(cases, tmp, count=16):
+    """[(音声, 読みがな)] → wLipSync のプロファイル(dict)"""
+    lst = []
+    for i, (f, kana) in enumerate(cases):
+        raw = Path(tmp) / f"calib_{i:02d}.f32"
+        decode(f, raw)
+        lst.append({"raw": str(raw), "kana": kana})
+    js = Path(tmp) / "calib.mjs"
+    js.write_text(NODE_CALIB % {"lib": json.dumps((ROOT / "runtime/lipsync.js").as_uri()), "wlib": json.dumps(WLIP_LIB.as_uri()), "sr": SR, "wasm": json.dumps(str(WLIP_WASM))})
+    r = subprocess.run(["node", str(js), json.dumps(lst, ensure_ascii=False), str(count)], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stderr)
+    return json.loads(r.stdout)
+
+
+def write_profile(prof, path, doc):
+    """1 つの見本(12 個の数)を 1 行に。上の方に、何から作ったかを書く(製品は知らないキーを読まない)"""
+    frames = prof.pop("frames")
+    head = {"_doc": doc, "_frames": frames, **{k: v for k, v in prof.items() if k != "mfccs"}}
+    L = ["{"] + [f' {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)},' for k, v in head.items()] + [' "mfccs": [']
+    for i, m in enumerate(prof["mfccs"]):
+        L.append(f'  {{"name": {json.dumps(m["name"])}, "mfccCalibrationDataList": [')
+        L += [f'   {json.dumps(d)}' + ("," if j < len(m["mfccCalibrationDataList"]) - 1 else "") for j, d in enumerate(m["mfccCalibrationDataList"])]
+        L.append("  ]}" + ("," if i < len(prof["mfccs"]) - 1 else ""))
+    L += [" ]", "}"]
+    Path(path).write_text("\n".join(L) + "\n")
+    return frames
+
+
+def cmd_wlip_calib(args):
+    tmp = Path(tempfile.mkdtemp(prefix="kflip_"))
+    try:
+        cj, cases = load_cases(args.cases)
+        prof = build_profile(cases, tmp, args.count)
+        ver = json.loads((ROOT / "runtime/vendor/wlipsync/package.json").read_text())["version"]
+        fr = write_profile(prof, args.out, f"wLipSync {ver} のプロファイル({cj.get('name', '')}。{len(cases)} 本・{args.cases} の読みがなで割り当てた区間から切り出した MFCC)。作り直し: tools/kf_lipsync.py wlip-calib")
+        print(f"{args.out}  音素 {len(prof['mfccs'])} 個({' '.join(m['name'] for m in prof['mfccs'])})× 見本 {args.count}・集めたコマ {fr}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def shown_metrics(truth, rows, shift, fps=100):
+    """正解の区間(読みがなで割り当てた時刻。声の時刻)に対して、画面に出る口(rows = fps ごとの表。時刻 t の口)を点検する。
+    shift = わざと口を声より早めている秒(自作の lead 0.03)。声の時刻 t の音に当たる口は rows[(t - shift) × fps]"""
+    segs = truth["segments"]
+    at = lambda t: rows[min(len(rows) - 1, max(0, round((t - shift) * fps)))]
+    speech = sum(s["t1"] - s["t0"] for s in segs if not s.get("pause", s["type"] == "SIL"))
+    n = ok = vis = vis_ok = 0
+    per = {v: [0, 0] for v in VOW}
+    exp = []
+    for s in segs:
+        if s["type"] != "V":
+            continue
+        if not exp or exp[-1] != s["vowel"]:
+            exp.append(s["vowel"])
+        for k in range(round(s["t0"] * fps), round(s["t1"] * fps)):
+            r = at(k / fps)
+            hit = r["vowel"] == s["vowel"]
+            n += 1; ok += hit; per[s["vowel"]][0] += hit; per[s["vowel"]][1] += 1
+            if r["open"] >= 0.16:
+                vis += 1; vis_ok += hit
+    got = got_vowels(rows)                            # 母音の並び(今までの score と同じ数え方。同じ母音の続きは 1 つ)
+    m = lcs(exp, got)
+    op = [r["open"] for r in rows]
+    shut = [s for s in segs if s.get("closed")]
+    shut_ok = sum(min(at(s["t0"] - 0.02 + (s["t1"] - s["t0"] + 0.04) * k / 8)["open"] for k in range(9)) < 0.16 for s in shut)
+    # 形(母音の絵)が変わった回数: 口の絵が出ている(開き 0.16 以上)コマの間で、母音が前のコマと違う
+    flips = sum(1 for a, b in zip(rows, rows[1:]) if a["open"] >= 0.16 and b["open"] >= 0.16 and a["vowel"] != b["vowel"])
+    onoff = sum(1 for a, b in zip(rows, rows[1:]) if (a["open"] >= 0.16) != (b["open"] >= 0.16))
+    sp = sorted(abs(b - a) * fps for a, b in zip(op, op[1:]))
+    return {"hit": 100 * ok / max(1, n), "hit_vis": 100 * vis_ok / max(1, vis), "per": {v: 100 * a / max(1, b) for v, (a, b) in per.items()},
+            "seq": 100 * m / max(1, len(exp)), "extra": 100 * (len(got) - m) / max(1, len(got)), "opens": open_peaks(op, 1 / fps) / speech, "flips": flips / speech,
+            "onoff": onoff / speech, "shut": f"{shut_ok}/{len(shut)}", "mora": sum(1 for s in segs if s["type"] in ("V", "N", "Q")) / speech,
+            "speed95": sp[int(len(sp) * 0.95)], "travel": sum(sp) / fps / speech, "speech": speech, "n": n}
+
+
+def lag_of(a, b, step, maxlag=0.2):
+    """b が a より何秒遅れているか(相関がいちばん高いずれ)"""
+    import numpy as np
+    a, b = np.array(a, dtype=float), np.array(b, dtype=float)
+    n = min(len(a), len(b)); a, b = a[:n] - a[:n].mean(), b[:n] - b[:n].mean()
+    best, bl = -2, 0
+    for L in range(0, round(maxlag / step) + 1):
+        c = float((a[:n - L] * b[L:]).sum() / (math.sqrt((a[:n - L] ** 2).sum() * (b[L:] ** 2).sum()) + 1e-9))
+        if c > best:
+            best, bl = c, L
+    return bl * step, best
+
+
+def cmd_wlip_score(args):
+    """同じ音声で 自作(既定・読みあり)/ 自作 SOFT 1 / wLipSync(+ 参考: 自作の読みなし)を同じ物差しで並べる。正解 = 読みがなで割り当てた時刻"""
+    text = Path(args.text).read_text() if Path(args.text).is_file() else args.text
+    tmp = Path(tempfile.mkdtemp(prefix="kflip_"))
+    L = []; P = L.append
+    try:
+        F = 100
+        cols = {}
+        rows0, truth = analyze(args.audio, "track", F, tmp, text=text, meta=True)
+        cols["自作(既定)"] = (rows0, 0.03)
+        cols["自作 SOFT 1"] = (analyze(args.audio, "track", F, tmp, text=text, opt={"soft": 1}), 0.03)
+        wopt = json.loads(args.wopt)
+        rw, mw = analyze_wlip(args.audio, F, tmp, meta=True, wopt=wopt)
+        raw_lag, raw_c = lag_of(truth["open"], mw["open"], mw["step"])
+        wshift = mw["lead"] - raw_lag
+        cols["wLipSync"] = (rw, wshift)
+        cols["(参考)自作 読みなし"] = (analyze(args.audio, "track", F, tmp), 0.03)
+        M = {k: shown_metrics(truth, r, sh, F) for k, (r, sh) in cols.items()}
+        m0 = M["自作(既定)"]
+        P(f"音声 {Path(args.audio).name}(声の出ている {m0['speech']:.1f} 秒・拍 {m0['mora']:.1f}/秒)。正解 = 読みがなで割り当てた時刻(自作の強制アラインメント)。口は画面に出る値(100 コマ/秒)で数えた\n")
+        P("| | " + " | ".join(M) + " |\n|---|" + "---|" * len(M))
+        row = lambda name, f: P(f"| {name} | " + " | ".join(f(k, m) for k, m in M.items()) + " |")
+        row("読みがな", lambda k, m: "使う" if k.startswith("自作") else "使えない" if k == "wLipSync" else "使わない")
+        row("母音の当たり %(母音の区間のコマのうち、口の形がその母音)", lambda k, m: f"**{m['hit']:.0f}**")
+        row("うち口の絵が出ているコマだけ %", lambda k, m: f"{m['hit_vis']:.0f}")
+        row("母音ごと あ / い / う / え / お %", lambda k, m: " / ".join(f"{m['per'][v]:.0f}" for v in VOW))
+        row("母音の並びの当たり %(余計 %)", lambda k, m: f"{m['seq']:.0f}({m['extra']:.0f})")
+        row("開け閉め 回/秒(開きの山の数)", lambda k, m: f"**{m['opens']:.1f}**")
+        row("形が変わる 回/秒(母音の絵の入れ替え)", lambda k, m: f"**{m['flips']:.1f}**")
+        row("閉じ ↔ 開き 回/秒", lambda k, m: f"{m['onoff']:.1f}")
+        row("閉じるべき所(ま・ば・ぱ行・その前の ん・っ)で閉じた", lambda k, m: m["shut"])
+        row("開きの動いた量 /秒(行き帰りの合計)", lambda k, m: f"{m['travel']:.1f}")
+        row("開きの変わる速さ 95%(/秒。1 = 1 秒で閉 → 全開)", lambda k, m: f"{m['speed95']:.0f}")
+        if wopt:
+            P(f"\nwLipSync の設定の上書き: {json.dumps(wopt)}")
+        P(f"\n- wLipSync の遅れ: 自作の開き(声の時刻)に対して {raw_lag * 1000:.0f} ms 遅い(相関 {raw_c:.2f})。音声ファイルでは {mw['lead'] * 1000:.0f} ms 早めて引いている(`WLIP.lead`)ので、声より {wshift * 1000:.0f} ms 先に動く(自作は 30 ms 先)。マイク(実時間)ではこの遅れは消せない")
+        if args.cases:
+            # 作った文と当てる文を分ける(半分ずつ入れ替え): プロファイルに入っていない文での当たり
+            cj, cases = load_cases(args.cases)
+            h = (len(cases) + 1) // 2
+            tot = [0, 0]; parts = []; own = [0, 0]; same = [0, 0]
+            truths = {f: analyze(f, "track", F, tmp, text=kana, meta=True)[1] for f, kana in cases}
+            def hit(f, rows, sh):
+                m = shown_metrics(truths[f], rows, sh, F)
+                return m["hit"] * m["n"] / 100, m["n"]
+            for train, test in ((cases[:h], cases[h:]), (cases[h:], cases[:h])):
+                pf = Path(tmp) / f"prof_{len(parts)}.json"
+                write_profile(build_profile(train, tmp), pf, "holdout")
+                a = b = 0
+                for f, kana in test:
+                    x, y = hit(f, analyze_wlip(f, F, tmp, profile=pf), wshift); a += x; b += y
+                parts.append(f"{100 * a / b:.0f}% = {len(train)} 本で作って別の {len(test)} 本"); tot[0] += a; tot[1] += b
+            for f, kana in cases:
+                x, y = hit(f, analyze(f, "track", F, tmp), 0.03); own[0] += x; own[1] += y
+                x, y = hit(f, analyze_wlip(f, F, tmp), wshift); same[0] += x; same[1] += y
+            P(f"- 1 行ずつ({len(cases)} 本)の母音の当たり: wLipSync(全部の文で作ったプロファイル)**{100 * same[0] / same[1]:.0f}%** / wLipSync(プロファイルに入っていない文)**{100 * tot[0] / tot[1]:.0f}%**({'・'.join(parts)})/ 自作の読みなし **{100 * own[0] / own[1]:.0f}%** / 自作の読みあり 100%(読みがなの順に並べる作りなので)")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("\n".join(L))
+    if args.out:
+        Path(args.out).write_text("\n".join(L) + "\n")
 
 
 # ---- 動画 ----
@@ -497,6 +727,11 @@ def cmd_render(args):
             for lv in args.softs.split(","):
                 cols[f"s{lv}"], metas[f"s{lv}"] = analyze(args.audio, "track", args.fps * SUB, tmp, text=text, meta=True, opt={"soft": int(lv)})
                 name[f"s{lv}"] = SOFT_NAME[int(lv)]
+        if args.wlip:                                 # 既製品 wLipSync の列を右に足す(読みがなは使えない。声だけで決める)
+            cols["wlip"], metas["wlip"] = analyze_wlip(args.audio, args.fps * SUB, tmp, meta=True, wopt=json.loads(args.wopt))
+            name["wlip"] = WLIP_NAME
+            for lv, nm in enumerate(["自作(今の既定)", "自作 やわらか(SOFT 1)", "自作 もっとやわらか(SOFT 2)"]):
+                name[f"s{lv}"] = nm
         n, geom = asyncio.run(shoot(cols, args.fps, args.size, args.bg, tmp, args.seed, args.rev, not args.no_smooth))
         out = Path(args.out); out.parent.mkdir(parents=True, exist_ok=True)
         if len(cols) > 1:
@@ -522,14 +757,15 @@ def cmd_render(args):
                         "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "17", "-c:a", "aac", "-b:a", "160k",
                         "-r", str(args.fps), str(out)], check=True)
         for key, mt in metas.items():
-            if not mt.get("segments") or key not in geom:
+            truth = mt if mt.get("segments") else meta if key == "wlip" and meta.get("segments") else None   # wLipSync は区間を持たないので、読みがなで割り当てた区間を正解に使う
+            if not truth or key not in geom:
                 continue
             # 書き出したコマで確かめる: 閉じるべき所(ま・ば・ぱ行の子音・その前の ん・っ)に口が閉じたコマがあるか / 拍の母音の所に口が開いたコマがあるか
             g, lead, fps = geom[key], OPT["lead"], args.fps
             fr = lambda t0, t1: range(max(0, math.floor((t0 - lead) * fps)), min(len(g), math.ceil((t1 - lead) * fps) + 2))
-            shut = [x for x in mt["segments"] if x.get("closed")]
-            vs = [x for x in mt["segments"] if x["type"] == "V"]
-            mm = mora_metrics(mt, mt["open"], mt["step"], 0)
+            shut = [x for x in truth["segments"] if x.get("closed")]
+            vs = [x for x in truth["segments"] if x["type"] == "V"]
+            mm = mora_metrics(truth, mt["open"], mt["step"], 0 if mt is truth else OPT["lead"] - mt["lead"])   # wLipSync の開きの列は、声の時刻より (lead − 0.03) 秒遅れている
             fo = [r["open"] for r in cols[key]][::SUB]
             print(f"[{name[key]}] 開け閉め {mm['opens'] / mm['speech']:.1f} 回/秒(拍 {mm['mora_rate']:.1f}/秒)・閉じるべき所で開きが 0.16 より下がった {mm['shut_ok']}/{mm['shut']}・"
                   f"書き出したコマで口が閉じた {sum(any(not g[k][0] for k in fr(x['t0'], x['t1'])) for x in shut)}/{len(shut)}・拍の母音で口が開いた {sum(any(g[k][0] for k in fr(x['t0'], x['t1'])) for x in vs)}/{len(vs)}・"
@@ -580,11 +816,19 @@ def main():
     g = sub.add_parser("graph"); g.add_argument("--audio", required=True); g.add_argument("--out", required=True); g.add_argument("--text")
     g.add_argument("--softs", help="やわらかさの段を重ねる(例: 0,1,2)")
     g.add_argument("--before", help="前の版(git の rev)の開きも青で重ねる"); g.add_argument("--row", type=float, default=5.5, help="1 段に描く秒")
-    for q in (a, s, r, g):
+    a.add_argument("--engine", default="own", choices=["own", "wlip"], help="wlip = 既製品 wLipSync(読みがなは使えない)")
+    for q in (r, g):
+        q.add_argument("--wlip", action="store_true", help="既製品 wLipSync の列(線)を足す(--softs と一緒に。例: --softs 0,1 --wlip)")
+    wc = sub.add_parser("wlip-calib"); wc.add_argument("--cases", default="docs/qa/lipsync/cases_ai.json"); wc.add_argument("--out", default=str(WLIP_PROFILE))
+    wc.add_argument("--count", type=int, default=16, help="音素 1 つの見本の数")
+    ws = sub.add_parser("wlip-score"); ws.add_argument("--audio", required=True); ws.add_argument("--text", required=True); ws.add_argument("--cases"); ws.add_argument("--out")
+    for q in (r, g, ws):
+        q.add_argument("--wopt", default="{}", help="wLipSync の設定の上書き(runtime/lipsync_wlip.js の WLIP。例: '{\"smoothness\":0.08}')")
+    for q in (a, s, r, g, wc, ws):
         q.add_argument("--opt", default="{}")
     args = ap.parse_args()
     OPT.update(json.loads(args.opt))
-    {"analyze": cmd_analyze, "score": cmd_score, "render": cmd_render, "graph": cmd_graph}[args.cmd](args)
+    {"analyze": cmd_analyze, "score": cmd_score, "render": cmd_render, "graph": cmd_graph, "wlip-calib": cmd_wlip_calib, "wlip-score": cmd_wlip_score}[args.cmd](args)
 
 
 if __name__ == "__main__":

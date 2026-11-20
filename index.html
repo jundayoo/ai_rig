@@ -187,6 +187,17 @@ addEventListener('pointermove', (e) => {
 });
 
 // ---- 口パク: 声からあいうえお(runtime/lipsync.js。マイクは押した時だけ許可を求める) ----
+// 解析器は設定 1 つで切り替え: ?lipsync=wlipsync = 既製品 wLipSync(runtime/lipsync_wlip.js + runtime/vendor/wlipsync)。付けなければ今までどおり自作
+const LIPSYNC = q.get('lipsync') === 'wlipsync' ? 'wlipsync' : 'own';
+let wlip = null;   // { m: lipsync_wlip.js, wasm, profile }。使う時に 1 回だけ読む(プロファイルは声ごと。あいの TTS の声 = models/ai4/wlipsync_profile.json)
+async function loadWlip() {
+  if (!wlip) {
+    const [m, wasm, profile] = await Promise.all([import('./runtime/lipsync_wlip.js'), fetch('runtime/vendor/wlipsync/dist/wlipsync.wasm').then((r) => r.arrayBuffer()),
+      fetch(q.get('wlipProfile') || 'models/ai4/wlipsync_profile.json').then((r) => r.json())]);
+    wlip = { m, wasm: await WebAssembly.compile(wasm), profile };
+  }
+  return wlip;
+}
 let mic = null;
 const btnMic = document.getElementById('mic');
 async function startMic() {
@@ -194,9 +205,21 @@ async function startMic() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const ac = new AudioContext();
-    const an = ac.createAnalyser();
-    ac.createMediaStreamSource(stream).connect(an);
-    mic = { stream, ac, ls: fromAnalyser(an) };
+    const src = ac.createMediaStreamSource(stream);
+    let ls;
+    if (LIPSYNC === 'wlipsync') {
+      // 製品の節(AudioWorklet)をそのまま使い、重みと大きさをあいの口に写す
+      const w = await loadWlip(), { createWLipSyncNode } = await import('./runtime/vendor/wlipsync/dist/wlipsync-single.js');
+      const node = await createWLipSyncNode(ac, w.profile);
+      src.connect(node);
+      let v = 'a';
+      ls = { node, tick() { const r = w.m.mouthOf(node.weights, node.volume, v); v = r.vowel; return r; } };
+    } else {
+      const an = ac.createAnalyser();
+      src.connect(an);
+      ls = fromAnalyser(an);
+    }
+    mic = { stream, ac, ls };
     btnMic.classList.add('on');
   } catch (e) { console.warn('マイクを使えません', e); }
 }
@@ -218,7 +241,9 @@ async function playVoice(data) {
   const buf = await ac.decodeAudioData(data);
   const mono = new Float32Array(buf.length);
   for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) mono[i] += d[i] / buf.numberOfChannels; }
-  const track = analyzeTrack(mono, buf.sampleRate);
+  let track;
+  if (LIPSYNC === 'wlipsync') { const w = await loadWlip(); track = await w.m.analyzeTrackW(mono, buf.sampleRate, w.profile, w.wasm); }
+  else track = analyzeTrack(mono, buf.sampleRate);
   const src = ac.createBufferSource();
   src.buffer = buf; src.connect(ac.destination);
   const v = { ac, src, track, t0: ac.currentTime + 0.05 };
@@ -255,7 +280,7 @@ function micTick(dt) {
 window.__rig = {
   puppet,
   // 口パクの確かめ用: 音声の URL を再生しながら口パク(ファイルを選ぶ窓を通さない)
-  voice: { play: async (url) => { const t = await playVoice(await (await fetch(url)).arrayBuffer()); return { duration: t.duration, scale: t.scale }; }, stop: stopVoice, now: () => (voice ? { t: voice.ac.currentTime - voice.t0, vowel: puppet.vowel, open: puppet.get('mouthOpen') } : null) },
+  voice: { play: async (url) => { const t = await playVoice(await (await fetch(url)).arrayBuffer()); return { duration: t.duration, scale: t.scale, engine: t.engine || 'own' }; }, stop: stopVoice, now: () => (voice ? { t: voice.ac.currentTime - voice.t0, vowel: puppet.vowel, open: puppet.get('mouthOpen') } : null) },
   advance(dt) { puppet.update(dt); puppet.render(); return puppet.time; },
   render() { puppet.render(); return true; },
   // 状態を決めて撮る: 物理を最初から settle 秒回してから描く
