@@ -12,6 +12,7 @@
   diag: 斜めの目(見本 / 前 / 後 の絵・目の形の表・上下左右の目が --keep <版> と同じか)
   gaps: 前髪と後ろ髪の間の透け(空き)を、向き・かしげ・揺らした直後で数える(--out でいちばん透けた姿の拡大)
   outline: 髪の外の輪郭(行ごとの左右の端)の動きを見本と比べる(F18)。表と、--out で 見本 / 前(--before)/ 後 の 1 枚(青い点 = 見本どおりならここに来る線)
+  lockfollow: 横の房(もみあげ)の内の縁の動き ÷ 頭の動き(行ごと。手前の側)。目の高さ 0.6・目より下 0.38 より小さいと、房が頭について来ていない(F30)
   lockgap: 手前の側の横の房(前髪の絵)の内側の線と、顔の縁の間のすき間(px)。正面より増えたら、房が顔から離れている(F18)。--out で 前(--before)/ 後 の絵
   mirror: 左右の対(右↔左・右上↔左上・右下↔左下)と上・下で、動きが左右対称か(鏡に映した差 px)。--out で 対を並べた 見本 / 前(--before)/ 後 の 1 枚(F19)
   cheek: 奥の頬の幅(あごの先 → 奥の側の見えている肌の端)と、顔の面積・縦の長さを見本と比べる(F21)。--before で前後、--out で 見本 / 前 / 後 の 1 枚、--keep <版> で目の点が変わっていないか
@@ -569,6 +570,45 @@ async def lockgap(args):
         sh_.save(args.out); print("書いた:", args.out, sh_.size)
 
 
+async def lockfollow(args):
+    """横の房(もみあげ)が頭について回り込んでいるかの点検(F30。じゅん「これあいは右向いてるのに左のもみあげがついてこない」「多分今は目から下のもみあげのデフォーマがついてきてない」)。
+    前髪と房が 1 枚の絵・1 つのデフォーマのままでも、房の所の格子の点が頭について動いていること。
+    横を向いた時(angleX ±1)、手前の側の房(向いた向きと逆の側)の内の縁の横の動きを、行ごと(目の上 〜 毛先。20px おき)に測り、頭の動き(顔の真ん中・目の高さ)で割る。
+    決まり: 目の高さ(目の箱の上の端 〜 下の端)で lockFollow.eye(0.6)以上、それより下 〜 毛先で lockFollow.below(0.38)以上(見本を読んだ値: 目の高さ 0.9・耳から下 0.4〜0.55)。外れ = 終了コード 1"""
+    import numpy as np
+    src = json.loads((MODEL / "keyforms.src.json").read_text()); model = json.loads((MODEL / "model.json").read_text()); Lm = {l["name"]: l for l in model["layers"]}
+    Q = {"eye": 0.6, "below": 0.38, **src.get("lockFollow", {})}
+    def alpha(n):
+        m = Lm[n]; a = np.zeros((960, 960), bool); a[m["y"]:m["y"] + m["h"], m["x"]:m["x"] + m["w"]] = np.asarray(Image.open(MODEL / m["file"]).convert("RGBA").resize((m["w"], m["h"])))[..., 3] > 128; return a
+    H = alpha("front hair"); ey = Lm["eyelash"]; cx = 482; ys_all = np.nonzero(H.any(1))[0]
+    rows = []
+    for y in range(int(ey["y"]), int(ys_all.max()) - 6, 20):
+        for side in (-1, 1):
+            xs = np.nonzero(H[y, :cx - 40])[0] if side < 0 else np.nonzero(H[y, cx + 40:])[0] + cx + 40
+            if not len(xs): continue
+            g = np.nonzero(np.diff(xs) > 1)[0]; xi = (xs[g[0]] if len(g) else xs[-1]) if side < 0 else (xs[g[-1] + 1] if len(g) else xs[0])      # いちばん外のかたまり(房)の内の縁
+            rows.append((y, side, float(xi - 3 * side * -1) if side < 0 else float(xi + 3)))
+    async with Page() as pg:
+        pup = ([("前", "fb", args.before)] if args.before else []) + [("後", "fa", None)]; res = {}
+        for nm, k, rev in pup:
+            await pg.puppet(k, rev=rev); items = [["front hair", x, y] for y, sd, x in rows] + [["face", cx, ey["y"] + ey["h"] / 2]]
+            r0 = np.array(await pg.points(k, items, {}))
+            dR = (np.array(await pg.points(k, items, {"angleX": 1})) - r0)[:, 0]; dL = (np.array(await pg.points(k, items, {"angleX": -1})) - r0)[:, 0]
+            res[nm] = [(dR[i] / dR[-1]) if sd < 0 else (dL[i] / dL[-1]) for i, (y, sd, x) in enumerate(rows)]       # 手前の側: 画面左の房は右向き、画面右の房は左向き
+            res[nm, "head"] = (float(dR[-1]), float(dL[-1]))
+    names = [n for n, _, _ in pup]; eye1 = ey["y"] + ey["h"]
+    print(f"横の房の内の縁の動き ÷ 頭の動き(手前の側。画面左の房 = 右向き、画面右の房 = 左向き)。頭の動き(顔の真ん中・目の高さ)= " + "・".join(f"{n} 右 {res[n, 'head'][0]:+.1f} / 左 {res[n, 'head'][1]:+.1f}px" for n in names) + "\n")
+    print("| y | 所 | " + " | ".join(f"{n}: 画面左の房 / 画面右の房" for n in names) + " | 決まり |\n|---|---|" + "---|" * (len(names) + 1)); bad = 0
+    for y in sorted({r[0] for r in rows}):
+        lim = Q["eye"] if y <= eye1 else Q["below"]; cells = []
+        for n in names:
+            v = {sd: res[n][i] for i, (yy, sd, x) in enumerate(rows) if yy == y}; cells.append(" / ".join(f"{v[sd]:.2f}" if sd in v else "—" for sd in (-1, 1)))
+            if n == "後": bad += sum(1 for sd in v if v[sd] < lim)
+        print(f"| {y} | {'目の高さ' if y <= eye1 else '目より下'} | " + " | ".join(cells) + f" | {lim} 以上 |")
+    print(f"\n後: 決まりより小さい所 = {bad} 個")
+    if bad: sys.exit(1)
+
+
 async def mirror(args):
     """左右対称の点検(F19。じゅん「左右の斜めの動きが違うわ」「反転したほうが間違いない」)。
     絵の上の点 P と、鏡に映した点 P'(軸 = rig の head.center の x)を取り、右向きのキーでの P の動きと、左向きのキーでの P' の動きを比べる(横は符号を逆に、縦はそのまま)。
@@ -1028,7 +1068,7 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "tilt", "cheek", "bangslip"])
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline", "mirror", "lockgap", "lockfollow", "tilt", "cheek", "bangslip"])
     ap.add_argument("--before", help="shape / alive / compare / video / outline: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
@@ -1036,7 +1076,7 @@ if __name__ == "__main__":
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "tilt": tilt, "cheek": cheek, "bangslip": bangslip}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline, "mirror": mirror, "lockgap": lockgap, "lockfollow": lockfollow, "tilt": tilt, "cheek": cheek, "bangslip": bangslip}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
