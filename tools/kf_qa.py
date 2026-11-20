@@ -11,6 +11,7 @@
   fareye: 奥の目が目の横の房(前髪)に隠れていないか(外の端の隠れ px。左右・斜め・追従の角・首を速く振った時)
   diag: 斜めの目(見本 / 前 / 後 の絵・目の形の表・上下左右の目が --keep <版> と同じか)
   gaps: 前髪と後ろ髪の間の透け(空き)を、向き・かしげ・揺らした直後で数える(--out でいちばん透けた姿の拡大)
+  outline: 髪の外の輪郭(行ごとの左右の端)の動きを見本と比べる(F18)。表と、--out で 見本 / 前(--before)/ 後 の 1 枚(青い点 = 見本どおりならここに来る線)
   maxref: 向ける MAX は見本の向きまで(F17)。マウス追従の角で、見本に無い成分(かしげ angleZ・目線)がどれだけ足されているかの表。
           --out <mp4> で、角めぐりを「かしげ 今のまま / 半分 / 0」で並べた動画と、角 4 つの止め絵(同じ名前の .png)。値は変えない(動画の中だけ)
 
@@ -441,6 +442,73 @@ async def fareye(args):
         sh.save(args.out); print("書いた:", args.out, sh.size)
 
 
+async def outline(args):
+    """髪の外の輪郭の動きを、見本と比べる(F18。じゅん「見本がある横向きでも髪の毛はちょっと違う」)。
+    行ごとの左右の端(絵のいちばん外の画素)の x が、正面からどれだけ動くかを、見本(正面の見本 → その向きの見本)とあい(正面 → その向き)で測る。
+    あいの絵と見本の絵は正面でも輪郭が少し違うので、位置ではなく動きで比べる。見本の枠で切れた行は使わない"""
+    import numpy as np
+    src = json.loads((MODEL / "keyforms.src.json").read_text()); R = src["refs"]
+    KEYS = [("1,0", "右", {"angleX": 1}), ("-1,0", "左", {"angleX": -1}), ("0,1", "上", {"angleY": 1}), ("0,-1", "下", {"angleY": -1}),
+            ("1,1", "右上", {"angleX": 1, "angleY": 1}), ("1,-1", "右下", {"angleX": 1, "angleY": -1}), ("-1,1", "左上", {"angleX": -1, "angleY": 1}), ("-1,-1", "左下", {"angleX": -1, "angleY": -1})]
+    path = lambda key: ROOT / (R["front"] if key is None else R["keys"].get(key) or R.get("diag", {})[key])
+    ys = list(range(100, 441, 20))
+    def edges(img, frame=None):
+        fg = kd.classify(img) != kd.BG; out = {}
+        for y in ys:
+            xs = np.nonzero(fg[y])[0]
+            out[y] = (None if frame is not None and xs[0] <= frame[0] + 3 else int(xs[0]), None if frame is not None and xs[-1] >= frame[2] - 4 else int(xs[-1]))
+        return out
+    def frame_of(key):
+        m = kd.ref_map(R, key); W_, H_ = Image.open(path(key)).size
+        return [m[2], m[3], m[2] + W_ * m[0], m[3] + H_ * m[1]]
+    async with Page() as pg:
+        pup = ([("前", "ob", args.before)] if args.before else []) + [("後", "oa", None)]
+        for _, k, rev in pup: await pg.puppet(k, rev=rev)
+        async def shot(k, params):
+            await pg.pose(k, params); return np.asarray((await pg.shot(k)).convert("RGB"))
+        ref0 = kd.load_ref(path(None), kd.ref_map(R, None)); e_ref0 = edges(ref0, frame_of(None))
+        rig0 = {k: await shot(k, {}) for _, k, _ in pup}; e_rig0 = {k: edges(rig0[k]) for _, k, _ in pup}
+        rows, tiles = [], []
+        for key, name, params in KEYS:
+            ref = kd.load_ref(path(key), kd.ref_map(R, key)); e_ref = edges(ref, frame_of(key))
+            mv_ref = {y: tuple((e_ref[y][i] - e_ref0[y][i]) if e_ref[y][i] is not None and e_ref0[y][i] is not None else None for i in (0, 1)) for y in ys}
+            row = [name, mv_ref]; trow = [(ref, f"見本 {name}", (0, 90, 200), None)]
+            for nm, k, _ in pup:
+                img = await shot(k, params); e = edges(img)
+                mv = {y: tuple(e[y][i] - e_rig0[k][y][i] for i in (0, 1)) for y in ys}
+                goal = [(e_rig0[k][y][i] + mv_ref[y][i], y) for y in ys for i in (0, 1) if mv_ref[y][i] is not None]
+                row.append(mv); trow.append((img, f"{nm} {name}", (220, 0, 60) if nm == "後" else (90, 90, 90), goal))
+            rows.append(row); tiles.append(trow)
+    names = [nm for nm, _, _ in pup]
+    print("(1) 髪の外の輪郭の動き(正面からの横の動き px。行 = y 100〜440 の 20px おき。左の端 / 右の端)。頭についた所 = y 100〜300 の平均、首の横 = y 320〜440 の平均\n")
+    print("| 向き | 所 | 見本 | " + " | ".join(f"あい {n}" for n in names) + " | " + " | ".join(f"見本とのずれ {n}" for n in names) + " |\n|---|---|---|" + "---|" * (2 * len(names)))
+    summ = []
+    for name, mv_ref, *got in rows:
+        dev = {n: [] for n in names}
+        for part, i, yr in (("左の端・頭についた所", 0, (100, 300)), ("右の端・頭についた所", 1, (100, 300)), ("左の端・首の横", 0, (320, 440)), ("右の端・首の横", 1, (320, 440))):
+            yy = [y for y in ys if yr[0] <= y <= yr[1] and mv_ref[y][i] is not None]
+            if not yy: print(f"| {name} | {part} | 枠で切れて測れない |" + " |" * (2 * len(names))); continue
+            r = float(np.mean([mv_ref[y][i] for y in yy])); gs = [float(np.mean([g[y][i] for y in yy])) for g in got]
+            print(f"| {name} | {part} | {r:+.1f} | " + " | ".join(f"{g:+.1f}" for g in gs) + " | " + " | ".join(f"{g - r:+.1f}" for g in gs) + " |")
+        for n, g in zip(names, got):
+            d = [abs(g[y][i] - mv_ref[y][i]) for y in ys for i in (0, 1) if mv_ref[y][i] is not None]; dev[n] = (float(np.mean(d)), float(np.max(d)))
+        summ.append((name, dev))
+    print("\n(2) 輪郭のずれ(あいの動き − 見本の動き の大きさ。全部の行・左右の端。平均 / 最大 px)\n")
+    print("| 向き | " + " | ".join(f"{n}: ずれ 平均 / 最大" for n in names) + " |\n|---|" + "---|" * len(names))
+    for name, dev in summ:
+        print(f"| {name} | " + " | ".join(f"{dev[n][0]:.1f} / {dev[n][1]:.0f}" for n in names) + " |")
+    if args.out == "out.png": return
+    box = (180, 20, 780, 500); tw, th = 420, 336
+    def tile(img, text, col, goal):
+        im = Image.fromarray(img).convert("RGB"); d = ImageDraw.Draw(im)
+        for x, y in goal or []: d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=(0, 110, 255), outline=(255, 255, 255))
+        return label(im.crop(box).resize((tw, th), Image.LANCZOS), text, size=20, fill=col)
+    n = len(tiles[0]); sh = Image.new("RGB", (tw * n * 2, th * 4), (255, 255, 255))
+    for r, trow in enumerate(tiles):
+        for c, t in enumerate(trow): sh.paste(tile(*t), ((r // 4) * tw * n + c * tw, (r % 4) * th))
+    sh.save(args.out); print("書いた:", args.out, sh.size, "(青い点 = あいの正面の輪郭に、見本の輪郭の動きを足した位置。輪郭がここに来れば見本どおり)")
+
+
 async def maxref(args):
     """向ける MAX は見本の向きまで(F17。じゅん「まあシンプルに向けるレベルのMAXは見本にすればいいのか」)。
     見本があるのは angleX / angleY の ±1 と斜め(±1, ±1)。マウス追従の角(lookAt ±1, ±1)を自動モードで実際に回して値を読み、
@@ -719,15 +787,15 @@ async def shape(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref"])
-    ap.add_argument("--before", help="shape / alive / compare / video: 前として比べる git の版(video は無ければキーフォームなし)")
+    ap.add_argument("cmd", choices=["video", "sheet", "alive", "numbers", "shape", "compare", "ratios", "gaps", "fareye", "diag", "maxref", "outline"])
+    ap.add_argument("--before", help="shape / alive / compare / video / outline: 前として比べる git の版(video は無ければキーフォームなし)")
     ap.add_argument("--out", default="out.png")
     ap.add_argument("--keep", help="video: 途中のコマを 24 枚ほど残すフォルダ / diag: 上下左右の目の点を比べる git の版")
     a = ap.parse_args()
     # 撮っている途中で見えているページが読み直されると、画面に出さないパペットも消える。その時は最初からやり直す
     for attempt in range(5):
         try:
-            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref}[a.cmd](a))
+            asyncio.run({"video": video, "sheet": sheet, "alive": alive, "numbers": numbers, "shape": shape, "compare": compare, "ratios": ratios, "gaps": gaps, "fareye": fareye, "diag": diag, "maxref": maxref, "outline": outline}[a.cmd](a))
             break
         except (RuntimeError, KeyError, TypeError) as e:
             if attempt == 4 or not any(k in str(e) for k in ("undefined", "読み直された", "__kfq", "null")): raise
