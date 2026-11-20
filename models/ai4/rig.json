@@ -33,7 +33,7 @@
   }
  },
  "breath": {
-  "px": 6,
+  "px": 9,
   "topY": 400,
   "bottomY": 960
  },
@@ -326,20 +326,6 @@
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
  "exprTau": 0.08,
  "expressions": {
-  "joy": {
-   "label": "にっこり",
-   "show": [
-    "eye_smile",
-    "blush"
-   ],
-   "hide": [
-    "eyewhite",
-    "irides",
-    "eyelash",
-    "eye_close-r",
-    "eye_close-l"
-   ]
-  },
   "smile": {
    "label": "ほほえみ",
    "show": [
