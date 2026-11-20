@@ -175,7 +175,7 @@ async def main():
         Image.fromarray(np.round(want).astype(np.uint8), "RGBA").save(dst, optimize=True); print("書いた:", dst)
     img = B.rgba(Path(args.out) if args.out and args.cmd == "apply" else png)
     if args.cmd == "check" and np.abs(img - base).max() == 0:
-        print("後ろ髪の絵は元の絵のまま(中間の髪はまだかけていない = じゅんが案を選ぶのを待っている)。かける時: kf_midhair.py apply"); sys.exit(2)
+        print("後ろ髪の絵は元の絵のまま(中間の髪をかけていない)。かける時: kf_midhair.py apply"); sys.exit(2)
     print(f"後ろ髪の絵({L['w']}×{L['h']}・不透明 {int(op.sum())} 画素): 正面で見える {int(front.sum())}・首を振ると見えてくる {int((any_ & ~front).sum())}・埋める範囲(顔の横の帯・{c['grow']}px 広げた) {int(N.sum())}・重み 0.5 以上 {int((w > 0.5).sum())} 画素")
     print(f"描いてもらった絵の位置合わせ: 倍率 {fit[0]}・ずれ ({fit[1]}, {fit[2]}) px・輪郭の重なり {fit[3]:.3f}")
     fill = w > 0.5; vis = {k: int((v & fill).sum()) for k, v in M.items() if k != "正面"}
