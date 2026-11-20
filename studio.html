@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai_rig スタジオ</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg: #e6e6e6; --panel: #ffffffee; --ink: #222; --sub: #666; --accent: #1d8cf0; --line: #0001; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "Hiragino Sans", sans-serif; display: flex; overflow: hidden; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #stage { flex: 1; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 0; padding: 10px; }
+  .box { position: relative; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px #0002; overflow: hidden; }
+  .box canvas { display: block; position: absolute; left: 0; top: 0; }
+  .box .tag { position: absolute; left: 8px; top: 6px; font-size: 12px; color: var(--sub); background: #fffc; padding: 1px 6px; border-radius: 4px; z-index: 2; }
+  #refBox.off { display: none; }
+  #ai { height: 150px; display: flex; gap: 12px; padding: 0 10px 10px; }
+  #ai > div { background: var(--panel); border-radius: 8px; padding: 8px 12px; overflow-y: auto; }
+  #sayBox { flex: 1; }
+  #say { font-size: 16px; font-weight: 600; margin: 2px 0 4px; white-space: pre-wrap; }
+  #histBox { flex: 1.3; }
+  #hist { margin: 0; padding: 0; list-style: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #hist li { padding: 1px 0; border-bottom: 1px solid var(--line); }
+  #hist time { color: var(--sub); margin-right: 8px; }
+  #panel { width: 330px; background: var(--panel); padding: 10px 14px; overflow-y: auto; border-left: 1px solid var(--line); }
+  h1 { font-size: 15px; margin: 0 0 6px; }
+  h2 { font-size: 13px; margin: 12px 0 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .sub { color: var(--sub); font-size: 12px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 5px; }
+  button { font: inherit; font-size: 12px; padding: 3px 9px; border-radius: 6px; border: 1px solid #0002; background: #fff; cursor: pointer; }
+  button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  td, th { padding: 2px 4px; text-align: left; border-bottom: 1px solid var(--line); font-size: 12px; }
+  th { color: var(--sub); font-weight: 500; }
+  td.num { text-align: right; }
+  #tree { font-size: 12px; }
+  #tree .node { padding: 2px 4px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+  #tree .node:hover { background: #0000000a; }
+  #tree .node.sel { background: #1d8cf022; outline: 1px solid var(--accent); }
+  #tree .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  #tree .kind { color: var(--sub); }
+  #key { font-size: 18px; font-weight: 700; }
+  .bad { color: #d33; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="main">
+  <div id="stage">
+    <div class="box" id="modelBox"><span class="tag">モデル</span><canvas id="c"></canvas><canvas id="ov"></canvas></div>
+    <div class="box" id="refBox"><span class="tag" id="refTag">見本</span><canvas id="refc"></canvas></div>
+  </div>
+  <div id="ai">
+    <div id="sayBox"><div class="sub">AI が今やってること</div><div id="say">(まだ何も)</div><div class="sub" id="sayT"></div></div>
+    <div id="histBox"><div class="sub">操作の履歴(新しい順)</div><ul id="hist"></ul></div>
+  </div>
+</div>
+<div id="panel">
+  <h1>ai_rig スタジオ</h1>
+  <div class="sub">AI が tools/rig.py で操作し、ここに映します。</div>
+  <h2>重ねる物</h2>
+  <div class="btns" id="ovBtns"></div>
+  <h2>今のキー</h2>
+  <div><span id="key">0, 0</span> <span class="sub" id="keyNote"></span></div>
+  <h2>パラメータ</h2>
+  <table id="params"></table>
+  <h2>デフォーマの木</h2>
+  <div id="tree"></div>
+  <h2>点検(kf_tool.py check)</h2>
+  <div id="check" class="sub">まだ流していません(tools/rig.py check)</div>
+</div>
+<script type="module">
+import { loadPuppet, PARAMS } from './runtime/puppet.js';
+
+const q = new URLSearchParams(location.search);
+const MODEL = q.get('model') || 'ai4';
+const BASE = 'models/' + MODEL + '/';
+const OV_LABEL = { grid: '格子', pivot: '支点', chain: '振り子', landmarks: '目印', ref: '見本を横に', refOverlay: '見本を重ねる' };
+const PARAM_SHOW = ['angleX', 'angleY', 'angleZ', 'breath', 'eyeOpenL', 'eyeOpenR', 'eyeX', 'eyeY', 'mouthOpen'];
+const PALETTE = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#0aa5a5', '#d63ad6', '#7a9a00', '#c08000', '#008080', '#9a6324', '#800000'];
+const $ = (id) => document.getElementById(id);
+
+const canvas = $('c'), ov = $('ov'), refc = $('refc');
+const puppet = await loadPuppet(canvas, { seed: 1, modelBase: BASE });
+puppet.auto = false;
+const W = puppet.W, H = puppet.H;
+
+// 目印と見本(ai4 のように keyforms がある時だけ)
+const getJSON = (f) => fetch(BASE + f, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const [kfSrc, kfTargets] = await Promise.all([getJSON('keyforms.src.json'), getJSON('keyforms.targets.json')]);
+const refs = kfSrc?.refs || null;
+const refImgs = {};
+if (refs) {
+  const list = { '0,0': refs.front, ...refs.keys };
+  await Promise.all(Object.entries(list).map(([k, f]) => new Promise((res) => {
+    const im = new Image(); im.onload = () => { refImgs[k] = im; res(); }; im.onerror = () => res(); im.src = f;
+  })));
+}
+// 目標: keyforms.targets.json(build が書く、自動の目印も入った物)。無ければ src の landmarks の p + d
+let landmarks = [];
+if (kfTargets?.landmarks) landmarks = kfTargets.landmarks.filter((l) => !l.pin).map((l) => ({ name: l.name, layer: l.layer, p: l.p, key: l.key, q: l.q }));
+else if (kfSrc?.landmarks) for (const l of kfSrc.landmarks) for (const [k, d] of Object.entries(l.d || {})) landmarks.push({ name: l.name, layer: l.layer, p: l.p, key: k, q: [l.p[0] + d[0], l.p[1] + d[1]] });
+landmarks = landmarks.filter((l) => puppet.byName[l.layer]);
+
+// ---- デフォーマの木 ----
+const K = puppet.kf;
+const defsSrc = puppet.rig.cubism?.deformers || {};
+const color = {}, depth = {};
+Object.keys(defsSrc).forEach((n, i) => { color[n] = PALETTE[i % PALETTE.length]; });
+const depthOf = (n) => (defsSrc[n]?.parent ? 1 + depthOf(defsSrc[n].parent) : 0);
+for (const n in defsSrc) depth[n] = depthOf(n);
+const partCount = {};
+for (const pc of Object.values(puppet.rig.cubism?.parts || {})) if (pc.deformer) partCount[pc.deformer] = (partCount[pc.deformer] || 0) + 1;
+function buildTree() {
+  const box = $('tree');
+  if (!K) { box.textContent = 'このモデルには cubism(デフォーマ)がありません'; return; }
+  const kids = (p) => Object.keys(defsSrc).filter((n) => (defsSrc[n].parent || null) === p);
+  const add = (n, lv) => {
+    const d = defsSrc[n], el = document.createElement('div');
+    el.className = 'node'; el.dataset.name = n; el.style.paddingLeft = (4 + lv * 16) + 'px';
+    const shape = d.type === 'warp' ? `格子 ${d.cols}×${d.rows}` : '回転';
+    const ch = kids(n);
+    el.innerHTML = `<span class="sw" style="background:${color[n]}"></span><b>${n}</b><span class="kind">${shape}・パーツ ${partCount[n] || 0}${ch.length ? '・子 ' + ch.length : ''}</span>`;
+    el.onclick = () => op({ op: 'select', deformer: state?.selected === n ? null : n });
+    box.appendChild(el);
+    for (const c of ch) add(c, lv + 1);
+  };
+  for (const r of kids(null)) add(r, 0);
+}
+buildTree();
+
+// ---- 重ねる物のボタン・パラメータの表 ----
+const ovBtns = {};
+for (const [n, label] of Object.entries(OV_LABEL)) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.onclick = () => op({ op: 'overlay', name: n, on: !state?.overlays[n] });
+  $('ovBtns').appendChild(b);
+  ovBtns[n] = b;
+}
+const paramCells = {};
+for (const k of PARAM_SHOW) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td>${k}</td><td class="num"></td><td class="sub"></td>`;
+  $('params').appendChild(tr);
+  paramCells[k] = tr;
+}
+
+async function op(o) {
+  await fetch('/api/studio/op', { method: 'POST', body: JSON.stringify(o) });
+  poll(true);
+}
+
+// ---- 大きさ ----
+function fit() {
+  const st = $('stage');
+  const showRef = !!state?.overlays.ref;
+  const availW = (st.clientWidth - 20 - (showRef ? 12 : 0)) / (showRef ? 2 : 1);
+  const css = Math.max(64, Math.floor(Math.min(st.clientHeight - 20, availW)));
+  const px = Math.round(css * devicePixelRatio);
+  puppet.resize(px);
+  for (const c of [canvas, ov, refc]) { c.style.width = c.style.height = css + 'px'; }
+  ov.width = ov.height = refc.width = refc.height = px;
+  $('modelBox').style.width = $('modelBox').style.height = css + 'px';
+  $('refBox').style.width = $('refBox').style.height = css + 'px';
+  fitKey = showRef + ':' + st.clientWidth + 'x' + st.clientHeight;
+}
+let fitKey = '';
+addEventListener('resize', () => fit());
+
+// ---- サーバーの状態を読む(0.12 秒ごと。変わっていない時は rev だけ返る) ----
+let state = null, reload0 = null, applied = 0;
+async function poll(force) {
+  try {
+    const r = await fetch('/api/studio/state' + (state && !force ? '?since=' + state.rev : ''), { cache: 'no-store' });
+    const s = await r.json();
+    if (s.params) apply(s);
+  } catch (e) { /* サーバーの立ち上げ直しの間は待つ */ }
+}
+setInterval(poll, 120);
+
+function apply(s) {
+  if (reload0 === null) reload0 = s.reload;
+  else if (s.reload !== reload0) { location.reload(); return; }
+  state = s;
+  for (const k of PARAM_SHOW) {
+    if (k in s.params) puppet.set(k, s.params[k]);
+    else { puppet.set(k, PARAMS[k].def); puppet.release(k); }
+  }
+  for (const [n, b] of Object.entries(ovBtns)) b.classList.toggle('on', !!s.overlays[n]);
+  $('refBox').classList.toggle('off', !s.overlays.ref);
+  document.querySelectorAll('#tree .node').forEach((el) => el.classList.toggle('sel', el.dataset.name === s.selected));
+  $('say').textContent = s.say ? s.say.text : '(まだ何も)';
+  $('sayT').textContent = s.say ? hms(s.say.t) : '';
+  $('hist').innerHTML = s.history.slice(0, 80).map((h) => `<li><time>${hms(h.t)}</time>${esc(h.text)}</li>`).join('');
+  renderCheck(s.check);
+  applied = s.rev;
+  window.__studio.rev = s.rev;
+  window.__studio.appliedAt = performance.now();
+  fitKey = ''; // 次のコマで大きさを見直す(見本の表示の切り替え)
+}
+const hms = (t) => new Date(t * 1000).toLocaleTimeString('ja-JP', { hour12: false });
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function renderCheck(c) {
+  const box = $('check');
+  if (!c) return;
+  let h = `<div class="sub">${hms(c.t)} に更新${c.cmd ? '(' + esc(c.cmd) + ')' : ''}</div>`;
+  if (c.keys?.length) {
+    h += '<table><tr><th>向き</th><th class="num">目印</th><th class="num">平均 px</th><th class="num">最大 px</th></tr>';
+    for (const r of c.keys) h += `<tr><td>${esc(r.key)}</td><td class="num">${r.n}</td><td class="num">${r.mean.toFixed(2)}</td><td class="num">${r.max.toFixed(2)}</td></tr>`;
+    h += '</table>';
+  }
+  if (c.folds) {
+    h += `<div style="margin-top:6px">裏返り 合計 <span class="${c.folds.flips ? 'bad' : ''}">${c.folds.flips}</span>・つぶれ 合計 ${c.folds.squash}</div>`;
+    const bad = (c.folds.layers || []).filter((l) => l.flips);
+    if (bad.length) h += '<table><tr><th>レイヤー</th><th class="num">裏返り</th></tr>' + bad.map((l) => `<tr><td>${esc(l.layer)}</td><td class="num bad">${l.flips}</td></tr>`).join('') + '</table>';
+  }
+  if (c.error) h += `<div class="bad">${esc(c.error)}</div>`;
+  box.innerHTML = h;
+}
+
+// ---- 重ねる物を描く(座標はモデルのキャンバスの px) ----
+const tmp = [0, 0];
+// デフォーマの格子の点が画面のどこに描かれるか。格子の点の元の位置 (x, y) にある絵の点と同じ所に来るので、
+// そのデフォーマ(か子孫)に入っているレイヤーの設定で、パペットと同じ計算(_deformPoint: キーフォーム → かしげ・垂れ・呼吸・体との混ぜ)をする。
+// 目・口などの部品ごとの動き(目を閉じる・口パク・ぷくー)は格子には関係ないので切った設定を使う
+const repCfg = {};
+function cfgOf(d) {
+  if (repCfg[d.name]) return repCfg[d.name];
+  const under = (D) => { for (let x = D; x; x = x.parent) if (x === d) return true; return false; };
+  const L = puppet.layers.find((l) => l.kfPart && l.kfPart.D === d) || puppet.layers.find((l) => l.kfPart && l.kfPart.D && under(l.kfPart.D));
+  return (repCfg[d.name] = { ...(L ? L.cfg : { head: 1 }), eye: false, iris: false, mouth: false, viseme: false, puff: false, _kf: d });
+}
+const world = (d, x, y, S) => { const o = [0, 0]; puppet._deformPoint(x, y, cfgOf(d), S, o); return o; };
+function drawOverlays() {
+  const g = ov.getContext('2d'), s = ov.width / W, st = state;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, ov.width, ov.height);
+  if (!st) return;
+  g.setTransform(s, 0, 0, s, 0, 0);
+  const S = puppet._frameState();
+  const lw = 1 / s; // 画面の 1 px
+  const key = curKey();
+  if (st.overlays.refOverlay && refs && refImgs[key.ref]) {
+    const m = refs.map, im = refImgs[key.ref];
+    g.globalAlpha = 0.4;
+    g.drawImage(im, m[2], m[3], im.width * m[0], im.height * m[1]);
+    g.globalAlpha = 1;
+  }
+  if (K && (st.overlays.grid || st.overlays.pivot)) {
+    puppet._kfSync(S);
+    const sel = st.selected;
+    for (const d of K.defs) {
+      const isSel = sel === d.name, dim = sel && !isSel;
+      const dp = depth[d.name] || 0;
+      g.strokeStyle = g.fillStyle = color[d.name];
+      if (d.type === 'warp' && st.overlays.grid) {
+        const nx = d.cols + 1, P = [];
+        for (let j = 0; j <= d.rows; j++) for (let i = 0; i <= d.cols; i++) P.push(world(d, d.x0 + d.w * i / d.cols, d.y0 + d.h * j / d.rows, S));
+        // 親ほど太く濃く、子ほど細く薄く。選んだ物は太く、他は薄く
+        g.globalAlpha = dim ? 0.12 : isSel ? 1 : Math.max(0.35, 0.85 - dp * 0.2);
+        g.lineWidth = lw * (isSel ? 3 : Math.max(0.8, 2.2 - dp * 0.6));
+        g.beginPath();
+        for (let j = 0; j <= d.rows; j++) for (let i = 0; i <= d.cols; i++) {
+          const p = P[j * nx + i];
+          if (i < d.cols) { const r = P[j * nx + i + 1]; g.moveTo(p[0], p[1]); g.lineTo(r[0], r[1]); }
+          if (j < d.rows) { const b = P[(j + 1) * nx + i]; g.moveTo(p[0], p[1]); g.lineTo(b[0], b[1]); }
+        }
+        g.stroke();
+        if (isSel) for (const p of P) { g.beginPath(); g.arc(p[0], p[1], lw * 3.5, 0, 7); g.fill(); }
+        if (isSel || !sel) { g.font = `${12 * lw}px system-ui`; g.fillText(d.name, P[0][0] + 3 * lw, P[0][1] - 3 * lw); }
+      }
+      if (d.type === 'rotation' && st.overlays.pivot) {
+        const p = world(d, d.pivot[0], d.pivot[1], S);
+        g.globalAlpha = dim ? 0.25 : 1;
+        g.lineWidth = lw * (isSel ? 3 : 2);
+        const r = lw * (isSel ? 11 : 8);
+        g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.moveTo(p[0] - r * 1.6, p[1]); g.lineTo(p[0] + r * 1.6, p[1]); g.moveTo(p[0], p[1] - r * 1.6); g.lineTo(p[0], p[1] + r * 1.6); g.stroke();
+        g.font = `${12 * lw}px system-ui`; g.fillText(`${d.name} ${d.cur[0].toFixed(1)}°`, p[0] + r + 3 * lw, p[1] - r);
+      }
+    }
+    g.globalAlpha = 1;
+  }
+  if (st.overlays.chain) {
+    // 振り子のくさり: 根元(四角)と節(丸)。節の横のずれは今の揺れ
+    for (const [name, sp] of Object.entries(puppet.springs)) {
+      const c = sp.cfg, L = puppet.layers.find((l) => l.cfg.spring === name || (l.cfg.springMix && (l.cfg.springMix.left === name || l.cfg.springMix.right === name)));
+      if (!L) continue;
+      const N = c.chain || 1, pts = [];
+      for (let j = 0; j <= N; j++) {
+        const y = c.rootY + (c.tipY - c.rootY) * j / N;
+        puppet._deformPoint(c.rootX, y, L.cfg, S, tmp);
+        const pin = c.pin ? 1 + (c.pin[2] - 1) * smooth(c.pin[0], c.pin[1], y) : 1;
+        const off = sp.co ? sp.co[j] : (j ? sp.out : 0);
+        pts.push([tmp[0] + off * pin, tmp[1]]);
+      }
+      g.strokeStyle = g.fillStyle = '#e91e63';
+      g.lineWidth = lw * 2;
+      g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke();
+      pts.forEach((p, i) => {
+        g.beginPath();
+        if (i === 0) g.rect(p[0] - lw * 5, p[1] - lw * 5, lw * 10, lw * 10); else g.arc(p[0], p[1], lw * 4, 0, 7);
+        g.fill();
+      });
+      g.font = `${11 * lw}px system-ui`; g.fillText(name, pts[0][0] + 7 * lw, pts[0][1]);
+    }
+  }
+  if (st.overlays.landmarks && landmarks.length) {
+    // 目印: 今の位置(青い点)と、今のキーの見本での目標(緑の輪)。ずれは赤い矢印
+    const tk = key.target;
+    for (const l of landmarks) {
+      if (tk ? l.key !== tk : l.key !== '1,0') continue; // 正面(0,0)の時は目印を 1 回ずつ(目標 = 元の位置)
+      const cur = puppet.pointAt(l.layer, l.p[0], l.p[1]);
+      const tgt = tk ? l.q : l.p;
+      const dx = tgt[0] - cur[0], dy = tgt[1] - cur[1], e = Math.hypot(dx, dy);
+      if (e > 1.5) arrow(g, cur, tgt, lw, e > 6 ? '#e53935' : '#ef9a9a');
+      g.strokeStyle = '#2e7d32'; g.lineWidth = lw * 1.5;
+      g.beginPath(); g.arc(tgt[0], tgt[1], lw * 4.5, 0, 7); g.stroke();
+      g.fillStyle = '#1565c0';
+      g.beginPath(); g.arc(cur[0], cur[1], lw * 2.5, 0, 7); g.fill();
+    }
+  }
+}
+function arrow(g, a, b, lw, col) {
+  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), h = lw * 7;
+  g.strokeStyle = g.fillStyle = col; g.lineWidth = lw * 1.6;
+  g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+  g.beginPath(); g.moveTo(b[0], b[1]);
+  g.lineTo(b[0] - h * Math.cos(ang - 0.45), b[1] - h * Math.sin(ang - 0.45));
+  g.lineTo(b[0] - h * Math.cos(ang + 0.45), b[1] - h * Math.sin(ang + 0.45));
+  g.closePath(); g.fill();
+}
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// 今のキー: angleX / angleY を一番近いキーへ丸める。target = 目印の目標を出すキー(4 つのどれかにぴったりの時だけ)、ref = 横に並べる見本
+function curKey() {
+  const x = puppet.get('angleX'), y = puppet.get('angleY');
+  const ax = Math.round(x), ay = Math.round(y);
+  const exact = Math.abs(x - ax) < 1e-3 && Math.abs(y - ay) < 1e-3;
+  const k = `${ax},${ay}`;
+  const one = Math.abs(x) >= Math.abs(y) ? `${Math.round(x)},0` : `0,${Math.round(y)}`; // 斜めは大きい方の軸の見本
+  const ref = refImgs[k] ? k : refImgs[one] ? one : '0,0';
+  const target = exact && k !== '0,0' && landmarks.some((l) => l.key === k) ? k : null;
+  return { ax, ay, exact, k, ref, target, x, y };
+}
+
+function drawRef(key) {
+  const g = refc.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, refc.width, refc.height);
+  const im = refImgs[key.ref];
+  if (!im) { $('refTag').textContent = '見本なし'; return; }
+  const s = refc.width / W, m = refs.map;
+  g.setTransform(s, 0, 0, s, 0, 0);
+  g.drawImage(im, m[2], m[3], im.width * m[0], im.height * m[1]);
+  $('refTag').textContent = `見本 ${key.ref}` + (key.ref === '0,0' ? '(正面)' : '');
+}
+
+function syncPanel(key) {
+  $('key').textContent = `${key.ax}, ${key.ay}`;
+  $('keyNote').textContent = key.exact ? (key.target ? '(キーぴったり・目標を表示中)' : '(キーぴったり)') : `(間: ${key.x.toFixed(2)}, ${key.y.toFixed(2)})`;
+  for (const k of PARAM_SHOW) {
+    const tr = paramCells[k];
+    tr.children[1].textContent = puppet.get(k).toFixed(2);
+    tr.children[2].textContent = state && k in state.params ? 'AI が固定' : '';
+  }
+}
+
+window.__studio = { puppet, world, rev: -1, appliedAt: 0, frame: 0 };
+let last = performance.now(), lastRefKey = '';
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  const fk = !!state?.overlays.ref + ':' + $('stage').clientWidth + 'x' + $('stage').clientHeight;
+  if (fk !== fitKey) { fit(); lastRefKey = ''; }
+  puppet.update(dt);
+  puppet.render();
+  drawOverlays();
+  const key = curKey();
+  if (state?.overlays.ref && key.ref + refc.width !== lastRefKey) { drawRef(key); lastRefKey = key.ref + refc.width; }
+  syncPanel(key);
+  window.__studio.frame++;
+  window.__studio.drawnRev = applied;
+  requestAnimationFrame(loop);
+}
+await poll(true);
+fit();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

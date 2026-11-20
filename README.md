@@ -89,6 +89,32 @@ uv run -q --with websockets --with pillow --with numpy --with scipy python tools
 uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_qa.py sheet --out docs/qa/cubism/sheet.png
 ```
 
+## スタジオ(AI が操作して、じゅんが見る画面)
+
+`python3 tools/serve.py 8791` で立ち上げて http://127.0.0.1:8791/studio.html?model=ai4 を開く。人は見るだけで、操作は AI が `tools/rig.py` から送る(画面のボタン・デフォーマの木を押しても同じ操作が送られる)。
+
+- 真ん中にモデル、横に今のキーに合う見本(`source/angle_refs`。正面は `ai_bust_favorite.png`。`keyforms.src.json` の `refs.map` でモデルの座標へ写す)
+- 重ねる物: `grid` デフォーマの格子(色はデフォーマごと、親ほど太く濃い)・`pivot` 回転の支点・`chain` 振り子の根元(四角)と節(丸)・`landmarks` 目印(青 = 今、緑の輪 = 見本での目標、赤い矢印 = ずれ。目標は `keyforms.targets.json`、キーにぴったりの時だけ)・`ref` 見本を横に・`refOverlay` 見本を半透明で重ねる
+- 格子の点は、パペットが絵を描くのと同じ計算(`_deformPoint`)で置くので、首振り・かしげ・垂れと一緒に動く
+- 横のパネル: 今のキー・パラメータ・デフォーマの木(選ぶと光る)・点検の数字(`kf_tool.py check` の目印のずれと裏返り)。下の欄: AI の一言と操作の履歴
+- 状態はサーバーのメモリ(`GET /api/studio/state`、`POST /api/studio/op` に `{"op": ...}` か その配列)。画面は 0.12 秒ごとに読む
+
+```
+python3 tools/rig.py state                 # 画面の状態(JSON)
+python3 tools/rig.py set angleX 1          # パラメータ(none で既定に戻す)
+python3 tools/rig.py key 1 0               # キー ax ay
+python3 tools/rig.py reset                 # パラメータを全部 0 に
+python3 tools/rig.py select face           # デフォーマを光らせる(none でやめる)
+python3 tools/rig.py overlay grid on       # grid pivot chain landmarks ref refOverlay
+python3 tools/rig.py say "あごの線を直す"     # AI の一言
+python3 tools/rig.py reload                # モデルを読み直す
+python3 tools/rig.py solve                 # kf_tool.py build → reload → 要約を say・点検の欄へ
+python3 tools/rig.py check                 # kf_tool.py check → 点検の欄へ
+python3 tools/rig.py shot out.png          # 画面のモデルの所を撮る(CDP 9477 の Chrome の studio のタブ)
+```
+
+別のポートは `--port 8792`(か `RIG_PORT`)。`solve` `check` `shot` は uv を使う。`solve` / `check` の形の計算は前と同じく Chrome(9477)の index.html のタブの中の、画面に出さないパペットでする。確認の絵 `docs/qa/studio/studio_sheet.png`。
+
 ## 素材の書き出し
 
 ```
