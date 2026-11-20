@@ -1,0 +1,157 @@
+# ===== track.py =====
+import sys, glob, json, subprocess
+import numpy as np, cv2
+D = sys.argv[1]; V = sys.argv[2]
+ts = np.array([float(x) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', V], capture_output=True, text=True).stdout.split()])
+files = sorted(glob.glob(D + '/f*.png')); ts = ts[:len(files)]
+imgs = [cv2.cvtColor(cv2.imread(f), cv2.COLOR_BGR2GRAY) for f in files]
+regions = {  # x0, y0, x1, y1(0 コマ目)
+ '顔(鼻・口・頬)': (175, 262, 315, 320), '目(画面左)': (150, 222, 215, 262), '目(画面右)': (262, 222, 330, 262), '体(服・ネックレス)': (200, 380, 300, 470),
+ '前髪(先の線)': (160, 170, 320, 222), '横の房(顔の横・画面右)': (330, 240, 372, 330), '後ろの塊(画面右・肩の上)': (372, 250, 440, 330),
+ '毛先(画面右・下の端)': (350, 335, 440, 400), 'ツインテール(画面右)': (380, 60, 470, 200), '頭のてっぺん': (180, 40, 300, 110)}
+pts, lab = [], []
+for n, (x0, y0, x1, y1) in regions.items():
+    m = np.zeros_like(imgs[0]); m[y0:y1, x0:x1] = 255
+    c = cv2.goodFeaturesToTrack(imgs[0], 40, 0.01, 4, mask=m)
+    for p in c.reshape(-1, 2): pts.append(p); lab.append(n)
+pts = np.array(pts, np.float32); lab = np.array(lab)
+lk = dict(winSize=(21, 21), maxLevel=3, criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 30, 0.01))
+T = np.zeros((len(imgs), len(pts), 2), np.float32); T[0] = pts; ok = np.ones(len(pts), bool)
+alive = np.ones(len(pts), bool)
+for i in range(1, len(imgs)):
+    # 前のコマから追う(行って戻って 1px 以内の点だけ残す。1 度外れた点は捨てる)
+    prev = T[i - 1].reshape(-1, 1, 2).copy(); prev[np.isnan(prev)] = 0
+    p1, st, _ = cv2.calcOpticalFlowPyrLK(imgs[i - 1], imgs[i], prev, None, **lk)
+    p0, st2, _ = cv2.calcOpticalFlowPyrLK(imgs[i], imgs[i - 1], p1, None, **lk)
+    fb = np.linalg.norm((p0 - prev).reshape(-1, 2), axis=1)
+    alive &= (st.ravel() == 1) & (fb < 1.0)
+    T[i] = p1.reshape(-1, 2); T[i][~alive] = np.nan
+good = alive
+out = {'t': ts.tolist(), 'regions': {}}
+for n in regions:
+    m = (lab == n) & good
+    out['regions'][n] = {'n': int(m.sum()), 'p0': np.nanmedian(T[0][m], 0).tolist(), 'xy': np.nanmedian(T[:, m] - T[0][m], 1).tolist()}
+    print(n, '点', int(m.sum()), '動きの幅 x', np.round(np.nanpercentile(np.array(out['regions'][n]['xy'])[:, 0], [1, 99]), 1), 'y', np.round(np.nanpercentile(np.array(out['regions'][n]['xy'])[:, 1], [1, 99]), 1))
+# 髪の外の輪郭の幅: ピンクの髪の、行ごとの右の端(左は操作パネルに隠れる)
+col = [cv2.imread(f) for f in files]
+def right_edge(im, y):
+    b, g, r = [im[y - 1:y + 2, :, k].astype(int).mean(0) for k in range(3)]
+    pink = (r > 150) & (r - g > 60) & (b > 60)
+    xs = np.nonzero(pink)[0]; return float(xs.max()) if len(xs) else np.nan
+out['edge'] = {str(y): [right_edge(im, y) for im in col] for y in (150, 250, 300, 350)}
+json.dump(out, open(sys.argv[3], 'w'))
+
+# ===== sig.py =====
+import sys, glob, json
+import numpy as np, cv2
+from scipy import ndimage as ndi
+D = sys.argv[1]; tr = json.load(open(sys.argv[2])); ts = np.array(tr['t'])
+files = sorted(glob.glob(D + '/f*.png')); ts = ts[:len(files)]
+S = {k: [] for k in ('eyeLx', 'eyeLy', 'eyeRx', 'eyeRy', 'bowx', 'bowy', 'chinx', 'chiny', 'e150', 'e250', 'e300', 'e350', 'twx', 'tipx', 'tipy', 'fringe', 'topy', 'faceR', 'lockIn')}
+for f in files:
+    im = cv2.imread(f).astype(int); b, g, r = im[..., 0], im[..., 1], im[..., 2]
+    pink = (r > 150) & (r - g > 70) & (b > 60) & (b < r)           # 髪
+    skin = (r > 225) & (g > 185) & (b > 170) & (r - b < 70) & (r - g < 60)
+    dark = (r < 70) & (g < 70) & (b < 70)
+    c = [None, None]
+    for k in ('eyeLx', 'eyeLy', 'eyeRx', 'eyeRy'): S[k].append(np.nan)
+    m = dark.copy(); m[150:] = False; m[:, :270] = False; lab, n = ndi.label(ndi.binary_opening(m, np.ones((3, 3))))
+    if n:
+        sz = ndi.sum(m, lab, range(1, n + 1)); cy, cx = ndi.center_of_mass(lab == int(np.argmax(sz)) + 1); S['bowx'].append(cx); S['bowy'].append(cy)
+    else: S['bowx'].append(np.nan); S['bowy'].append(np.nan)
+    # あごの先: 顔の肌のいちばん下(黒い服の上)
+    fm = skin.copy(); fm[:200] = False; fm[380:] = False; fm[:, :120] = False; lab, n = ndi.label(fm)
+    if n:
+        sz = ndi.sum(fm, lab, range(1, n + 1)); face = lab == int(np.argmax(sz)) + 1; ys, xs = np.nonzero(face); k = ys >= ys.max() - 1
+        S['chinx'].append(xs[k].mean()); S['chiny'].append(float(ys.max()))
+        cx0, cy0 = xs[k].mean(), float(ys.max())
+        # 目: あごから上 60〜135px・左右 110px の中の、まつ毛の暗い線。あごの x で左右に分けて重心
+        lm = (r < 110) & (g < 80) & (b < 110); box = np.zeros_like(lm); box[int(cy0) - 135:int(cy0) - 60, int(cx0) - 110:int(cx0) + 110] = True; lm &= box
+        lm = ndi.binary_opening(lm, np.ones((2, 2))); ly, lx = np.nonzero(lm)
+        for kk, sel in (('eyeL', lx < cx0 - 8), ('eyeR', lx > cx0 + 8)):
+            S[kk + 'x'][-1] = lx[sel].mean() if sel.sum() > 30 else np.nan; S[kk + 'y'][-1] = ly[sel].mean() if sel.sum() > 30 else np.nan
+        S['faceR'].append(np.nan)
+    else: [S[k].append(np.nan) for k in ('chinx', 'chiny', 'faceR')]
+    for y in (150, 250, 300, 350):
+        xs = np.nonzero(pink[y - 1:y + 2].any(0))[0]; S[f'e{y}'].append(float(xs.max()) if len(xs) else np.nan)
+    xs = np.nonzero(pink[80:220].any(0))[0]; S['twx'].append(float(xs.max()))
+    band = pink[340:420, 330:]; ys, xs = np.nonzero(band); S['tipx'].append(330 + xs.mean()); S['tipy'].append(340 + float(np.percentile(ys, 98)))
+    # 前髪の先の線: 両目の間の列で、髪 → 肌 に変わる y
+    col = pink[150:260, 230:250].mean(1) > 0.5; yy = np.nonzero(col)[0]; S['fringe'].append(150 + float(yy.max()) if len(yy) else np.nan)
+    yy = np.nonzero(pink[:, 235:245].any(1))[0]; S['topy'].append(float(yy.min()))
+    S['lockIn'].append(np.nan)
+S = {k: np.array(v, float) for k, v in S.items()}
+np.savez(sys.argv[3], t=ts, **S)
+for k, v in S.items(): print(k, '無い', int(np.isnan(v).sum()), '幅', np.round(np.nanpercentile(v, [1, 50, 99]), 1) if not np.isnan(v).all() else '')
+
+# ===== ana.py =====
+import sys, json
+import numpy as np
+z = np.load(sys.argv[1]); tr = json.load(open(sys.argv[2])); t = z['t']
+tu = np.arange(0, t[-1], 1 / 60)
+def rs(v):
+    v = np.asarray(v, float); ok = ~np.isnan(v); return np.interp(tu, t[ok], v[ok])
+def sm(v, n=3): return np.convolve(np.pad(v, n, mode='edge'), np.ones(2 * n + 1) / (2 * n + 1), 'valid')
+hx = sm(rs((z['eyeLx'] + z['eyeRx']) / 2)); hy = sm(rs((z['eyeLy'] + z['eyeRy']) / 2))
+roll = sm(rs(np.degrees(np.arctan2(z['eyeRy'] - z['eyeLy'], z['eyeRx'] - z['eyeLx'])))); eyed = sm(rs(z['eyeRx'] - z['eyeLx']))
+K = lambda n, a: sm(rs(np.array(tr['regions'][n]['xy'])[:, a]))
+sig = {'あごの先 x': sm(rs(z['chinx'])), 'あごの先 y': sm(rs(z['chiny'])), '顔(鼻・口)x': K('顔(鼻・口・頬)', 0), '顔(鼻・口)y': K('顔(鼻・口・頬)', 1),
+       '前髪 x': K('前髪(先の線)', 0), '前髪 y': K('前髪(先の線)', 1), '前髪の先の線 y(色)': sm(rs(z['fringe'])),
+       '頭のてっぺんの髪 x': K('頭のてっぺん', 0), '頭のてっぺんの髪 y': K('頭のてっぺん', 1),
+       'ツインテール x': K('ツインテール(画面右)', 0), 'ツインテール y': K('ツインテール(画面右)', 1), 'ツインテールの外の端 x(色)': sm(rs(z['twx'])),
+       '後ろの塊 x': K('後ろの塊(画面右・肩の上)', 0), '後ろの塊 y': K('後ろの塊(画面右・肩の上)', 1), '髪の右の端 y250 x(色)': sm(rs(z['e250'])), '髪の右の端 y300 x(色)': sm(rs(z['e300'])),
+       '毛先 x': K('毛先(画面右・下の端)', 0), '毛先 y': K('毛先(画面右・下の端)', 1), '髪の右の端 y350 x(色)': sm(rs(z['e350'])), '体 x': K('体(服・ネックレス)', 0), '体 y': K('体(服・ネックレス)', 1)}
+print('頭(目の真ん中)x 幅', np.round(np.percentile(hx, [1, 99]) - np.median(hx), 1), 'y 幅', np.round(np.percentile(hy, [1, 99]) - np.median(hy), 1), 'かしげ(目の線の角度)幅', np.round(np.percentile(roll, [1, 50, 99]), 1), '目と目の間 幅', np.round(np.percentile(eyed, [1, 50, 99]), 1))
+print('0.25 秒ごと: 秒 / 頭 x / 頭 y / かしげ° / 目の間')
+for i in range(0, len(tu), 15): print(f'{tu[i]:.2f} {hx[i] - np.median(hx):+6.1f} {hy[i] - np.median(hy):+6.1f} {roll[i]:+5.1f} {eyed[i]:6.1f}')
+def fit(y, lags=range(-6, 25)):
+    """y ≈ ax·hx(t − lag) + ay·hy(t − lag)。遅れは残差が最小の所(コマ = 1/60 秒)"""
+    best = None; y = y - y.mean()
+    for L in lags:
+        a = slice(max(0, L), len(tu) + min(0, L)); b = slice(max(0, -L), len(tu) - max(0, L))
+        X = np.stack([hx[b] - hx[b].mean(), hy[b] - hy[b].mean()], 1); yy = y[a] - y[a].mean()
+        co, res = np.linalg.lstsq(X, yy, rcond=None)[:2]; r2 = 1 - ((yy - X @ co) ** 2).sum() / (yy ** 2).sum()
+        if best is None or r2 > best[0]: best = (r2, L, co)
+    return best
+print('\n| 所 | 頭の横の動きに対する比 | 頭の縦の動きに対する比 | 遅れ(1/60 秒のコマ・秒) | 合い具合 R² | 動きの幅 px |\n|---|---|---|---|---|---|')
+for n, y in sig.items():
+    r2, L, co = fit(y); print(f'| {n} | {co[0]:+.2f} | {co[1]:+.2f} | {L}({L / 60:.2f} 秒) | {r2:.2f} | {np.percentile(y, 99) - np.percentile(y, 1):.1f} |')
+np.savez(sys.argv[3], tu=tu, hx=hx, hy=hy, roll=roll, eyed=eyed, **{f's{i}': v for i, v in enumerate(sig.values())})
+
+# ===== ai_dyn.py =====
+"""あいを、参考動画と同じ速さ(1 Hz)・同じ大きさ(目の動き ±15px)で左右に振った時の、髪の所ごとの 比 と 遅れ(同じ式で)"""
+import sys, json, asyncio
+sys.path.insert(0, 'tools')
+import numpy as np
+from kf_cdp import Page
+async def main():
+    rig = json.load(open('models/ai4/rig.json')); SP = rig['springs']; T = rig['auto']['follow'].get('tilt', {'base': .25, 'up': 0})
+    pts = {'目の真ん中': ('eyelash', 482, 290, None), 'あごの先': ('face', 482, 419, None), '前髪(真ん中の先)': ('front hair', 482, 330, None), '頭のてっぺんの髪': ('hair top', 482, 80, None),
+           '横の房の先(画面右)': ('front hair', 604, 520, 'sideR'), '後ろの塊(画面右・首の高さ)': ('back hair', 694, 430, 'tailR'), '後ろ髪(画面右・胸の高さ)': ('back hair', 700, 650, 'tailR'), '毛先(画面右)': ('back hair', 700, 880, 'tailR')}
+    items = [[l, x, y] for l, x, y, _ in pts.values()]
+    for mode, amp, ay in (('左右に振る(横 ±0.4・1 Hz)', 0.4, 0), ('上下に振る(縦 ±0.4・1 Hz)', 0, 0.4)):
+        async with Page() as pg:
+            await pg.puppet('d', rev='HEAD'); await pg.pose('d')
+            js = ("(()=>{const p=window.__kfq['d'];p.releaseAll();p.auto=false;const I=%s,out=[];for(let i=0;i<60;i++)p.update(1/60);"
+                  "for(let i=0;i<360;i++){const s=Math.sin(i/60*2*Math.PI);const ax=%f*s,ay=%f*s;p.set('angleX',ax);p.set('angleY',ay);p.set('angleZ',-ax*%f);p.update(1/60);"
+                  "out.push([I.map(([n,x,y])=>p.pointAt(n,x,y)),p.hairState()])}return out})()") % (json.dumps(items), amp, ay, T['base'])
+            res = await pg.ev(js)
+        P = np.array([[q[:2] for q in r[0]] for r in res]); H = [r[1] for r in res]; ax = 0 if amp else 1
+        tot = {}
+        for i, (n, (l, x, y, sp)) in enumerate(pts.items()):
+            v = P[:, i, ax].copy(); st = v.copy()
+            if sp and ax == 0:
+                c = SP[sp]; fr = max(0, min(1, (y - c['rootY']) / (c['tipY'] - c['rootY']))) ** c['exp']; v = v + np.array([h[sp] for h in H]) * fr
+            tot[n] = (v, st)
+        hx = tot['目の真ん中'][0][120:]; hx = hx - hx.mean()
+        print(f"\nあい: {mode}。頭(目の真ん中)の動きの幅 ±{(hx.max() - hx.min()) / 2:.1f}px\n| 所 | 頭の動きに対する比(揺れもの込み) | 遅れ(秒) | 止まった形だけの比 |\n|---|---|---|---|")
+        for n, (v, st) in tot.items():
+            y = v[120:] - v[120:].mean(); best = None
+            for L in range(-6, 25):
+                a = slice(max(0, L), len(y) + min(0, L)); b = slice(max(0, -L), len(y) - max(0, L)); k = (hx[b] @ y[a]) / (hx[b] @ hx[b]); r2 = 1 - ((y[a] - k * hx[b]) ** 2).sum() / max(1e-9, (y[a] ** 2).sum())
+                if best is None or r2 > best[0]: best = (r2, L, k)
+            s2 = st[120:] - st[120:].mean(); ks = (hx @ s2) / (hx @ hx)
+            print(f"| {n} | {best[2]:+.2f} | {best[1] / 60:.2f} | {ks:+.2f} |")
+        print('揺れもの(毛先の振れ px の最大):', {k: round(max(abs(h[k]) for h in H[120:]), 1) for k in H[0]})
+asyncio.run(main())
+
