@@ -1194,16 +1194,17 @@ def cmd_pupil(args):
         return (sg * o[f][0] * 100, sg * o[a][0] * 100)
     print("瞳孔の中心 − 黒目の箱の中心(黒目の幅の %)。横・斜め: 向いている方向 +、「向いている側の目 / 反対側の目」。正面・上下: 鼻の方 +、「画面左の目 / 画面右の目」\n")
     cols = [f"あい {rv} {tag}" for rv in revs for tag in ("キーだけ", "追従の角")]
-    print("| 向き | 見本 | " + " | ".join(cols) + " | 反対側の目: 見本との差(" + args.rev + " キーだけ / 追従の角) |\n|---|---|" + "---|" * (len(cols) + 1))
+    print("| 向き | 見本 | " + " | ".join(cols) + " | 反対側の目: 見本との差(" + args.rev + " キーだけ / 追従の角) | 反対側の目の値(小数つき) |\n|---|---|" + "---|" * (len(cols) + 2))
     fm = lambda t: "—" if t is None else f"{t[0]:+.0f} / {t[1]:+.0f}"
     for nm, key, ax, ay in PUPIL_KEYS:
         r = two(refs[nm], ax); cells = [fm(two(res[rv, nm, tag], ax)) for rv in revs for tag in ("キー", "追従の角")]; dif = "—"
+        val = " / ".join(f"{two(res[args.rev, nm, tag], ax)[1]:+.1f}" for tag in ("キー", "追従の角")) if ax else "—"   # golden.json が読む列(kf_lab の点検 pupil)
         if ax and r is not None:
             ds = []
             for tag in ("キー", "追従の角"):
                 v = two(res[args.rev, nm, tag], ax)[1]; ng = v < 0 or abs(v - r[1]) > tol; bad += ng; ds.append(f"{v - r[1]:+.0f}" + (" ×" if ng else ""))
             dif = " / ".join(ds)
-        print(f"| {nm} | {fm(r)} | " + " | ".join(cells) + f" | {dif} |")
+        print(f"| {nm} | {fm(r)} | " + " | ".join(cells) + f" | {dif} | {val} |")
     print(f"\n{args.rev}: 決まり(反対側の目の瞳孔が 0 以上 = 向いている方向寄り・見本との差 {tol:g}% 以内)から外れた所 = {bad} 個")
     if bad: sys.exit(1)
 
