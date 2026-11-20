@@ -53,6 +53,9 @@ puppet.update(dt); puppet.render();
 - `head.turn`(ai4 から): 擬似 3D の首振り。Live2D のキーフォームと同じで、`keys` = [元の位置, angleX/Y が 1 の時の位置](頭の楕円 `ell` の半径を 1 とした座標)の間をつなぐ。肌・髪・耳・首は網ごと写し、目・眉・鼻・口・頬の赤みは `sticker`(形を保ったまま位置だけ動く。手前の目は `nearEye` 倍、奥の目は `farEye` [横, 縦] 倍)。数字は目標の動画を測って決めた(`docs/qa/headturn/measure.md`)。役ごとの `ell`(髪は一回り大きい殻)・`keys`・`soft`(髪: 縮みをならす)は `roles` に。`head.turn` が無いモデルは前の視差のまま
 - ai4 の首振りの数字は、じゅんの見本 4 枚(`source/angle_refs`)を測って合わせた(`docs/qa/headturn/refs_measure.md`)。首は `pinchUp`(上を向くとあごの下で細く)と `bendTop`(左右で上の端だけあごの方へ)
 - 紐など服の部品は `tools/split_strings.py` で切り出し、ばねに `drive`(揺らす元の役)と `drivePoint` を書くと頭の動きに遅れて揺れる
+- `visemes`(ai4): 口パクの絵(mesh-avatar-studio で描いた あ・半開きのあ・い・お)。mouthOpen が `minOpen` 未満は閉じ口、上は母音の絵 1 枚に重ねずに入れ替える。母音は `puppet.setVowel('a'|'i'|'u'|'e'|'o')`(u は お を細く、e は 半開きのあ を広く)。画面では母音のボタンと a/i/u/e/o のキー
+- `brows`(ai4): 表情の `brow: { y, tilt }` で眉のレイヤーを上下・傾ける(+tilt で眉頭が下がる)
+- ai4 の `m_*` のレイヤーは `python3 tools/import_mesh_expr.py` で mesh-avatar-studio の projects/ai から作る(元の絵と ai4 は同じ絵の 0.4231 倍。確認の絵は `docs/qa/mouth_expr/`)
 - `springs`: 髪のばね。`hz` 揺れの速さ、`damping`、`gain` 首の動きへの反応、`maxPx` 最大の振れ、`pin` 服より下は止める、`idlePx` 自動の時のそよぎ
 - `auto`: 呼吸の周期・まばたきの間隔・首のゆらぎ・目線の予定・追従のなめらかさ
 

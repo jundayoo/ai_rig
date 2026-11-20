@@ -138,6 +138,36 @@
    "opacity": 1.0
   },
   {
+   "name": "m_eyes_half",
+   "file": "layers/m_eyes_half.png",
+   "x": 367,
+   "y": 253,
+   "w": 231,
+   "h": 77,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_eyes_sad",
+   "file": "layers/m_eyes_sad.png",
+   "x": 367,
+   "y": 253,
+   "w": 231,
+   "h": 77,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_eyes_surprise",
+   "file": "layers/m_eyes_surprise.png",
+   "x": 367,
+   "y": 253,
+   "w": 231,
+   "h": 77,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "eyebrow",
    "file": "layers/eyebrow.png",
    "x": 367,
@@ -254,6 +284,66 @@
    "y": 364,
    "w": 44,
    "h": 27,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_a",
+   "file": "layers/m_mouth_a.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_a_half",
+   "file": "layers/m_mouth_a_half.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_i",
+   "file": "layers/m_mouth_i.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_o",
+   "file": "layers/m_mouth_o.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_angry",
+   "file": "layers/m_mouth_angry.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_sad",
+   "file": "layers/m_mouth_sad.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
    "visible": true,
    "opacity": 1.0
   },

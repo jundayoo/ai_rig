@@ -187,6 +187,9 @@ export class Puppet {
     this._initGL();
     this._buildLayers(images);
     this._buildStickers(images);
+    // 眉を表情ごとに動かす(rig.json の brows)。口パクの母音(rig.json の visemes)
+    this._browCfg = rig.brows ? this.byName[rig.brows.layer]?.cfg : null;
+    this.vowel = 'a';
     this.reset(opts.seed ?? 1);
   }
 
@@ -205,6 +208,9 @@ export class Puppet {
   // 表情(rig.json の expressions の名前)。null でふつうの顔。切り替えはふわっと(exprTau 秒)
   setExpression(name) { this.exprTarget = name && this.rig.expressions?.[name] ? name : null; }
   get expression() { return this.exprTarget; }
+
+  // 口パクの母音(a / i / u / e / o)。開き具合は mouthOpen。rig.json に visemes がある時だけ効く
+  setVowel(v) { if (this.rig.visemes?.shapes[v]) this.vowel = v; }
 
   // マウス追従: x,y は -1..1(右・上が +)。null で離す
   lookAt(x, y) {
@@ -499,7 +505,7 @@ export class Puppet {
     const r = this.rig, v = values, E = r.eyes, M = r.mouth;
     const ang = (r.head.angleZ.deg * v.angleZ) * Math.PI / 180;
     const eyeScale = (o) => lerp(E.minScale, 1, o);
-    return {
+    const S = {
       v,
       cx: r.head.center[0], cy: r.head.center[1], hw: r.head.halfSize[0], hh: r.head.halfSize[1],
       ax: v.angleX, ay: v.angleY,
@@ -510,6 +516,21 @@ export class Puppet {
       irisX: v.eyeX * E.iris.px[0], irisY: -v.eyeY * E.iris.px[1],
       mouthScale: lerp(M.minScale, 1, v.mouthOpen),
     };
+    // 口パク: 今の母音と開き具合で出す絵を 1 枚決める(閉じている時は null)
+    const V = r.visemes;
+    S.vis = null;
+    if (V && v.mouthOpen >= V.minOpen) {
+      const key = this.vowel === 'a' && v.mouthOpen < V.fullAt ? 'aHalf' : this.vowel;
+      const sh = V.shapes[key];
+      S.vis = { layer: sh.layer, squash: clamp(v.mouthOpen / sh.ref, V.squash[0], V.squash[1]), width: sh.width };
+    }
+    // 眉: 表情の重みで混ぜる
+    S.browY = 0; S.browTilt = 0;
+    for (const [n, e] of Object.entries(r.expressions || {})) {
+      const w = this.exprW?.[n] || 0;
+      if (e.brow && w) { S.browY += (e.brow.y || 0) * w; S.browTilt += (e.brow.tilt || 0) * w; }
+    }
+    return S;
   }
 
   _breathDy(y, S) {
@@ -535,6 +556,21 @@ export class Puppet {
       y = E.lineY + (y - E.lineY) * s;
     }
     if (c.mouth) y = r.mouth.anchorY + (y - r.mouth.anchorY) * S.mouthScale;
+    // 口パクの絵: 口の中(area の楕円)だけ縦に伸び縮み・横に幅を変える。縁の肌は動かさない
+    if (c.viseme && S.vis) {
+      const V = r.visemes, [acx, acy, arx, ary] = V.area;
+      const inner = 1 - smooth(0.55, 0.95, Math.hypot((x - acx) / arx, (y - acy) / ary));
+      if (inner > 0) {
+        y = V.lineY + (y - V.lineY) * (1 + (S.vis.squash - 1) * inner);
+        x = acx + (x - acx) * (1 + (S.vis.width - 1) * inner);
+      }
+    }
+    // 眉: 上下(y)と、左右それぞれの中心まわりの傾き(+ で眉頭が下がる)
+    if (c === this._browCfg && (S.browY || S.browTilt)) {
+      const B = r.brows, R = x >= B.splitX, ctr = B.centers[R ? 1 : 0];
+      const inward = (x - ctr[0]) * (R ? -1 : 1);
+      y += inward * Math.tan(S.browTilt * Math.PI / 180) - S.browY;
+    }
     // 体(呼吸)
     const bx = x, by = y + this._breathDy(y, S);
     const w = this._headWeight(c, y);
@@ -718,7 +754,35 @@ export class Puppet {
   }
 
   _layerAlpha(L, S) {
+    const V = this.rig.visemes;
+    if (V) {
+      // 口パクの絵は重ねずに入れ替える(選ばれた 1 枚だけ。表情が出す絵はそのまま)
+      if (L.cfg.viseme) {
+        const gate = 1 - this._exprHide(V.gate);
+        const talk = S.vis && S.vis.layer === L.name ? gate : 0;
+        return Math.max(talk, this._exprShow(L.name));
+      }
+      const talking = S.vis && this._exprHide(V.gate) < 0.5;
+      if (V.replace.includes(L.name)) {
+        // 元の閉じ口は口パクの絵が出ていない時だけ。元の開いた口は使わない
+        if (L.name !== V.replace[0]) return 0;
+        return talking ? 0 : (L.meta.opacity ?? 1) * this._exprMul(L.name);
+      }
+      if (V.closedOnly.includes(L.name) && talking) return 0;
+    }
     return this._baseAlpha(L, S) * this._exprMul(L.name);
+  }
+
+  // 表情でそのレイヤーを出す重み(show に入っている表情の重みの最大)と、消す重み
+  _exprShow(name) {
+    let w = 0;
+    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (e.show?.includes(name)) w = Math.max(w, this.exprW[n] || 0);
+    return w;
+  }
+  _exprHide(name) {
+    let w = 0;
+    for (const [n, e] of Object.entries(this.rig.expressions || {})) if (e.hide?.includes(name)) w = Math.max(w, this.exprW[n] || 0);
+    return w;
   }
 
   _baseAlpha(L, S) {

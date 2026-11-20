@@ -41,6 +41,7 @@
     <button id="release">手動の値を解除</button>
   </div>
   <div class="btns" id="exprs"></div>
+  <div class="btns" id="vowels"></div>
   <div class="group" id="sliders"></div>
   <div class="group">
     <div class="btns" id="bgs"></div>
@@ -127,13 +128,36 @@ const exprBox = document.getElementById('exprs');
 const exprNames = [null, ...Object.keys(puppet.rig.expressions || {})];
 const exprBtns = exprNames.map((n, i) => {
   const b = document.createElement('button');
-  b.textContent = `${i} ${n ? (puppet.rig.expressions[n].label || n) : 'ふつう'}`;
+  b.textContent = `${i < 10 ? i : '-'} ${n ? (puppet.rig.expressions[n].label || n) : 'ふつう'}`;
   b.onclick = () => puppet.setExpression(n);
   exprBox.appendChild(b);
   return b;
 });
 if (exprNames.length < 2) exprBox.remove();
-addEventListener('keydown', (e) => { const i = +e.key; if (e.key >= '0' && i < exprNames.length) puppet.setExpression(exprNames[i]); });
+addEventListener('keydown', (e) => {
+  const i = e.key === '-' ? 10 : +e.key;
+  if ((e.key === '-' || (e.key >= '0' && e.key <= '9')) && i < exprNames.length) puppet.setExpression(exprNames[i]);
+  if (VOWELS[e.key]) sayVowel(e.key);
+});
+// 口パクの母音のボタン(rig.json に visemes がある時だけ)。押すと母音を変えて口を開ける。マイクの間は形だけ変わる
+const VOWELS = puppet.rig.visemes ? { a: 'あ', i: 'い', u: 'う', e: 'え', o: 'お' } : {};
+const vowelBox = document.getElementById('vowels');
+function sayVowel(v) {
+  puppet.setVowel(v);
+  if (!mic) puppet.set('mouthOpen', 0.9);
+}
+if (puppet.rig.visemes) {
+  const close = document.createElement('button');
+  close.textContent = '口 閉じる';
+  close.onclick = () => { if (!mic) puppet.release('mouthOpen'); };
+  vowelBox.appendChild(close);
+  for (const [v, label] of Object.entries(VOWELS)) {
+    const b = document.createElement('button');
+    b.textContent = `${v} ${label}`;
+    b.onclick = () => sayVowel(v);
+    vowelBox.appendChild(b);
+  }
+} else vowelBox.remove();
 if (q.get('expr')) puppet.setExpression(q.get('expr'));
 const bgs = document.getElementById('bgs');
 for (const [name, c] of Object.entries(BGS)) {
@@ -163,6 +187,7 @@ async function startMic() {
     an.fftSize = 1024;
     src.connect(an);
     mic = { stream, ac, an, buf: new Float32Array(an.fftSize), level: 0 };
+    puppet.setVowel?.('a');   // マイクは大きさだけ(あ系)
     btnMic.classList.add('on');
   } catch (e) { console.warn('マイクを使えません', e); }
 }

@@ -267,6 +267,41 @@
   "string-l": {
    "role": "string",
    "spring": "strL"
+  },
+  "m_eyes_half": {
+   "role": "feature"
+  },
+  "m_eyes_sad": {
+   "role": "feature"
+  },
+  "m_eyes_surprise": {
+   "role": "feature"
+  },
+  "m_mouth_a": {
+   "role": "mouth",
+   "viseme": true,
+   "cell": 4
+  },
+  "m_mouth_a_half": {
+   "role": "mouth",
+   "viseme": true,
+   "cell": 4
+  },
+  "m_mouth_i": {
+   "role": "mouth",
+   "viseme": true,
+   "cell": 4
+  },
+  "m_mouth_o": {
+   "role": "mouth",
+   "viseme": true,
+   "cell": 4
+  },
+  "m_mouth_angry": {
+   "role": "mouth"
+  },
+  "m_mouth_sad": {
+   "role": "mouth"
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -374,6 +409,64 @@
     "mouth_close",
     "mouth_open"
    ]
+  },
+  "angry": {
+   "label": "おこ",
+   "show": [
+    "m_eyes_half",
+    "m_mouth_angry"
+   ],
+   "hide": [
+    "eyewhite",
+    "irides",
+    "eyelash",
+    "eye_close-r",
+    "eye_close-l",
+    "mouth_close"
+   ],
+   "brow": {
+    "y": -1.6,
+    "tilt": 5.9
+   }
+  },
+  "sad2": {
+   "label": "しょんぼり2",
+   "show": [
+    "m_eyes_sad",
+    "m_mouth_sad"
+   ],
+   "hide": [
+    "eyewhite",
+    "irides",
+    "eyelash",
+    "eye_close-r",
+    "eye_close-l",
+    "mouth_close"
+   ],
+   "brow": {
+    "y": -0.6,
+    "tilt": -5.5
+   }
+  },
+  "surprise2": {
+   "label": "びっくり2",
+   "show": [
+    "m_eyes_surprise",
+    "m_mouth_o"
+   ],
+   "hide": [
+    "eyewhite",
+    "irides",
+    "eyelash",
+    "eye_close-r",
+    "eye_close-l",
+    "mouth_close",
+    "mouth_open"
+   ],
+   "brow": {
+    "y": 3.0,
+    "tilt": 0
+   }
   }
  },
  "reviewParents": {},
@@ -514,5 +607,77 @@
    "idleSeconds": 3.0
   }
  },
- "_stringDoc": "パーカーの紐(tools/split_strings.py で切り出し)。根元は服に固定、drive の役(頭)の動きに遅れて揺れる。左右で周期をずらす"
+ "_stringDoc": "パーカーの紐(tools/split_strings.py で切り出し)。根元は服に固定、drive の役(頭)の動きに遅れて揺れる。左右で周期をずらす",
+ "_visemeDoc": "口パク(mesh-avatar-studio で描いた口)。mouthOpen が minOpen 未満は閉じ口、上は母音の絵に重ねずに入れ替える。a は fullAt 未満で半開き。u は o を細く、e は半開きの a を広く(mesh と同じ)。絵の中(area の楕円)だけ mouthOpen/ref 倍に縦に伸び縮み。replace の口(ai4 の元の閉じ口・開いた口)は使わない。closedOnly は表情の閉じ口で、喋っている間は消える。mouth_open を hide する表情(にっこり・おっ 等)の間は口パクの絵は出ない",
+ "visemes": {
+  "minOpen": 0.16,
+  "fullAt": 0.6,
+  "squash": [
+   0.5,
+   1.1
+  ],
+  "lineY": 367.0,
+  "area": [
+   481.35,
+   369.14,
+   26.23,
+   13.54
+  ],
+  "shapes": {
+   "a": {
+    "layer": "m_mouth_a",
+    "ref": 0.9,
+    "width": 1
+   },
+   "aHalf": {
+    "layer": "m_mouth_a_half",
+    "ref": 0.55,
+    "width": 1
+   },
+   "i": {
+    "layer": "m_mouth_i",
+    "ref": 0.55,
+    "width": 1
+   },
+   "e": {
+    "layer": "m_mouth_a_half",
+    "ref": 0.65,
+    "width": 1.06
+   },
+   "o": {
+    "layer": "m_mouth_o",
+    "ref": 0.75,
+    "width": 1
+   },
+   "u": {
+    "layer": "m_mouth_o",
+    "ref": 0.75,
+    "width": 0.78
+   }
+  },
+  "replace": [
+   "mouth_close",
+   "mouth_open"
+  ],
+  "closedOnly": [
+   "m_mouth_angry",
+   "m_mouth_sad"
+  ],
+  "gate": "mouth_open"
+ },
+ "_browDoc": "表情ごとの眉の動き(mesh の browY・browAngle と同じ考え方)。y = 上へ px、tilt = 度(+ で眉頭が下がる=怒り、- で眉頭が上がる=困り)。左右の眉をそれぞれ centers のまわりで傾ける(mesh は 2 本まとめて 1 つの角度で傾けていたが、ai4 は眉が 1 枚の別レイヤーなので左右を鏡写しにした)",
+ "brows": {
+  "layer": "eyebrow",
+  "splitX": 482,
+  "centers": [
+   [
+    412,
+    240
+   ],
+   [
+    550,
+    240
+   ]
+  ]
+ }
 }
