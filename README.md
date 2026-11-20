@@ -63,6 +63,30 @@ puppet.update(dt); puppet.render();
 - `springs`: 髪のばね。`hz` 揺れの速さ、`damping`、`gain` 首の動きへの反応、`maxPx` 最大の振れ、`pin` 服より下は止める、`idlePx` 自動の時のそよぎ
 - `auto`: 呼吸の周期・まばたきの間隔・首のゆらぎ・目線の予定・追従のなめらかさ
 
+## 首振り(ai4): パーツごとのデフォーマとキーフォーム
+
+ai4 の首振り(angleX / angleY)は、Cubism と同じ考え方の「パーツごとの形」で動かす。rig.json の `"cubism": "cubism.json"` が入口(この行を消すと前の小さい視差に戻る)。
+
+- 仕組み(`runtime/puppet.js` の `_buildKf` / `_kfPoint`): レイヤーは親のデフォーマに入り、デフォーマは親子にできる
+  - `warp` = 格子(`box` `cols` `rows`)。`forms["ax,ay"]` = angleX, angleY がその値の時の、格子の点のずれ
+  - `rotation` = 支点まわりの回転(`pivot`、`forms` の `angle` `dx` `dy` `scale`)
+  - キーは -1 / 0 / +1。間は折れ線ではなく形を保つ 3 次(PCHIP)でつなぐので、正面を通る時に動きの角が出ない。無い斜めのキーは 2 軸の足し合わせ
+  - `parts[レイヤー]` に `deformer` のほか、キーごとの濃さ `alpha` と描く順 `order`(数字か `"above:レイヤー名"`)
+  - 表情・目(irisFx)・口パク・ぷくー顔は、デフォーマの前(絵の元の位置)でかかるので、そのまま横を向く。ばねを振る元の動きは前と同じ式(揺れ方は変えない)
+- 形は手でいじらず、見本 4 枚(`source/angle_refs`)から解く: `tools/kf_tool.py build`
+  - 見本と正面の見本から、目の箱・鼻・口・あごの先・あごの線・髪と肌の境目を自動で拾う(`tools/kf_detect.py`。色のクラス分け)
+  - 手で読んだ目印・止める点・デフォーマの並びは `models/ai4/keyforms.src.json`(これが元。`cubism.json` は作られる物)
+  - パーツごとの格子を最小二乗で解く(目印を通り、間はなめらか)。あごの線と髪の境目は、近い点どうしを合わせ直しながらくり返す
+  - `check` = 本物のパペットで目印のずれ(px)の表と、折り返し(網の裏返り・つぶれ)の点検。`match` = 見本とあいを色のクラス分けの絵で並べる
+- 描き足し: `tools/kf_hidden.py`(下を向いて前髪が下がった時に空く所 = 頭のてっぺんの髪 `hair top`。Codex の image_gen で描き、前髪のすぐ下の層に入れる。正面では前髪の下に全部隠れる)
+- 表情の目の絵の外の端の髪の切れ端は `tools/kf_trim_eye_patches.py` で消してある(`import_mesh_expr.py` で作り直したら流し直す)
+- 確認: `tools/kf_qa.py video / sheet / alive` → `docs/qa/cubism/`(前後の動画・要所のコマ・振り子とまばたきの点検)。撮る・測るのは画面に出さないパペット(`tools/kf_cdp.py`)なので、開いている画面は変わらない
+
+```
+uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py build
+uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_qa.py sheet --out docs/qa/cubism/sheet.png
+```
+
 ## 素材の書き出し
 
 ```

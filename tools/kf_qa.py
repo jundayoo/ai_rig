@@ -69,10 +69,10 @@ async def video(args):
             await pg.pose(k)
         for n, (ax, ay) in enumerate(traj):
             tiles = []
-            for k, name in (("before", "前(小さい視差)"), ("after", "後(パーツごとのキーフォーム)")):
+            for k, name in (("before", "前"), ("after", "後")):
                 await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];p.set('angleX',{ax});p.set('angleY',{ay});p.update(1/30);return 1}})()")
                 im = (await pg.shot(k, scale)).convert("RGB").crop(crop)
-                tiles.append(label(im, f"{name}  angleX {ax:+.2f}  angleY {ay:+.2f}"))
+                tiles.append(label(im, f"{name}  X {ax:+.2f}  Y {ay:+.2f}", size=20))
             fr = Image.new("RGB", (tiles[0].width * 2, tiles[0].height), (255, 255, 255))
             fr.paste(tiles[0], (0, 0)); fr.paste(tiles[1], (tiles[0].width, 0))
             fr.save(tmp / f"f{n:04d}.png")

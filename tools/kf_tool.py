@@ -184,7 +184,12 @@ async def rig_rest(pg, info):
         ys, xs = np.nonzero(m)
         b = [float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)]
         g[f"eye{side}"] = {"box": b, "c": [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], "w": b[2] - b[0], "h": b[3] - b[1]}
-    g["jaw_rest"] = edge_points(info.alpha("face") > 128)
+    # あごの線(顔の絵の縁)。見本の線は「肌の色のいちばん外」で拾うので、あいの絵も線の太さの分だけ内側の縁を使う
+    # (何 px 内側かは、正面の絵で色から拾ったあごの線にいちばん合う値を選ぶ)
+    fa = info.alpha("face") > 128
+    best = min(range(5), key=lambda k: cKDTree(edge_points(ndi.binary_erosion(fa, iterations=k) if k else fa)).query(g["jaw"])[0].mean())
+    g["jaw_rest"] = edge_points(ndi.binary_erosion(fa, iterations=best) if best else fa)
+    g["jaw_inset"] = best
     g["hair_rest"] = edge_points(info.alpha("front hair") > 128)
     return g
 
