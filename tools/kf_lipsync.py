@@ -45,7 +45,7 @@ PRO_NAME = "プロの型"
 
 def soft_opt(lv):
     """--softs の 1 つ("0"・"1"・"2"・"pro")→ lipsync.js の設定"""
-    return {"style": "pro"} if lv == "pro" else {"soft": int(lv)}
+    return {"style": "pro"} if lv == "pro" else {"style": "own", "soft": int(lv)}
 
 
 OPT = {}    # --opt で runtime/lipsync.js の設定を上書きして試す(例: --opt '{"minHold":0.1}')
