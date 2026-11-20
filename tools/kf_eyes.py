@@ -1206,7 +1206,18 @@ def cmd_pupil(args):
             dif = " / ".join(ds)
         print(f"| {nm} | {fm(r)} | " + " | ".join(cells) + f" | {dif} | {val} |")
     print(f"\n{args.rev}: 決まり(反対側の目の瞳孔が 0 以上 = 向いている方向寄り・見本との差 {tol:g}% 以内)から外れた所 = {bad} 個")
-    if bad: sys.exit(1)
+    # 縦(F33): 下を向いた時に、瞳孔が黒目の中で上へ寄っていないか。マウス追従の角は、下目線で黒目が下まぶたに切れて黒目の箱が変わるので参考(決まりはキーだけで見る)
+    vt = lambda o: None if o is None else (o["L"][1] * 100, o["R"][1] * 100)
+    print("\n瞳孔の縦の位置: 瞳孔の中心 − 黒目の箱の中心(黒目の高さの %。下 +)。「画面左の目 / 画面右の目」。かっこ = 正面からの動き\n")
+    print("| 向き | 見本 | " + " | ".join(cols) + " |\n|---|---|" + "---|" * len(cols)); badv = 0
+    fv = lambda t, t0: "—" if t is None else f"{t[0]:+.0f} / {t[1]:+.0f}({t[0] - t0[0]:+.0f} / {t[1] - t0[1]:+.0f})"
+    for nm, key, ax, ay in PUPIL_KEYS:
+        cells = [fv(vt(res[rv, nm, tag]), vt(res[rv, "正面", tag])) for rv in revs for tag in ("キー", "追従の角")]
+        if ay < 0:
+            v, v0 = vt(res[args.rev, nm, "キー"]), vt(res[args.rev, "正面", "キー"]); badv += sum(v[i] - v0[i] < -args.vtol for i in (0, 1))
+        print(f"| {nm} | {fv(vt(refs[nm]), vt(refs['正面']))} | " + " | ".join(cells) + " |")
+    print(f"\n{args.rev}: 決まり(下・右下・左下のキーで、瞳孔が正面より {args.vtol:g}% を超えて上へ寄らない。両目)から外れた所 = {badv} 個")
+    if bad or badv: sys.exit(1)
 
 
 def main():
@@ -1215,7 +1226,7 @@ def main():
     sub.add_parser("video")
     pp = sub.add_parser("puppet"); pp.add_argument("--rev", default="HEAD"); pp.add_argument("--model", default="ai4")
     sub.add_parser("report")
-    pu = sub.add_parser("pupil"); pu.add_argument("--rev", default="work"); pu.add_argument("--before"); pu.add_argument("--model", default="ai4"); pu.add_argument("--tol", type=float, default=10)
+    pu = sub.add_parser("pupil"); pu.add_argument("--rev", default="work"); pu.add_argument("--before"); pu.add_argument("--model", default="ai4"); pu.add_argument("--tol", type=float, default=10); pu.add_argument("--vtol", type=float, default=4)
     args = ap.parse_args()
     {"video": cmd_video, "puppet": cmd_puppet, "report": cmd_report, "pupil": cmd_pupil}[args.cmd](args)
 

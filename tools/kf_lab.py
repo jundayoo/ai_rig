@@ -132,7 +132,7 @@ def run_check(name, rev, model="ai4", log=None):
                     finally: sys.argv = argv
                 elif name == "pupil":
                     import kf_eyes
-                    try: kf_eyes.cmd_pupil(Namespace(before=None, rev="work" if rev in WORK else rev, model=model, tol=10))
+                    try: kf_eyes.cmd_pupil(Namespace(before=None, rev="work" if rev in WORK else rev, model=model, tol=10, vtol=4))
                     except SystemExit: pass
                 else:
                     asyncio.run(getattr(kf_qa, name)(Namespace(before=None, out="out.png", keep=None)))
