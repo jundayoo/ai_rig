@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""commit の前の点検を、1 コマンドで全部流して、1 枚の表にまとめる道具。
+
+  python3 tools/kf_health.py                              # 全部(ブラウザを使う重い点検も。数分かかる)
+  python3 tools/kf_health.py --quick                      # 構文・テスト・親子の木だけ(ブラウザを使わない軽い点検)
+  python3 tools/kf_health.py --before <版>                # 前の版との絵の差(kf_pixdiff)も、知らせとして足す
+  python3 tools/kf_health.py --models ai4,ai4t            # 体の点検・紐の揺れ・絵の差を見るモデル(省くと models/ の下で body.src.json があるもの)
+
+- この道具自身は標準ライブラリだけで動く。中で、ほかの道具を `uv run ... python tools/kf_xxx.py` で 1 つずつ順に呼ぶ(同時には流さない)
+- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・絵の足りない所の判定の試し
+- 1 つ失敗しても、残りは最後まで流す。各コマンドは 10 分で時間切れ(外れ扱い)
+- 最後に表を出す。外れが 1 個でもあれば終了コード 1。外れた物は、その道具の出力の最後の 15 行を表の後に出す
+- 前の版との絵の差は「知らせ」だけで、合否にしない
+- リポジトリのルートに関係なく動く(この道具の 1 つ上のフォルダで流す)
+"""
+import argparse, re, subprocess, sys, tempfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TIMEOUT = 600
+UV = ["uv", "run", "-q", "--with", "websockets", "--with", "pillow", "--with", "numpy", "--with", "scipy", "--with", "opencv-python-headless", "python"]
+
+
+def run(cmd):
+    """(終了コード, 出力, 時間切れか)。標準出力と標準エラーは混ぜて取る"""
+    try:
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT)
+        return p.returncode, (p.stdout or "") + (p.stderr or ""), False
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        return -1, out, True
+    except FileNotFoundError as e:
+        return 127, f"コマンドが見つからない: {e}", False
+
+
+def lines_of(out):
+    return [l for l in out.splitlines() if l.strip()]
+
+
+def last_line(out):
+    ls = lines_of(out)
+    return ls[-1].strip() if ls else "(出力なし)"
+
+
+def head60(s):
+    return s.strip()[:60]
+
+
+def py(tool, *args):
+    return UV + [f"tools/{tool}", *args]
+
+
+# 項目ごとに (名前, 呼ぶ関数)。関数は (結果, 一言, 出力, 時間切れか) を返す。結果 = "OK" / "外れ" / "知らせ"
+def check_syntax():
+    files = sorted((ROOT / "runtime").rglob("*.js"))
+    if not files:
+        return "外れ", "runtime に .js が無い", "", False
+    t0 = time.time(); outs = []; bad = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, f in enumerate(files):
+            dst = Path(tmp) / f"{i}_{f.stem}.mjs"
+            dst.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+            rc, out, to = run(["node", "--check", str(dst)])
+            if rc != 0:
+                bad += 1
+                outs.append(f"[{f.relative_to(ROOT)}] 終了コード {rc}{'(時間切れ)' if to else ''}\n{out}")
+    if bad:
+        return "外れ", f"{len(files)} 本のうち {bad} 本が構文エラー", "\n".join(outs), False
+    return "OK", f"{len(files)} 本", "", False
+
+
+def check_tests():
+    tests = sorted((ROOT / "tests").glob("*.mjs"))
+    rc, out, to = run(["node", "--test", *[str(t.relative_to(ROOT)) for t in tests]])
+    p = re.search(r"^\D*(?:ℹ )?pass (\d+)", out, re.M); f = re.search(r"^\D*(?:ℹ )?fail (\d+)", out, re.M)
+    note = f"pass {p.group(1) if p else '?'}・fail {f.group(1) if f else '?'}"
+    if to: return "外れ", "時間切れ", out, True
+    ok = rc == 0 and f is not None and f.group(1) == "0"
+    return ("OK" if ok else "外れ"), note, out, False
+
+
+def check_golden():
+    rc, out, to = run(py("kf_golden.py", "check", "--rev", "work"))
+    last = last_line(out)
+    if to: return "外れ", "時間切れ", out, True
+    ok = rc == 0 and "崩れ 0 個" in last and "測れない 0 個" in last
+    return ("OK" if ok else "外れ"), last, out, False
+
+
+def bad_rows(out):
+    rows = [l.strip() for l in out.splitlines() if "← 外れ" in l]
+    return head60(rows[0]) + (f" ほか {len(rows) - 1} 行" if len(rows) > 1 else "") if rows else None
+
+
+def check_body(sub, model):
+    rc, out, to = run(py("kf_body.py", sub, "--model", model))
+    if to: return "外れ", "時間切れ", out, True
+    row = bad_rows(out)
+    if rc == 0: return "OK", row or last_line(out)[:60], out, False
+    return "外れ", row or f"終了コード {rc}: {last_line(out)[:50]}", out, False
+
+
+def check_tree():
+    rc, out, to = run(py("kf_tool.py", "tree"))
+    if to: return "外れ", "時間切れ", out, True
+    n = 0; odd_none = None; sec = None
+    for l in out.splitlines():
+        if l.startswith("まだ木に入っていない物"):
+            sec = "out"; continue
+        if l.startswith("公式と違う伝わり方"):
+            odd_none = l.rstrip().endswith("なし"); sec = "odd"; continue
+        if l.strip() and not l.startswith("- "): sec = None if not l.startswith(" ") else sec
+        if sec == "out" and l.startswith("- "): n += 1
+    note = f"木の外 {n} 行・公式と違う伝わり方 " + ("なし" if odd_none else "あり" if odd_none is False else "(行が見つからない)")
+    return ("OK" if rc == 0 else "外れ"), note, out, False
+
+
+def check_reveal():
+    rc, out, to = run(py("kf_reveal.py", "judge", "--model", "ai4", "--selftest"))
+    if to: return "外れ", "時間切れ", out, True
+    row = next((l for l in out.splitlines() if "判定の試し" in l), None)
+    return ("OK" if rc == 0 else "外れ"), head60(row) if row else "(「判定の試し」の行なし)", out, False
+
+
+def check_pixdiff(rev, model):
+    rc, out, to = run(py("kf_pixdiff.py", rev, model))
+    if to: return "外れ", "時間切れ", out, True
+    return ("知らせ" if rc == 0 else "外れ"), last_line(out), out, False
+
+
+def main():
+    ap = argparse.ArgumentParser(description="commit 前の点検を全部流して表にする")
+    ap.add_argument("--quick", action="store_true", help="構文・テスト・親子の木だけ")
+    ap.add_argument("--before", help="前の版(絵の差を知らせる)")
+    ap.add_argument("--models", help="例: ai4,ai4t")
+    a = ap.parse_args()
+    if a.models:
+        models = [m.strip() for m in a.models.split(",") if m.strip()]
+    else:
+        models = sorted(p.parent.name for p in (ROOT / "models").glob("*/body.src.json"))
+
+    items = [("構文", check_syntax), ("テスト", check_tests)]
+    if not a.quick:
+        items.append(("golden", check_golden))
+        for m in models:
+            items.append((f"体の点検 {m}", lambda m=m: check_body("check", m)))
+        for m in models:
+            items.append((f"紐の揺れ {m}", lambda m=m: check_body("sway", m)))
+    items.append(("親子の木", check_tree))
+    if not a.quick:
+        items.append(("絵の足りない所の判定の試し", check_reveal))
+        if a.before:
+            for m in models:
+                items.append((f"絵の差 {a.before} {m}", lambda m=m: check_pixdiff(a.before, m)))
+
+    results = []; t_all = time.time()
+    for name, fn in items:
+        print(f"{name} … 流している", flush=True)
+        t0 = time.time()
+        try:
+            res, note, out, to = fn()
+        except Exception as e:  # 道具の側の事故も、外れとして最後まで流す
+            res, note, out, to = "外れ", f"この道具の事故: {e}", repr(e), False
+        results.append((name, res, note, out, time.time() - t0))
+
+    print("\n| 項目 | 結果(OK / 外れ / 知らせ) | 一言 | 秒 |\n|---|---|---|---|")
+    for name, res, note, _, sec in results:
+        print(f"| {name} | {res} | {note.replace('|', '/')} | {sec:.0f} |")
+    bad = [r for r in results if r[1] == "外れ"]
+    print(f"\n合計 {time.time() - t_all:.0f} 秒・外れ {len(bad)} 個", flush=True)
+    for name, _, _, out, _ in bad:
+        print(f"\n--- {name}(出力の最後の 15 行) ---")
+        print("\n".join(lines_of(out)[-15:]) or "(出力なし)")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
