@@ -2,7 +2,10 @@
 - 左右に分かれたレイヤー(eyelash-l / -r など)を 1 枚にまとめて名前を付け直す
 - 閉じ目(eye_close)と開いた口(mouth_open)を足す。絵は models/ai3 で作った物(1312x1199 の座標)を 960 に戻して使う
 - 今の口(閉じた笑顔)は mouth_close にする
-使い方: to_anime25.py <入力.psd> <出力.psd>
+使い方: to_anime25.py <入力.psd> <出力.psd> [--eye-close <絵.png>] [--mouth-open <絵.png>]
+  --eye-close / --mouth-open: 閉じ目・開いた口の絵(PSD と同じ大きさのキャンバスの RGBA の PNG。その部品だけが描いてあり、ほかは透明)。
+  新しいキャラはこれを渡す(Codex の無料生成で、顔の絵から閉じ目・開いた口を描いてもらい、その部品だけを切り出す)。
+  渡さない時は、あい用の models/ai3 の絵を使う(あい専用)
 """
 import sys
 from pathlib import Path
@@ -15,7 +18,12 @@ ROOT = Path(__file__).resolve().parents[1]
 AI3 = ROOT / "models/ai3"
 SRC_W, SRC_H = 1312, 1199          # models/ai3 のキャンバス(元の絵の大きさ)
 
-src, dst = sys.argv[1], sys.argv[2]
+ARGS = sys.argv[1:]
+OPT = {}
+for flag in ("--eye-close", "--mouth-open"):
+    if flag in ARGS:
+        i = ARGS.index(flag); OPT[flag] = ARGS[i + 1]; del ARGS[i:i + 2]
+src, dst = ARGS[0], ARGS[1]
 p = PSDImage.open(src)
 W, H = p.size
 K = max(SRC_W, SRC_H) / W           # ai3 の座標 = PSD の座標 * K - (ox, oy)
@@ -27,6 +35,14 @@ def full(l):
     a = np.array(l.topil().convert("RGBA"))
     c[l.top:l.top + a.shape[0], l.left:l.left + a.shape[1]] = a
     return c
+
+
+def given(flag):
+    """引数で渡された絵(PSD と同じ大きさのキャンバスの RGBA)"""
+    a = np.array(Image.open(OPT[flag]).convert("RGBA"))
+    if a.shape[:2] != (H, W):
+        raise SystemExit(f"{flag} の絵の大きさ {a.shape[1]}x{a.shape[0]} が、PSD の {W}x{H} と違う")
+    return a
 
 
 def over(a, b):
@@ -69,11 +85,11 @@ order = [
     ("eyewhite", pair("eyewhite")),
     ("irides", pair("irides")),
     ("eyelash", pair("eyelash")),
-    ("eye_close", over(from_ai3("eye_closed-r", True), from_ai3("eye_closed-l", True))),
+    ("eye_close", given("--eye-close") if "--eye-close" in OPT else over(from_ai3("eye_closed-r", True), from_ai3("eye_closed-l", True))),
     ("eyebrow", pair("eyebrow")),
     ("nose", L["nose"]),
     ("mouth_close", L["mouth"]),
-    ("mouth_open", from_ai3("mouth_open")),
+    ("mouth_open", given("--mouth-open") if "--mouth-open" in OPT else from_ai3("mouth_open")),
     ("front hair", L["front hair"]),
 ]
 

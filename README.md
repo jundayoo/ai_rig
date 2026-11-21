@@ -135,6 +135,19 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
 - `kf_neck_jaw.py`(F07): 斜め上(右上・左上)の、あごの下と首のつなぎ目を、見本とあいで同じ物差しで測る(あごの線に沿って: つなぎ目の幅・あごの先から首の前の縁までのすき間・首の後ろの縁の上がり・耳たぶまでの距離・首の縁の見える長さ・あごの先 → 襟・影の三角、行ごとの縁の輪郭 = 後ろの縁と前の縁の位置・幅・上の端が何 px 外へ開くか)。`--before <版> [--rev <版>] --out 絵.png` = 測った所を描いた 見本 / 前 / 後、`--sheet 絵.png` = 右上・左上・上・右・追従の角の 3 段、`--graph 絵.png` = 縁の輪郭のグラフ(高さ × 位置。見本・前・後を重ねる)、`check` = 見本から許す幅の中か(外れ = 終了コード 1)。`--poses side` = 横向き(右・左)で同じ事(既定は斜め上)。あごの先の真下の行で測る `kf_neck_compare.py` の首の幅は、あごの先が首の外に出る斜めでは、つなぎ目を測れない
 - `kf_motion.py`: 四角(0 コマ目の座標)ごとに点を追い、頭に対する 比・遅れ(秒)・行き過ぎ・止まった後の揺れ残り(秒)・かしげ(度)を出す。あいのパペットにも同じ振り方(頭の振れ ÷ 目と目の間 をそろえた往復 → 止める)をさせて同じ数字を出し、`pairs` の組で並べる。他の人のモデルの動画は数字だけ(コマの絵は保存しない)。四角の例: `docs/qa/motion/x_pink_twintail_regions.json`
 
+### キャラを選ぶ(道具をほかのキャラで使う)
+
+道具は既定で あい(`models/ai4`)を見る。ほかのキャラは、コマンドの前に `AI_RIG_MODEL=<models の下の名前>` を付ける(`tools/kf_model.py`)。`--model` の引数がある道具は、それでもよい。
+
+```
+AI_RIG_MODEL=<キャラ> uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py build
+```
+
+- 見本から目印を拾う色分け(髪・瞳・肌など)と位置は、`models/<キャラ>/keyforms.src.json` の `detect` の欄に書く(書き方と既定値は `tools/kf_detect.py` の先頭。欄が無ければ、あいの値)
+- 斜めの見本(`refs.diag`)があれば、動画の解析(`goal_keys.json`)が無くても斜めのキーを解く
+- 顔の真ん中・首の支点・絵の大きさは `rig.json`(`head.center`・`head.pivot`)と `model.json`(`canvas`)から読む
+- まだ、あいの数字のまま残っている所: 測る道具の位置の数字(`docs/handover/2026-11-21_qa-coordinates.md`)
+
 ### じゅんが見る画面を更新する
 
 ```

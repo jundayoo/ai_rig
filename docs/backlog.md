@@ -10,7 +10,13 @@
 5. golden の許す幅を、版を 3〜5 個流した時の揺れから自動で決める
 
 ## いちばん先(新しいキャラの前に)
-0. **道具のあい専用の所を直す**: `kf_tool.py`・`kf_qa.py`・`kf_cdp.py`・`kf_neck_art.py` の `MODEL`(ai4 の決め打ち)を引数に・`kf_detect.classify` の色分け(あいの色)をキャラごとの設定に・測る座標を設定に・`kf_tool.py build` の斜めの段を `goal_keys.json` の有無から外す・`to_anime25.py` が ai3 の絵に頼っている所
+0. **道具のあい専用の所** = 2026-11-21 に大きい所は直した(下)。残りは、測る道具の位置の数字(docs/handover/2026-11-21_qa-coordinates.md の一覧)を `keyforms.src.json` の `qa` の欄などへ出す事・`import_mesh_expr.py` と `split_strings.py` の位置・`kf_golden.py` の最初の項目
+   - 済: キャラのフォルダは `AI_RIG_MODEL=<キャラ>`(tools/kf_model.py)。`--model` のある道具はそれでも
+   - 済: 目印を拾う色分けと位置は `keyforms.src.json` の `detect`(tools/kf_detect.py の先頭に書き方)
+   - 済: 斜めの見本があれば、動画の差(goal_keys.json)が無くても斜めを解く
+   - 済: 顔の真ん中・首の支点・絵の大きさは rig.json / model.json から読む
+   - 済: `to_anime25.py --eye-close <絵> --mouth-open <絵>`(渡さなければ、あい用の ai3 の絵)
+   - どれも、あいの結果が 1 字も変わらない事を確かめてある(build の後 models/ に差なし・golden 33 個 OK)。**別のキャラで通した事はまだ無い**
 0. **文書の古い所を直す**: docs/handover/2026-11-21_doc-discrepancies.md の 23 件(README の首振りと rig.json の節・決まり表の値・rig.json の _doc)
 
 ## 道具
