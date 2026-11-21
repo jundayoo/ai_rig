@@ -15,6 +15,8 @@
 //   rotation { parent, params, pivot: [x, y], forms: { "a,b": { angle(度。時計回りが +), dx, dy, scale } }, attach }
 //   params を省くと ["angleX", "angleY"](首の向き)。forms のキー "a,b" は、その 2 つのパラメータが -1 / 0 / +1 の時の形
 //   linear: true = キーの間を pchip でつながず、値 × 「+1 の時の形」で動かす(±1 の外でも止まらない。呼吸・体の傾きのような、値に比例する動き)
+//   plus: "名前"(ワープだけ)= 別のワープのずれを、同じ点で読んで足す。1 つのデフォーマが、2 組のパラメータのキーを持つのと同じ(首 = 首振りのキー + 体の左右・前後のキー)。
+//                順にかける親子ではないので、相手は木の鎖に入れない
 //   hang: true(回転だけ)= 垂れる所は回さない: treePoint に渡した「垂れている分 px」を引いた点として回し、後で足す(垂れた髪は、垂れ始めの点と同じだけ平行に動く)
 //   children: "deform"(ワープだけ)= 回転の子も、点ごとに変形する(公式と違う。前からの見た目を変えないための逃げ道。使う所は道具 tree が一覧に出す)
 //   attach: "deform" = 親がワープでも、点ごとに変形する(公式と違う。前からの見た目を変えないための逃げ道。使う所は道具 tree が一覧に出す)
@@ -104,6 +106,8 @@ export function buildTree(defsJson) {
   for (const [name, d] of Object.entries(defsJson || {})) {
     if (d.parent && !byName[d.parent]) throw new Error('cubism: 親のデフォーマが無い: ' + d.parent);
     byName[name].parent = d.parent ? byName[d.parent] : null;
+    if (d.plus && (!byName[d.plus] || byName[d.plus].type !== 'warp' || byName[name].type !== 'warp')) throw new Error('cubism: plus の相手のワープが無い: ' + name + ' → ' + d.plus);
+    byName[name].plus = d.plus ? byName[d.plus] : null;
   }
   for (const d of Object.values(byName)) {          // 親子が輪になっていないか
     const seen = new Set();
@@ -125,7 +129,7 @@ export function syncTree(tree, read) {
 }
 
 // ワープ d の、点 (x, y) でのずれ。o に [dx, dy]。jac を渡すと、ずれの傾き [∂dx/∂x, ∂dx/∂y, ∂dy/∂x, ∂dy/∂y] も入れる(箱の外へ出た向きの傾きは 0)
-export function warpAt(d, x, y, o, jac) {
+export function warpAt(d, x, y, o, jac, plusOff) {
   const c = d.cur, uu = (x - d.x0) / d.w, vv = (y - d.y0) / d.h;
   const u = clamp(uu, 0, 1) * d.cols, v = clamp(vv, 0, 1) * d.rows;
   const i = Math.min(d.cols - 1, Math.floor(u)), j = Math.min(d.rows - 1, Math.floor(v));
@@ -133,14 +137,25 @@ export function warpAt(d, x, y, o, jac) {
   const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
   o[0] = (c[a] * w00 + c[a + 2] * w10 + c[b] * w01 + c[b + 2] * w11) * d.gain;
   o[1] = (c[a + 1] * w00 + c[a + 3] * w10 + c[b + 1] * w01 + c[b + 3] * w11) * d.gain;
-  if (jac) {
+  if (d.plus && !plusOff) {          // 足すキー(plus): 同じ点で読んで足す
+    const e = _p, f = jac ? _pj : null;
+    warpAt(d.plus, x, y, e, f, true);
+    o[0] += e[0]; o[1] += e[1];
+    if (jac) { _jacOf(d, c, a, b, fu, fv, uu, vv, jac); for (let k = 0; k < 4; k++) jac[k] += f[k]; return o; }
+    return o;
+  }
+  if (jac) _jacOf(d, c, a, b, fu, fv, uu, vv, jac);
+  return o;
+}
+const _p = [0, 0], _pj = [0, 0, 0, 0];
+function _jacOf(d, c, a, b, fu, fv, uu, vv, jac) {
+  {
     const kx = uu < 0 || uu > 1 ? 0 : d.cols / d.w * d.gain, ky = vv < 0 || vv > 1 ? 0 : d.rows / d.h * d.gain;
     jac[0] = ((c[a + 2] - c[a]) * (1 - fv) + (c[b + 2] - c[b]) * fv) * kx;
     jac[1] = ((c[b] - c[a]) * (1 - fu) + (c[b + 2] - c[a + 2]) * fu) * ky;
     jac[2] = ((c[a + 3] - c[a + 1]) * (1 - fv) + (c[b + 3] - c[b + 1]) * fv) * kx;
     jac[3] = ((c[b + 1] - c[a + 1]) * (1 - fu) + (c[b + 3] - c[a + 3]) * fu) * ky;
   }
-  return o;
 }
 
 const _d = [0, 0], _j = [0, 0, 0, 0];

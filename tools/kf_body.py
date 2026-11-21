@@ -254,9 +254,10 @@ def cmd_check(a):
             front = await pg.points("body", items, {})
             turn = await pg.points("body", items, {"bodyX": ax})
             other = await pg.points("body", items, {"bodyX": -ax})
-            # 体の層(roles / layers で deformer のある層 = 体の木の子と、首 = bodyLean のある役)だけを描いて、絵のある所を取る
+            # 体の層(roles / layers で deformer のある層 = 体の木の子と、deformers._plus で体の動きのキーを持つデフォーマの層 = 首)だけを描いて、絵のある所を取る
             rig = json.loads((d / "rig.json").read_text())
-            names = [n for n, l in rig["layers"].items() if {**rig["roles"].get(l.get("role"), {}), **l}.get("deformer") or rig["roles"].get(l.get("role"), {}).get("bodyLean")]
+            plus = rig.get("deformers", {}).get("_plus", {}); cub = json.loads((d / rig["cubism"]).read_text())["parts"] if isinstance(rig.get("cubism"), str) else {}
+            names = [n for n, l in rig["layers"].items() if {**rig["roles"].get(l.get("role"), {}), **l}.get("deformer")] + [n for n, pc in cub.items() if pc.get("deformer") in plus]
             only = ("for(const L of p.layers){if(L.meta.__v===undefined){L.meta.__v=L.meta.visible;L.meta.__o=L.meta.opacity}"
                     "const on=%s.includes(L.name);L.meta.visible=L.meta.__v&&on;L.meta.opacity=on?L.meta.__o:0}" % json.dumps(names))
             shots = {}

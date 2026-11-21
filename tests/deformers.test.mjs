@@ -153,3 +153,14 @@ test('ワープの children: "deform" = 回転の子も点ごとに変形する(
   const p = treePoint(70, 50, B.byName.r, [0, 0]);
   assert.ok(Math.abs(Math.hypot(p[0] - 50, p[1] - 54) - 20) < 1e-6);
 });
+
+test('plus: 1 つのデフォーマに、別のパラメータのキーを足す(同じ点で読んだずれを足し合わせる。順にかけない)', () => {
+  const T = buildTree({
+    lean: { type: 'warp', box: [0, 0, 100, 100], cols: 2, rows: 2, params: ['bodyX', null], forms: { '1,0': shearForm(0.2) } },
+    neck: { type: 'warp', box: [0, 0, 100, 100], cols: 2, rows: 2, plus: 'lean', forms: { '1,0': moveForm(10, 0) } },
+  });
+  syncTree(T, read({ angleX: 1, bodyX: 1 }));
+  // 首振りのキーで x + 10、体のキーは「元の点 x = 30」の所のずれ 6(順にかけると x = 40 の所の 8 になる)
+  near(treePoint(30, 40, T.byName.neck, [0, 0]), [40, 46]);
+  assert.throws(() => buildTree({ a: { type: 'warp', box: [0, 0, 1, 1], cols: 1, rows: 1, plus: 'zz' } }), /plus/);
+});

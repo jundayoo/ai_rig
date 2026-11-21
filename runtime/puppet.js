@@ -792,6 +792,8 @@ export class Puppet {
       if (!all[child]) continue;          // 頭まわりの木を読まない時(道具が、キーフォームなしの形と比べる時)は、つなぐ相手が無い
       all[child] = { ...all[child], parent };
     }
+    // _plus { デフォーマ: 足すキーのワープ }: 頭まわりのデフォーマに、体の動きについてのキーを足す(首 neck + 首の付け根の配り方 neckLean)
+    for (const [name, plus] of Object.entries((X && X._plus) || {})) if (all[name]) all[name] = { ...all[name], plus };
     const tree = buildTree(all), defs = tree.byName;
     for (const m of this._live) m.node = defs[m.name];
     // full = 頭まわりの木の根が全部、体まわりの木につながっている(頭の側のアートメッシュも、木だけで動く)
@@ -854,11 +856,24 @@ export class Puppet {
     const K = this.kf;
     K.S = S;
     for (const m of this._live) {
+      if (m.lean) continue;
       if (!m.tilt) { m.node.gain = m.src.px; continue; }
       const a = this.rig.head.angleZ.deg * m.tilt;
       if (m.node.linear[0][0] !== a) { m.node.linear[0][0] = a; m.node.px = NaN; }
     }
     syncTree(K.tree, this._kfRead);          // デフォーマごとに、自分のパラメータの値が変わった物だけ計算し直す
+    // 首の付け根の配り方(lean): 体の格子の今の形から、自分の形を作る(体の格子が変わった時だけ)
+    for (const m of this._live) {
+      if (!m.lean) continue;
+      const B = K.byName[m.of], key = B.px + ',' + B.py + ',' + B.gain;
+      if (m.key === key) continue;
+      m.key = key;
+      const n = m.node, c = n.cur, d = this._wd || (this._wd = [0, 0]), [r0, r1] = m.lean;
+      for (let j = 0, q = 0; j <= n.rows; j++) {
+        const y = n.y0 + n.h * j / n.rows, t = clamp((y - r0) / (r1 - r0), 0, 1);
+        for (let i = 0; i <= n.cols; i++, q += 2) { warpAt(B, n.x0 + n.w * i / n.cols, Math.max(y, r1), d); c[q] = d[0] * t; c[q + 1] = d[1] * t; }
+      }
+    }
     if (K.ax === S.ax && K.ay === S.ay) return;
     K.ax = S.ax; K.ay = S.ay;
     for (const p of K.parts) {
@@ -885,6 +900,19 @@ export class Puppet {
       const B = r.bodyWarp;
       if (!B || typeof B !== 'object') throw new Error('deformers.' + name + ': rig.json に bodyWarp が無い');
       return { type: 'warp', parent: d.parent, params: d.params, box: B.box, cols: B.cols, rows: B.rows, forms: B.forms, gain: B.gain ?? 1 };
+    }
+    // lean = 首の付け根の配り方(体の左右・前後 bodyX / bodyY についての、首のキー。_plus で首のデフォーマ for に足す)。形は、体の格子(of)から毎回作る:
+    //   付け根の高さ range[1] より下 = 体の格子と同じだけ動く / あごの下 range[0] より上 = 動かない / その間 = 付け根の高さの動きを、まっすぐ配る(首全体がなだらかに傾く)
+    // 配らないと、頭について行く上の方は動かず、下の方だけが大きくずれて、首が根元で折れて見える(F40「体だけ動かすと首ら辺に違和感」)
+    // 格子の縦の線は体の格子の線にそろえ、横の線は 1px ごと(折れ目の高さを通るので、体の格子を直に読むのと同じ値になる)
+    if (d.make === 'lean') {
+      if (!r.cubism || !r.cubism.deformers[d.for]) return { type: 'warp', params: [null, null], box: [0, 0, 1, 1], cols: 1, rows: 1, forms: {} };          // 頭まわりの木を読まない時
+      const B = r.bodyWarp, pb = r.cubism.deformers[d.for].box, cw = (B.box[2] - B.box[0]) / B.cols, rh = (B.box[3] - B.box[1]) / B.rows;
+      const x0 = B.box[0] + Math.floor((pb[0] - B.box[0]) / cw) * cw, x1 = B.box[0] + Math.ceil((pb[2] - B.box[0]) / cw) * cw;
+      const y0 = d.range[0], y1 = B.box[1] + Math.ceil((Math.max(d.range[1], pb[3]) - B.box[1]) / rh) * rh;
+      this._live.push({ name, lean: d.range, of: d.of, key: null });
+      // キーは体の格子から作るので、ここの params は空にしておく(木の計算が形を上書きしない)。rig.json の params は「何で動くか」の表示
+      return { type: 'warp', params: [null, null], box: [x0, y0, x1, y1], cols: Math.round((x1 - x0) / cw), rows: Math.round(y1 - y0), forms: {} };
     }
     // tilt = かしげ(angleZ)。頭の支点(head.pivot)のまわりに、±1 で head.angleZ.deg × scale 度(首は scale 0.5 = 半分だけ傾く)。hang: true = 垂れた髪は回さない
     if (d.make === 'tilt') {
@@ -1372,40 +1400,24 @@ export class Puppet {
       if (w > 0) treePoint(x, y, c._kf, out, hang);
       if (w < 1) {
         const b = this._tg || (this._tg = [0, 0]);
-        // cubism.parts の body: true(垂れた後ろ髪など): 体の側の鎖にも、自分のキーの動き(頭の回転まで)を先に入れる
-        if (c._kfBody) treePoint(x, y, c._kf, b, 0, c._kfTop); else { b[0] = x; b[1] = y; }
+        // 体の側の鎖にも、自分のキーを先に入れる: cubism.parts の body: true(垂れた後ろ髪など)は、首振りのキーの動き(頭の回転まで)。
+        // ほかは、体の動きについてのキー(plus。首の付け根の配り方)だけ
+        if (c._kfBody) treePoint(x, y, c._kf, b, 0, c._kfTop);
+        else if (c._kf.plus) { warpAt(c._kf.plus, x, y, b); b[0] += x; b[1] += y; } else { b[0] = x; b[1] = y; }
         treePoint(b[0], b[1] - (r.body?.liftY || 0), c._glue, b);
         if (w > 0) { out[0] = lerp(b[0], out[0], w); out[1] = lerp(b[1], out[1], w); } else { out[0] = b[0]; out[1] = b[1]; }
-      }
-      // 首(roles の bodyLean: [あごの下の高さ, 付け根の高さ]): 体の左右・前後の分は、付け根の動きを、あごの下から付け根へまっすぐ配って足す(まだ木の外。kf_tool.py tree の一覧)
-      if (this.bodyW && c.bodyLean) {
-        const bs = this._bodyShift(x, Math.max(y, c.bodyLean[1]), S), t = clamp((y - c.bodyLean[0]) / (c.bodyLean[1] - c.bodyLean[0]), 0, 1);
-        const lx = bs[0] * t, ly = bs[1] * t;
-        // 体の傾き(根のワープ)は、足した後の高さで効く: 高さが ly 変わった分の横の動きも足す
-        if (K.sway && K.sway.type === 'warp') { warpAt(K.sway, out[0], out[1], this._wd || (this._wd = [0, 0]), this._wj || (this._wj = [0, 0, 0, 0])); out[0] += this._wj[1] * ly; }
-        out[0] += lx; out[1] += ly;
       }
       return out;
     }
     // body.liftY: 首より下(頭について行かない所)を丸ごと上へ寄せる px。首の見える長さを詰める(首と髪は、頭について行く割合の坂の間で縮む)
     let bx = BA ? x + S.ax * BA.px * clamp((BA.bottomY - y) / (BA.bottomY - BA.topY), 0, 1) : x, by = y + this._breathDy(y, S) - (r.body?.liftY || 0);
-    // 体のデフォーマ(bodyWarp): 体の向き(bodyX)の分を、体の格子の形で足す(胸・襟・肩が別々の量で動く)。首を振った時の「体も少しだけ」(上の body.angleX)はそのまま
-    // 首(roles の bodyLean: [あごの下の高さ, 付け根の高さ]): 体の向きの分は、付け根の動きを、あごの下から付け根へまっすぐ配る(首全体がなだらかに傾く)。
-    // 配らないと、頭について行く上の方は動かず、下の方だけが大きくずれて、首が根元で折れて見える(F40「体だけ動かすと首ら辺に違和感」)
-    let leanX = 0, leanY = 0;
-    if (this.bodyW && c.bodyLean) {
-      {
-        const bs = this._bodyShift(x, Math.max(y, c.bodyLean[1]), S), t = clamp((y - c.bodyLean[0]) / (c.bodyLean[1] - c.bodyLean[0]), 0, 1);
-        leanX = bs[0] * t; leanY = bs[1] * t;
-      }
-    }
     // cubism.parts の body: true(垂れた後ろ髪など): 頭について行かない所にも、キーフォームの動きをそのまま足す
     if (c._kfBody && !S.legacy) {
       const tb = this._kfPoint(x, y, c._kf, S, this._tb || (this._tb = [0, 0]));
       bx += tb[0] - x; by += tb[1] - y;
     }
     const w = this._headWeight(c, y);
-    if (w <= 0) { out[0] = bx + leanX; out[1] = by + leanY; return; }
+    if (w <= 0) { out[0] = bx; out[1] = by; return; }
     // 頭: 垂れる部分は hangY の点と同じだけ平行移動
     const hy = c.hangY != null && y > c.hangY ? c.hangY : y;
     const H = r.head;
@@ -1439,8 +1451,8 @@ export class Puppet {
     const ry = S.pivot[1] + ox * sin + oy * cos;
     const headDy = this._breathDy(S.pivot[1], S);
     const hx = rx, hyy = ry + headDy + (y - hy);
-    out[0] = lerp(bx, hx, w) + leanX;
-    out[1] = lerp(by, hyy, w) + leanY;
+    out[0] = lerp(bx, hx, w);
+    out[1] = lerp(by, hyy, w);
   }
 
   // 首振りで 1 点がどこへ行くか(網ごと写す部品: 肌・髪・耳・首)。role の設定:

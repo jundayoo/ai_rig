@@ -3,7 +3,7 @@
  "cubism": "cubism.json",
  "bodyWarp": "body.json",
  "deformers": {
-  "_doc": "体まわりのデフォーマの親子(頭まわりは cubism.json の deformers。実行時に 1 本の木になる。決まりは runtime/deformers.js の先頭 = 公式の「親子関係の組み合わせ」どおり)。parent = 親、params = キーを決める 2 つのパラメータ。make / from の意味は runtime/puppet.js の _bodyDeformer。_parents { 子: 親 } = 頭まわりの木の根(頭の回転 headRoll・首 neck)を、ここの木につなぐ。roles / layers の deformer = そのアートメッシュの親、glue = 頭について行く割合(head)が 1 より小さい所をつなぐ、体の側の親(グルー)。今の木: 体の傾き bodySway → 呼吸 breath → { 首振りにつられる分 bodyFollow → 体の左右・前後 body → 服・紐 / かしげ headTilt → 頭の回転 headRoll → 頭 head → 顔・目・口・髪 / 首のかしげ neckTilt(半分)→ 首 neck }。体の左右・前後 body は「首の軸のまわりに体の表面が回る」形(首のまわりで奥行きが急に変わる)なので、頭はその子にしない(体を回しても頭は動かない)。体の傾き bodySway の下の頭(回転の子)は、公式どおり「移動と回転だけ」(じゅんが 3 案の動画から「B 公式どおり」を選んだ。2026-11-22。前は頭も点ごとに横へずらしていて、顔が斜めにゆがんだ。体ごと回す案 C は、絵の下の端が持ち上がって絵の無い所が見える)。木は tools/kf_tool.py tree で出る",
+  "_doc": "体まわりのデフォーマの親子(頭まわりは cubism.json の deformers。実行時に 1 本の木になる。決まりは runtime/deformers.js の先頭 = 公式の「親子関係の組み合わせ」どおり)。parent = 親、params = キーを決める 2 つのパラメータ。make / from の意味は runtime/puppet.js の _bodyDeformer。_parents { 子: 親 } = 頭まわりの木の根(頭の回転 headRoll・首 neck)を、ここの木につなぐ。roles / layers の deformer = そのアートメッシュの親、glue = 頭について行く割合(head)が 1 より小さい所をつなぐ、体の側の親(グルー)。今の木: 体の傾き bodySway → 呼吸 breath → { 首振りにつられる分 bodyFollow → 体の左右・前後 body → 服・紐 / かしげ headTilt → 頭の回転 headRoll → 頭 head → 顔・目・口・髪 / 首のかしげ neckTilt(半分)→ 首 neck }。_plus { デフォーマ: 足すキーのワープ } = 1 つのデフォーマに、別のパラメータのキーを足す(順にかける親子ではない): 首 neck は、首振りのキー(angleX・angleY。cubism.json)に、体の左右・前後のキー neckLean(首の付け根の配り方。range = [あごの下の高さ, 付け根の高さ]。形は体の格子 body から作る)を足す。体の左右・前後 body は「首の軸のまわりに体の表面が回る」形(首のまわりで奥行きが急に変わる)なので、頭はその子にしない(体を回しても頭は動かない)。体の傾き bodySway の下の頭(回転の子)は、公式どおり「移動と回転だけ」(じゅんが 3 案の動画から「B 公式どおり」を選んだ。2026-11-22。前は頭も点ごとに横へずらしていて、顔が斜めにゆがんだ。体ごと回す案 C は、絵の下の端が持ち上がって絵の無い所が見える)。木は tools/kf_tool.py tree で出る",
   "bodySway": {
    "type": "warp",
    "params": [
@@ -59,9 +59,26 @@
    "make": "tilt",
    "scale": 0.5
   },
+  "neckLean": {
+   "type": "warp",
+   "params": [
+    "bodyX",
+    "bodyY"
+   ],
+   "make": "lean",
+   "of": "body",
+   "for": "neck",
+   "range": [
+    392,
+    485
+   ]
+  },
   "_parents": {
    "headRoll": "headTilt",
    "neck": "neckTilt"
+  },
+  "_plus": {
+   "neck": "neckLean"
   }
  },
  "_bodyWarpDoc": "体のデフォーマ(tools/kf_body.py が body.src.json から書く)。体の向き(パラメータ bodyX。首の向きとは別)を動かすと、服・紐・腕の付け根・首の付け根が、体ごと回って見える形で動く(胸の真ん中がいちばん動き、フードの後ろ側は逆へ動く)。首を振っただけでは体は回らない(じゅん「常に体も動かすのはちがう / 分けたい」)。首を振った時の「体も少しだけ」は今までどおり body.angleX。この形で動くのは roles で bodyWarp: true の役だけ。この行を消すと体は回らなくなる。roles.neck の bodyLean [あごの下の高さ, 付け根の高さ]: 体だけ回した時、首は付け根の動きを、あごの下から付け根へまっすぐ配って傾ける(下の方だけが大きくずれて、根元で折れて見えるのを防ぐ)",
@@ -155,10 +172,6 @@
     "angleX": 0.3,
     "angleZ": 0.5
    },
-   "bodyLean": [
-    392,
-    485
-   ],
    "glue": "bodyFollow"
   },
   "backHair": {
