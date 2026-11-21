@@ -10,7 +10,9 @@
   奥行き = (横の動き + (1 − cos φ)·(x − 真ん中)) ÷ sin φ(φ = 見本の体の角度 refAngle)が出る。左右の目印はならして、左右対称の奥行きの地図にする
 - 見本の動きをそのまま何割かに縮めて使わない(大きく回した絵は、体の両側が一緒に内へ寄る。小さい角度ではその寄りはほとんど無く、
   輪郭はほぼ動かずに表の面だけが滑る。縮めて使うと両側が一緒に寄るだけの「ペラペラ」な動きになる。F40)
-- 縦の動きは見本から取る: 全体の持ち上がり(描き直しの揺れ。首の長さが変わる)だけを捨てた残り(奥の肩とフードが沈む)を、sin の比で縮めて使う
+- 縦の動きは入れない(vertical 0)。見本では奥の肩とフードが沈むが、それは奥の側が首や髪の陰へ回って隠れる絵で、1 枚の絵を曲げる格子で真似ると
+  フードが縦につぶれて見える(F40「横向いたときフードがつぶれてる」)。縦の動きを使う道具は残してある(vertical・sink_map)
+- 軸より後ろ(フードの後ろ側)の奥行きは控えめに(backScale)。前と後ろが逆へ動くと、奥の側のフードの裏地の帯が横につぶれる
 - あごの下の首は、首の層が頭について行くので動かない(体の格子は首の付け根だけを動かす)。見本より下は、いちばん下の行と同じだけ動かす(格子の箱の外 = 端と同じ)
 
 使い方(R = uv run -q --with websockets --with pillow --with numpy --with scipy python):
@@ -72,8 +74,11 @@ def depth_map(src):
     rbf = RBFInterpolator(np.array(pts, float), np.array(val, float), kernel="thin_plate_spline", smoothing=src.get("smooth", 20))
     box = src["box"]
 
+    back = src.get("backScale", 1)          # 軸より後ろ(奥行き −)に掛ける倍率。1 = 見本のまま
+
     def z(x, y):
-        return float(rbf([[abs(min(max(x, box[0]), box[2]) - cx), min(max(y, box[1]), src.get("dataBottom", box[3]))]])[0])
+        v = float(rbf([[abs(min(max(x, box[0]), box[2]) - cx), min(max(y, box[1]), src.get("dataBottom", box[3]))]])[0])
+        return v * back if v < 0 else v
     return z, (L, P, D, Z)
 
 
@@ -159,14 +164,15 @@ def cmd_build(a):
 
 
 def grid_stats(B, key):
-    """網の折り返し(升の面積の比の最小)と、横の伸び縮み(升の幅の比の最小・最大)"""
+    """網の折り返し(升の面積の比の最小)と、横の伸び縮み(升の幅の比の最小・最大)、縦の伸び縮み(升の高さの比の最小・最大)"""
     box, cols, rows = B["box"], B["cols"], B["rows"]
     F = np.array(B["forms"][key]).reshape(rows + 1, cols + 1, 2) * B.get("gain", 1)
     xs = np.linspace(box[0], box[2], cols + 1); ys = np.linspace(box[1], box[3], rows + 1)
     X = xs[None, :] + F[:, :, 0]; Y = ys[:, None] + F[:, :, 1]
     w = (X[:, 1:] - X[:, :-1]) / (xs[1] - xs[0])
     area = ((X[:-1, 1:] - X[:-1, :-1]) * (Y[1:, :-1] - Y[:-1, :-1]) - (X[1:, :-1] - X[:-1, :-1]) * (Y[:-1, 1:] - Y[:-1, :-1])) / ((xs[1] - xs[0]) * (ys[1] - ys[0]))
-    return float(area.min()), float(w.min()), float(w.max())
+    h = (Y[1:, :] - Y[:-1, :]) / (ys[1] - ys[0])
+    return float(area.min()), float(w.min()), float(w.max()), float(h.min()), float(h.max())
 
 
 def cmd_check(a):
@@ -231,10 +237,10 @@ def cmd_check(a):
     if not ok:
         print("  ← 外れ(全部が同じ向きに動いている = 1 枚の紙がずれるだけ)")
     for k in B["forms"]:
-        ar, w0, w1 = grid_stats(B, k)
-        ok = ar > 0.4 and w0 > 0.55 and w1 < 1.6
+        ar, w0, w1, h0, h1 = grid_stats(B, k)
+        ok = ar > 0.4 and w0 > 0.55 and w1 < 1.6 and h0 > 0.9 and h1 < 1.1
         bad += not ok
-        print(f"網 {k}: 升の面積の比の最小 {ar:.2f}(0.4 より上)・升の幅の比 {w0:.2f}〜{w1:.2f}(0.55〜1.6){'' if ok else ' ← 外れ'}")
+        print(f"網 {k}: 升の面積の比の最小 {ar:.2f}(0.4 より上)・升の幅の比 {w0:.2f}〜{w1:.2f}(0.55〜1.6)・升の高さの比 {h0:.2f}〜{h1:.2f}(0.9〜1.1。縦につぶさない){'' if ok else ' ← 外れ'}")
     # すき間: 体の層だけを描いた絵で、細いひび(幅 8px までのすき間。絵の外へつながっていても数える)を数え、正面より増えた分を見る
     from scipy import ndimage as ndi
     y0 = src["box"][1]
