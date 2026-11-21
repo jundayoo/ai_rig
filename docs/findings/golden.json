@@ -1559,6 +1559,31 @@
     "subject": "黒目を 虹彩・瞳孔・ハイライト の 3 層に分けた(F38。じゅん「あ、瞳孔分かれてないんや」→「瞳孔とハイライトを分ける」)",
     "date": "2026-11-21"
    }
+  },
+  {
+   "id": "F40-string-body",
+   "finding": "F40",
+   "basis": "じゅん OK: 「紐はそれでいいよ」(体を動かした時の紐の揺れ。2026-11-21)",
+   "what": "体を動かした時の紐の揺れ: 紐のばねに体の動きを入れる倍率(rig.json springs.strR / strL の bodyDrive)",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "springs.strR.bodyDrive",
+     "springs.strL.bodyDrive"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    1.0,
+    1.0
+   ],
+   "recorded": {
+    "rev": "895a27b",
+    "subject": "体だけ回した時の首を、首全体でなだらかに傾ける(F40)。衣装のボタン",
+    "date": "2026-11-21"
+   }
   }
  ]
 }
