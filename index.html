@@ -46,6 +46,7 @@
   <div class="btns" id="costumes"></div>
   <div class="btns" id="exprs"></div>
   <div class="btns" id="vowels"></div>
+  <div class="group" id="tune"></div>
   <div class="group" id="sliders"></div>
   <div class="group">
     <div class="btns" id="bgs"></div>
@@ -129,6 +130,34 @@ for (const [k, p] of Object.entries(PARAMS)) {
   inp.addEventListener('input', () => puppet.set(k, parseFloat(inp.value)));
   sl.appendChild(row);
   rows[k] = { row, inp, out };
+}
+// ---- 調整(まだ決まっていない値を、じゅんが画面で動かして決める。ここで動かした値は保存されない = 決まった数字を rig.json に書く)----
+// [見出し, 最小, 最大, きざみ, 今の値を読む, 値を書く]
+{
+  const R = puppet.rig, box = document.getElementById('tune');
+  const TUNE = [
+    R.body?.armTurn && ['腕の遠近(手前の腕を何 % 大きく)', 0, 30, 1, () => Math.round((R.body.armTurn.near.scale || 0) * 100), (v) => { R.body.armTurn.near.scale = v / 100; R.body.armTurn.near.dy = Math.round(v * 0.54); }],
+    puppet.bodyW && ['体を回す量(1 = 今の 15 度)', 0.3, 1.6, 0.05, () => puppet.bodyW.gain, (v) => { puppet.bodyW.gain = v; }],
+    R.body?.sway && R.auto.sway.bodyZ != null && ['ふだんの体の揺れ(0 = 無し)', 0, 1.2, 0.05, () => R.auto.sway.bodyZ, (v) => { R.auto.sway.bodyZ = v; }],
+  ].filter(Boolean);
+  if (!TUNE.length || bare) box.remove();
+  else {
+    const h = document.createElement('div');
+    h.textContent = '調整(決まったら数字を教えてね)'; h.style.cssText = 'font-size:12px;font-weight:600;margin-bottom:4px';
+    box.appendChild(h);
+    for (const [label, min, max, step, get, set] of TUNE) {
+      const cap = document.createElement('div');
+      cap.textContent = label; cap.style.cssText = 'color:var(--sub);margin-top:6px';
+      box.appendChild(cap);
+      const row = document.createElement('div');
+      row.className = 'row'; row.style.gridTemplateColumns = '1fr 44px';
+      row.innerHTML = `<input type="range" min="${min}" max="${max}" step="${step}"><output></output>`;
+      const inp = row.querySelector('input'), out = row.querySelector('output');
+      inp.value = get(); out.textContent = get();
+      inp.addEventListener('input', () => { set(parseFloat(inp.value)); out.textContent = inp.value; });
+      box.appendChild(row);
+    }
+  }
 }
 function syncUI() {
   if (bare) return;
