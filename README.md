@@ -160,9 +160,12 @@ uv run -q --with websockets python tools/view.py --tabs   # 開いているタ�
   ワープ + ワープ / アートメッシュ = 子は親の形に合わせて変形する・回転 + ワープ = 回りながら形も変わる・回転 + 回転 = 関節がつながる・**ワープ + 回転 = 子は変形されず、移動と回転だけ**
 - デフォーマごとに、キーを決めるパラメータを持つ(`params: [横, 縦]`。省くと首の向き `angleX`・`angleY`)。`linear: true` = 値に比例して動く(呼吸・体の傾き)
 - 頭まわりの木 = `cubism.json` の `deformers`(道具 `kf_tool.py build`)。体まわりの木 = `rig.json` の `deformers`:
-  `bodySway`(体の傾き bodyZ)→ `breath`(呼吸)→ `bodyFollow`(首振りにつられる分 angleX)→ `body`(体の左右 bodyX・前後 bodyY = `body.json`)→ 服・紐
+  `bodySway`(体の傾き bodyZ)→ `breath`(呼吸)→ { `bodyFollow`(首振りにつられる分 angleX)→ `body`(体の左右 bodyX・前後 bodyY = `body.json`)→ 服・紐 / `headTilt`(かしげ angleZ。回転)→ 頭まわりの木 / `neckTilt`(首のかしげ。半分)→ 首 }
+- 頭まわりの木の根は `deformers._parents` { 子: 親 } でつなぐ。体の傾き・呼吸の下の頭は、公式どおり「移動と回転だけ」(顔は変形しない)。垂れた髪(`hangY` より下)は、かしげで回さない(`hang`)
+- グルー: 頭について行く割合(`roles.<役>.head`)が坂の部品(首・後ろ髪)は、頭の側の鎖と、体の側の親(`roles.<役>.glue`)からの鎖の間を、その割合でつなぐ
+- 体の左右・前後 `body` は「首の軸のまわりに体の表面が回る」形(首のまわりで奥行きが急に変わる)なので、頭はその子にしない
 - アートメッシュの親は、頭まわり = `cubism.json` の `parts.<層>.deformer`、体まわり = `roles` / `layers` の `deformer`
-- 木と、親の箱からのはみ出し、**まだ木に入っていない物(実行時に混ぜている物)**の一覧は `tools/kf_tool.py tree`。今は 腕と手・首・頭の木の根・紐の揺れ がまだ外
+- 木と、親の箱からのはみ出し、**まだ木に入っていない物(実行時に混ぜている物)**の一覧は `tools/kf_tool.py tree`。今は 腕と手・首の bodyLean・紐の揺れ がまだ外
 - 親の箱からはみ出した点は「いちばん近い箱の端と同じだけ動く」(公式は範囲を広げて計算する = 違う)。はみ出さないように箱を取る
 
 ### 体のデフォーマ(体の向き bodyX を動かすと、服・紐・肩が体ごと回って見える)

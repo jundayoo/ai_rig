@@ -3,15 +3,14 @@
  "cubism": "cubism.json",
  "bodyWarp": "body.json",
  "deformers": {
-  "_doc": "体まわりのデフォーマの親子(頭まわりは cubism.json の deformers。実行時に 1 本の木になる。決まりは runtime/deformers.js の先頭 = 公式の「親子関係の組み合わせ」どおり)。parent = 親、params = キーを決める 2 つのパラメータ。make / from の意味は runtime/puppet.js の _bodyDeformer。_parents { 子: 親 } = 頭まわりの木の根(頭の回転 headRoll・首 neck)を、ここの木につなぐ。roles / layers の deformer = そのアートメッシュの親、glue = 頭について行く割合(head)が 1 より小さい所をつなぐ、体の側の親(グルー)。今の木: 体の傾き bodySway → 呼吸 breath → { 首振りにつられる分 bodyFollow → 体の左右・前後 body → 服・紐 / かしげ headTilt → 頭の回転 headRoll → 頭 head → 顔・目・口・髪 / 首のかしげ neckTilt(半分)→ 首 neck }。体の左右・前後 body は「首の軸のまわりに体の表面が回る」形(首のまわりで奥行きが急に変わる)なので、頭はその子にしない(体を回しても頭は動かない)。bodySway の children: \"deform\" = 回転の子(頭)も点ごとにずらす(公式は「移動と回転」。今までの見た目を保つため。じゅんに動画で決めてもらう)。木は tools/kf_tool.py tree で出る",
+  "_doc": "体まわりのデフォーマの親子(頭まわりは cubism.json の deformers。実行時に 1 本の木になる。決まりは runtime/deformers.js の先頭 = 公式の「親子関係の組み合わせ」どおり)。parent = 親、params = キーを決める 2 つのパラメータ。make / from の意味は runtime/puppet.js の _bodyDeformer。_parents { 子: 親 } = 頭まわりの木の根(頭の回転 headRoll・首 neck)を、ここの木につなぐ。roles / layers の deformer = そのアートメッシュの親、glue = 頭について行く割合(head)が 1 より小さい所をつなぐ、体の側の親(グルー)。今の木: 体の傾き bodySway → 呼吸 breath → { 首振りにつられる分 bodyFollow → 体の左右・前後 body → 服・紐 / かしげ headTilt → 頭の回転 headRoll → 頭 head → 顔・目・口・髪 / 首のかしげ neckTilt(半分)→ 首 neck }。体の左右・前後 body は「首の軸のまわりに体の表面が回る」形(首のまわりで奥行きが急に変わる)なので、頭はその子にしない(体を回しても頭は動かない)。体の傾き bodySway の下の頭(回転の子)は、公式どおり「移動と回転だけ」(じゅんが 3 案の動画から「B 公式どおり」を選んだ。2026-11-22。前は頭も点ごとに横へずらしていて、顔が斜めにゆがんだ。体ごと回す案 C は、絵の下の端が持ち上がって絵の無い所が見える)。木は tools/kf_tool.py tree で出る",
   "bodySway": {
    "type": "warp",
    "params": [
     "bodyZ",
     null
    ],
-   "make": "sway",
-   "children": "deform"
+   "make": "sway"
   },
   "breath": {
    "type": "warp",

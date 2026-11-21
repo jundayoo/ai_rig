@@ -796,7 +796,7 @@ export class Puppet {
     for (const m of this._live) m.node = defs[m.name];
     // full = 頭まわりの木の根が全部、体まわりの木につながっている(頭の側のアートメッシュも、木だけで動く)
     const full = !!X && cub.size > 0 && [...cub].every((n) => { let d = defs[n]; while (d.parent) d = d.parent; return !cub.has(d.name); });
-    const swayName = Object.keys(X || {}).find((n) => X[n].make === 'sway' || X[n].make === 'swayRot');
+    const swayName = Object.keys(X || {}).find((n) => X[n].make === 'sway');
     // 体の格子(体の左右・前後)。腕・首・紐の揺れが、その場所の体の動きを読むのにも使う(_bodyShift)
     const bn = Object.keys(X || {}).find((n) => X[n].from === 'bodyWarp');
     if (bn) { this.bodyW = defs[bn]; this.bodyW.lag = this.rig.bodyWarp.lag || null; }
