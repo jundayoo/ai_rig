@@ -1602,6 +1602,8 @@ export class Puppet {
     if (c.mouth) a *= smooth(M.mouthFade[0], M.mouthFade[1], v.mouthOpen);
     // 手の差し替え(F39): 下ろした手・開いた手・ピースのうち、armR_hand / armL_hand の値に合う物だけ出す
     if (c.arm && c.arm.seg === 'hand') a *= handAlpha(v[c.arm.side === 'r' ? 'armR_hand' : 'armL_hand'], c.arm.hand);
+    // 前腕の縁取り(F39): 肘を曲げた時だけ出す(下ろした姿では 0)
+    if (c.arm && c.arm.rim) a *= smooth(c.arm.rim[0], c.arm.rim[1], Math.abs(v[c.arm.side === 'r' ? 'armR_elbow' : 'armL_elbow']));
     return a;
   }
 

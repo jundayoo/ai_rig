@@ -29,7 +29,7 @@ for (const name of Object.keys(G)) {
       const h = v[side + 'hand'];
       assert.ok(Math.abs(handAlpha(h, 'rest') + handAlpha(h, 'open') + handAlpha(h, 'peace') - 1) < 1e-9);
       assert.ok(v[side + 'shoulder'] >= -30 && v[side + 'shoulder'] <= 150, `shoulder @${t}`);
-      assert.ok(v[side + 'elbow'] >= 0 && v[side + 'elbow'] <= 160, `elbow @${t}`);
+      assert.ok(v[side + 'elbow'] >= 0 && v[side + 'elbow'] <= 175, `elbow @${t}`);
     }
   });
   test(`${name}: 0.01 秒で 6 度より跳ばない`, () => {

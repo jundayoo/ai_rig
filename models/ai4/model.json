@@ -138,12 +138,32 @@
    "opacity": 1.0
   },
   {
+   "name": "arm_rim-r",
+   "file": "layers/arm_rim_r.png",
+   "x": 138,
+   "y": 847,
+   "w": 175,
+   "h": 336,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "arm_fore-l",
    "file": "layers/arm_fore_l.png",
    "x": 652,
    "y": 844,
    "w": 174,
    "h": 339,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "arm_rim-l",
+   "file": "layers/arm_rim_l.png",
+   "x": 654,
+   "y": 847,
+   "w": 170,
+   "h": 336,
    "visible": true,
    "opacity": 1.0
   },

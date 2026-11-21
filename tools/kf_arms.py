@@ -266,6 +266,20 @@ def cut(a):
         up[..., 3] *= np.clip((10 - se) / 1.5 + 0.5, 0, 1)
         fo[..., 3] *= np.clip(se / 6, 0, 1)
         layers[f"arm_upper-{s}"] = up; layers[f"arm_fore-{s}"] = fo
+        # 前腕の縁取り(曲げた時だけ出す層): 前腕が上腕や胴に重なると、黒い袖どうしで境目が見えず、1 本の太い腕に見える。
+        # 前腕の輪郭に沿って、暗い線(縁から 2px)と、そのすぐ内側の明るい帯(縁から 2〜rimW px。布の明るい側の色)を持つ層を作り、
+        # 前腕のすぐ上に同じ曲げ方で重ねる。濃さは肘の角度で決める(下ろした姿では 0 = 今の絵のまま)
+        fa = fo[..., 3] > 127
+        dist = ndi.distance_transform_edt(fa)
+        cloth_px = fa & (fo[..., :3].max(-1) < 110)
+        base_col = np.median(fo[..., :3][cloth_px], axis=0)
+        RW = C["rim"]["width"]
+        line = np.clip((2.6 - dist) / 1.2, 0, 1) * fa
+        band = np.clip(1 - (dist - 2) / RW, 0, 1) * (dist >= 2) * fa * (fo[..., :3].max(-1) < 125)       # 模様(水色)の上には帯を置かない
+        rim = np.zeros((HX, W, 4), np.float32)
+        rim[..., :3] = base_col * C["rim"]["dark"] * line[..., None] + np.minimum(255, base_col * C["rim"]["light"]) * (1 - line[..., None])
+        rim[..., 3] = np.maximum(line * 0.9, band * C["rim"]["alpha"]) * 255
+        layers[f"arm_rim-{s}"] = rim
         r = S["elbowR"]
         # --- 下ろした手: 描き足した絵の肌(白でも髪でもない所)。袖口の中へ手首を延ばす
         hb = np.zeros((HX, W), bool); x0, y0, x1, y1 = S["handBox"]; hb[y0:y1, x0:x1] = True
@@ -325,7 +339,7 @@ def cut(a):
     tw = next(l for l in m["layers"] if l["name"] == "topwear")
     Image.fromarray(np.uint8(np.clip(torso[tw["y"]:tw["y"] + tw["h"], tw["x"]:tw["x"] + tw["w"]], 0, 255).round()), "RGBA").save(MODEL / tw["file"])
     m["layers"] = [l for l in m["layers"] if not l["name"].startswith(("arm_", "hand_"))]
-    order = [f"arm_upper-{s}" for s in SIDES] + [f"hand_{h}-{s}" for s in SIDES for h in HANDS] + [f"arm_fore-{s}" for s in SIDES]
+    order = [f"arm_upper-{s}" for s in SIDES] + [f"hand_{h}-{s}" for s in SIDES for h in HANDS] + [x for s in SIDES for x in (f"arm_fore-{s}", f"arm_rim-{s}")]
     # 重ね順: 上腕側の袖は胴の後ろ(afterUpper のすぐ上)、手と前腕側の袖は胴と紐の前(after のすぐ上)
     for names, key in ((order[:len(SIDES)], "afterUpper"), (order[len(SIDES):], "after")):
         at = next(i for i, l in enumerate(m["layers"]) if l["name"] == C[key]) + 1
@@ -345,13 +359,14 @@ def cut(a):
                        "elbowR/shoulderR = つなぎ目の重なりの半径(点検 kf_arms.py seams が見る円)。"
                        "blend = 袖をなめらかに曲げる幅(関節から前後この px の間で、回る量を 0 → 全部)。"
                        "袖は 1 枚の布として曲げる(layers の arm.seg = sleeve。継ぎ目が無い)。絵は描く順のために肘の線で 2 枚(arm_upper = 上腕側、arm_fore = 前腕側)に分けてあるが、"
-                       "2 枚とも同じ曲げ方なので分け目はいつも重なる。重ね順: 上腕側の袖(胴の後ろ = 胴とフードの縁が袖の付け根を隠す)→ 胴 → 紐 → 手 → 前腕側の袖(袖口が手首を隠す・曲げると前腕が胴と上腕の前)")
+                       "2 枚とも同じ曲げ方なので分け目はいつも重なる。arm_rim = 前腕の縁取り(暗い線と明るい帯。layers の arm.rim = [肘の角度の始め, 終わり] で濃さが 0 → 全部。前腕が上腕や胴に重なった時に境目が見えるように)。重ね順: 上腕側の袖(胴の後ろ = 胴とフードの縁が袖の付け根を隠す)→ 胴 → 紐 → 手 → 前腕側の袖(袖口が手首を隠す・曲げると前腕が胴と上腕の前)")
     for n in order:
         seg = "hand" if n.startswith("hand_") else "sleeve"                    # 上腕側・前腕側とも、同じ 1 枚の袖として曲げる
         arm = {"side": n[-1], "seg": seg}
         if seg == "hand": arm["hand"] = n.split("-")[0].split("_")[1]
         rig["layers"][n] = {"role": "body", "arm": arm}
         if seg == "sleeve": rig["layers"][n]["cell"] = 8                        # なめらかに曲げるので、格子を細かく
+        if n.startswith("arm_rim-"): rig["layers"][n]["arm"]["rim"] = C["rim"]["angle"]   # 肘がこの角度の間で 0 → 全部
     for n in list(rig["layers"]):
         if n.startswith("arm_sleeve-"): del rig["layers"][n]
     for f in (MODEL / "layers").glob("arm_sleeve_*.png"): f.unlink()
@@ -485,7 +500,7 @@ def seams(a):
                 return bridge, crack
             for s in SIDES:
                 Pn = "arm" + s.upper() + "_"; J = rig["arms"][s]
-                for key, rng, names, R in (("elbow", range(0, 161, 10), [f"arm_upper-{s}", f"arm_fore-{s}"], J["elbowR"]),
+                for key, rng, names, R in (("elbow", list(range(0, 171, 10)) + [175], [f"arm_upper-{s}", f"arm_fore-{s}"], J["elbowR"]),
                                            ("shoulder", range(-30, 171, 10), [f"arm_upper-{s}", "topwear"], J["shoulderR"])):
                     use = only or [n for n in names if n != drop]
                     lo_b, hi_c = 10 ** 9, 0
