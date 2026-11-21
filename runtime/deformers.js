@@ -14,7 +14,9 @@
 //   warp     { parent, params: [横のパラメータ, 縦のパラメータ], box: [x0, y0, x1, y1], cols, rows, forms: { "a,b": [格子の点ごとのずれ dx, dy, …] }, gain }
 //   rotation { parent, params, pivot: [x, y], forms: { "a,b": { angle(度。時計回りが +), dx, dy, scale } }, attach }
 //   params を省くと ["angleX", "angleY"](首の向き)。forms のキー "a,b" は、その 2 つのパラメータが -1 / 0 / +1 の時の形
-//   linear: true(ワープだけ)= キーの間を pchip でつながず、値 × 「+1 の時の形」で動かす(±1 の外でも止まらない。呼吸・体の傾きのような、値に比例する動き)
+//   linear: true = キーの間を pchip でつながず、値 × 「+1 の時の形」で動かす(±1 の外でも止まらない。呼吸・体の傾きのような、値に比例する動き)
+//   hang: true(回転だけ)= 垂れる所は回さない: treePoint に渡した「垂れている分 px」を引いた点として回し、後で足す(垂れた髪は、垂れ始めの点と同じだけ平行に動く)
+//   children: "deform"(ワープだけ)= 回転の子も、点ごとに変形する(公式と違う。前からの見た目を変えないための逃げ道。使う所は道具 tree が一覧に出す)
 //   attach: "deform" = 親がワープでも、点ごとに変形する(公式と違う。前からの見た目を変えないための逃げ道。使う所は道具 tree が一覧に出す)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -86,11 +88,14 @@ export function buildTree(defsJson) {
     if (d.type === 'rotation') {
       const vec = (f) => [f.angle || 0, f.dx || 0, f.dy || 0, f.scale ?? 1];
       const forms = Object.fromEntries(Object.entries(d.forms || {}).map(([k, f]) => [k, vec(f)]));
-      byName[name] = { name, type: 'rotation', params, pivot: d.pivot, attach: d.attach || null, T: kfTable(forms, [0, 0, 0, 1]), cur: new Float32Array([0, 0, 0, 1]), cos: 1, sin: 0, px: NaN, py: NaN, parent: null };
+      byName[name] = {
+        name, type: 'rotation', params, pivot: d.pivot, attach: d.attach || null, hang: !!d.hang, T: kfTable(forms, [0, 0, 0, 1]), cur: new Float32Array([0, 0, 0, 1]), cos: 1, sin: 0, px: NaN, py: NaN, parent: null,
+        linear: d.linear ? [forms['1,0'] || [0, 0, 0, 1], forms['0,1'] || [0, 0, 0, 1]] : null,
+      };
     } else {
       const n = (d.cols + 1) * (d.rows + 1) * 2;
       byName[name] = {
-        name, type: 'warp', params, cols: d.cols, rows: d.rows, x0: d.box[0], y0: d.box[1], w: d.box[2] - d.box[0], h: d.box[3] - d.box[1], gain: d.gain ?? 1,
+        name, type: 'warp', params, pointwise: d.children === 'deform', cols: d.cols, rows: d.rows, x0: d.box[0], y0: d.box[1], w: d.box[2] - d.box[0], h: d.box[3] - d.box[1], gain: d.gain ?? 1,
         T: kfTable(d.forms, new Float32Array(n)), cur: new Float32Array(n), px: NaN, py: NaN, parent: null,
         linear: d.linear ? [Float32Array.from((d.forms || {})['1,0'] || new Array(n).fill(0)), Float32Array.from((d.forms || {})['0,1'] || new Array(n).fill(0))] : null,
       };
@@ -113,8 +118,8 @@ export function syncTree(tree, read) {
     const a = read(d.params[0]) || 0, b = read(d.params[1]) || 0;
     if (d.px === a && d.py === b) continue;
     d.px = a; d.py = b;
-    if (d.linear) { const [X, Y] = d.linear, c = d.cur; for (let i = 0; i < c.length; i++) c[i] = a * X[i] + b * Y[i]; continue; }
-    kfEval(d.T, a, b, d.cur);
+    if (d.linear && d.type === 'warp') { const [X, Y] = d.linear, c = d.cur; for (let i = 0; i < c.length; i++) c[i] = a * X[i] + b * Y[i]; continue; }
+    if (d.linear) { const [X, Y] = d.linear, c = d.cur; for (let i = 0; i < 3; i++) c[i] = a * X[i] + b * Y[i]; c[3] = 1 + a * (X[3] - 1) + b * (Y[3] - 1); } else kfEval(d.T, a, b, d.cur);
     if (d.type === 'rotation') { const t = d.cur[0] * Math.PI / 180; d.cos = Math.cos(t); d.sin = Math.sin(t); }
   }
 }
@@ -140,12 +145,14 @@ export function warpAt(d, x, y, o, jac) {
 
 const _d = [0, 0], _j = [0, 0, 0, 0];
 // 1 点を、デフォーマ D から親へ順に写す。out に [x, y]。syncTree の後に呼ぶ
-export function treePoint(x, y, D, out) {
+// hang = その点が垂れている分 px(hang の印がある回転だけが使う)。stop = そのデフォーマの手前で止める(省くと根まで)
+export function treePoint(x, y, D, out, hang = 0, stop = null) {
   // rigid = 回転デフォーマを抜けて、ワープの親に入った後。そこから上のワープは、点ごとの変形ではなく、支点 (ox, oy) の移動と、その場所の回り具合で、支点からの腕 (vx, vy) を回す
   let rigid = false, ox = 0, oy = 0, vx = 0, vy = 0;
-  for (let d = D; d; d = d.parent) {
+  for (let d = D; d && d !== stop; d = d.parent) {
     const c = d.cur;
     if (d.type === 'warp') {
+      if (rigid && d.pointwise) { rigid = false; x = ox + vx; y = oy + vy; }
       if (!rigid) { warpAt(d, x, y, _d); x += _d[0]; y += _d[1]; continue; }
       warpAt(d, ox, oy, _d, _j);
       // 回り具合: ずれの傾きを足した写し [[1 + j0, j1], [j2, 1 + j3]] の、回転の成分
@@ -153,9 +160,9 @@ export function treePoint(x, y, D, out) {
       ox += _d[0]; oy += _d[1];
       const tx = vx * cs - vy * sn; vy = vx * sn + vy * cs; vx = tx;
     } else if (!rigid) {
-      const rx = x - d.pivot[0], ry = y - d.pivot[1];
+      const hg = d.hang ? hang : 0, rx = x - d.pivot[0], ry = y - hg - d.pivot[1];
       x = d.pivot[0] + c[1] + (rx * d.cos - ry * d.sin) * c[3];
-      y = d.pivot[1] + c[2] + (rx * d.sin + ry * d.cos) * c[3];
+      y = d.pivot[1] + c[2] + (rx * d.sin + ry * d.cos) * c[3] + hg;
       if (d.parent && d.parent.type === 'warp' && d.attach !== 'deform') { rigid = true; ox = d.pivot[0] + c[1]; oy = d.pivot[1] + c[2]; vx = x - ox; vy = y - oy; }
     } else {
       const rx = ox - d.pivot[0], ry = oy - d.pivot[1];

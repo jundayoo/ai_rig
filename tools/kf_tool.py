@@ -959,9 +959,10 @@ def tree(src=None, quiet=False):
     親なしで別に動かすと、頭の傾き・回り込みを受け継がず、自分のキーの小さな平行移動だけになる(じゅん「後ろ髪って全くデフォーマしてなくない？」「メッシュじゃなくてデフォーマの話よ？」)。
     わざと外す部品は keyforms.src.json の treeAllow { デフォーマ: 理由 } に書く。返り: 外れているデフォーマの名前"""
     src = src or json.loads(SRC.read_text()); info = RigInfo(); D = src["deformers"]
+    X = info.rig.get("deformers", {}); up = X.get("_parents", {})          # 頭まわりの木の根を、体まわりの木につなぐ親
     def chain_of(n):
         out = []
-        while n: out.append(n); n = D[n].get("parent")
+        while n: out.append(n); n = (D[n].get("parent") or up.get(n)) if n in D else X[n].get("parent")
         return out
     face = chain_of(src["parts"]["face"]["deformer"]); head = face[1] if len(face) > 1 else face[0]      # 顔のデフォーマの親 = 頭の曲面
     bad, rows = [], []
@@ -970,7 +971,7 @@ def tree(src=None, quiet=False):
         if not layers: continue
         hw = max(float(info.head_w(l, np.array([info.meta[l]["y"]], float))[0]) for l in layers if l in info.meta)
         ch = chain_of(n); ok = head in ch or hw <= 0; allow = src.get("treeAllow", {}).get(n)
-        rows.append((n, " → ".join(reversed(ch)), hw, "OK" if ok else ("親なし(わざと: " + allow + ")" if allow else "外れ: 頭の下に無い")))
+        rows.append((n, " → ".join(reversed(ch)), hw, "OK" if ok else ("頭の子ではない(わざと: " + allow + ")" if allow else "外れ: 頭の下に無い")))
         if not ok and not allow: bad.append(n)
     if not quiet:
         print(f"デフォーマの親子(頭の曲面 = {head})\n\n| デフォーマ | 親子(根 → 自分) | 頭について行く割合(部品の上の端) | 判定 |\n|---|---|---|---|")
@@ -982,12 +983,13 @@ def tree(src=None, quiet=False):
 def body_tree(info, head_defs):
     """体まわりの木(rig.json の deformers と、roles / layers の deformer)を出す。親がワープの子のはみ出し(絵の箱が親の箱から出ている量)と、
     まだ木に入っていない物(実行時に混ぜている物)の一覧も出す。決まりは runtime/deformers.js の先頭(公式の「親子関係の組み合わせ」)"""
-    rig = info.rig; X = {k: v for k, v in rig.get("deformers", {}).items() if not k.startswith("_")}
+    rig = info.rig; X = {k: v for k, v in rig.get("deformers", {}).items() if not k.startswith("_")}; UP = rig.get("deformers", {}).get("_parents", {})
     if not X:
         print("\n体まわりの木: 無い(rig.json に deformers が無い = 体は木に入っていない)"); return
     W = info.model["canvas"]["w"]
     def box_of(n):
         d = X[n]
+        if d.get("type") == "rotation": return None
         if d.get("from") == "bodyWarp":
             bw = rig["bodyWarp"]; bw = json.loads((MODEL / bw).read_text()) if isinstance(bw, str) else bw
             return bw["box"]
@@ -1006,22 +1008,39 @@ def body_tree(info, head_defs):
     for n in X:
         b = box_of(n); over = []
         par = X[n].get("parent")
-        if par:          # 自分の箱が親の箱から出ている量
-            pb = box_of(par); o = [max(0, pb[0] - b[0]), max(0, pb[1] - b[1]), max(0, b[2] - pb[2]), max(0, b[3] - pb[3])]
+        pb = box_of(par) if par else None
+        if b and pb:          # 自分の箱が親の箱から出ている量(親が回転なら、はみ出してよい)
+            o = [max(0, pb[0] - b[0]), max(0, pb[1] - b[1]), max(0, b[2] - pb[2]), max(0, b[3] - pb[3])]
             if any(o): over.append(f"自分の箱 {o[0]:.0f} {o[1]:.0f} {o[2]:.0f} {o[3]:.0f}")
         ls = kids.get(n, [])
-        for l, c in ls:
+        heads = [c for c, p in UP.items() if p == n]
+        for l, c in ls if b else []:
             m = info.meta[l]; o = [max(0, b[0] - m["x"]), max(0, b[1] - m["y"]), max(0, m["x"] + m["w"] - b[2]), max(0, m["y"] + m["h"] - b[3])]
             if any(o): over.append(f"{l} {o[0]:.0f} {o[1]:.0f} {o[2]:.0f} {o[3]:.0f}")
         names = "・".join(l for l, _ in ls[:4]) + (f" ほか {len(ls) - 4}" if len(ls) > 4 else "")
-        print(f"| {n} | {' → '.join(reversed(chain(n)))} | {'・'.join(str(v) for v in X[n].get('params', []) if v)} | {names or '—'} | {'・'.join(over) or 'なし'} |")
+        if heads: names = (names + " / " if names else "") + "頭まわりの木: " + "・".join(heads)
+        kind = "回転" if X[n].get("type") == "rotation" else "ワープ"
+        print(f"| {n}({kind}) | {' → '.join(reversed(chain(n)))} | {'・'.join(str(v) for v in X[n].get('params', []) if v)} | {names or '—'} | {'・'.join(over) or 'なし'} |")
+    # グルー: 2 つの親の間を、頭について行く割合でつなぐ部品
+    glue = {}
+    for l in info.meta:
+        own = rig["layers"].get(l, {"role": "body"}); c = {**rig["roles"][own["role"]], **own}
+        if c.get("glue") and not isinstance(c.get("head"), (int, float)): glue.setdefault((own["role"], c["glue"], json.dumps(c["head"])), []).append(l)
+    if glue:
+        print("\nグルー(頭の側の鎖と、体の側の親からの鎖の間を、高さごとの割合でつなぐ部品。公式の「グルー」に当たる)")
+        for (role, g, h), ls in glue.items(): print(f"- 役 {role}({'・'.join(ls)}): 体の側の親 = {g}・頭について行く割合 [高さ, 割合] = {h}")
+    # 公式と違う伝わり方をさせている所
+    odd = [f"{n}: children \"deform\" = 回転の子(" + "・".join(c for c in X if X[c].get("parent") and X[c].get("type") == "rotation" and n in chain(c)) + ")も、点ごとに変形する(公式は「移動と回転だけ」)" for n in X if X[n].get("children") == "deform"]
+    odd += [f"{n}: attach \"deform\" = 親がワープでも点ごとに変形する" for n in X if X[n].get("attach") == "deform"]
+    print("\n公式と違う伝わり方(前からの見た目を保つための逃げ道。じゅんに動画で決めてもらう):" + ("" if odd else " なし"))
+    for o in odd: print("- " + o)
     # まだ木の外の物(実行時に混ぜている)
     out = []
     arm_layers = [l for l in info.meta if {**rig["roles"][rig["layers"].get(l, {"role": "body"})["role"]], **rig["layers"].get(l, {})}.get("arm")]
     if arm_layers: out.append(f"腕と手({len(arm_layers)} 層): 肩 → 肘 → 手首の回転は arms.js の式。体へのつなぎは「肩の点の体の動きに乗せる + 下ろしている時は体の格子で変形 + 腕の遠近(body.armTurn)」を実行時に混ぜている")
     for r, c in rig["roles"].items():
-        if c.get("bodyLean"): out.append(f"役 {r}: 体の格子の動きを、あごの下から付け根へ配って足している(bodyLean)。親は無い")
-    roots = [n for n, d in head_defs.items() if not d.get("parent")]
+        if c.get("bodyLean"): out.append(f"役 {r} の bodyLean: 体の左右・前後の動きを、あごの下から付け根へ配って足している(体の格子 body の子ではない)")
+    roots = [n for n, d in head_defs.items() if not d.get("parent") and n not in UP]
     if roots: out.append(f"頭の木の根({'・'.join(roots)})に親が無い: 呼吸は頭の支点の高さの分を足し、体の傾きは最後に点ごとに足している")
     sp = [n for n, c in rig.get("springs", {}).items() if c.get("bodyDrive")]
     if sp: out.append(f"揺れもの({'・'.join(sp)}): 体の動きを倍率(bodyDrive)で揺れの入力に足している")

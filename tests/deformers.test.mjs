@@ -112,3 +112,44 @@ test('linear: 値に比例して動く(±1 の外でも止まらない)。付け
   syncTree(A, read({ breath: -0.5 }));
   near(treePoint(30, 40, A.byName.w, [0, 0]), [30, 43]);
 });
+
+test('値に比例して回る回転(linear): 角度 = 値 × 「+1 の時の角度」', () => {
+  const T = buildTree({ r: { type: 'rotation', pivot: [0, 0], params: ['angleZ', null], linear: true, forms: { '1,0': { angle: 10 } } } });
+  syncTree(T, read({ angleZ: 9 }));          // 90 度(±1 の外でも止まらない)
+  near(treePoint(10, 0, T.byName.r, [0, 0]), [0, 10]);
+  syncTree(T, read({ angleZ: -9 }));
+  near(treePoint(10, 0, T.byName.r, [0, 0]), [0, -10]);
+});
+
+test('垂れる所は回さない(hang): 回転に hang の印がある時、垂れている分(下へ何 px か)を引いた点として回し、後で足す', () => {
+  const T = buildTree({ r: { type: 'rotation', pivot: [0, 0], params: ['angleZ', null], linear: true, hang: true, forms: { '1,0': { angle: 90 } } } });
+  syncTree(T, read({ angleZ: 1 }));
+  // (10, 30) の点が、垂れ始めの高さ(10, 0)から 30px 垂れている → (10, 0) を回した (0, 10) の 30px 下
+  near(treePoint(10, 30, T.byName.r, [0, 0], 30), [0, 40]);
+  near(treePoint(10, 30, T.byName.r, [0, 0]), [-30, 10]);          // 渡さなければ、ふつうに回る
+});
+
+test('途中で止める(stop): その親の手前までを写す(2 つの親の間をつなぐ部品が、片方の鎖だけを通す時)', () => {
+  const T = buildTree({
+    a: { type: 'warp', box: [0, 0, 100, 100], cols: 2, rows: 2, params: ['bodyX', null], forms: { '1,0': moveForm(100, 0) } },
+    b: { type: 'warp', parent: 'a', box: [0, 0, 100, 100], cols: 2, rows: 2, forms: { '1,0': moveForm(10, 0) } },
+  });
+  syncTree(T, read({ bodyX: 1, angleX: 1 }));
+  near(treePoint(30, 40, T.byName.b, [0, 0], 0, T.byName.a), [40, 40]);
+  near(treePoint(30, 40, T.byName.b, [0, 0]), [140, 40]);
+});
+
+test('ワープの children: "deform" = 回転の子も点ごとに変形する(公式と違う。前からの見た目を保つ時だけ)', () => {
+  const def = (children) => ({
+    top: { type: 'warp', box: [0, 0, 100, 100], cols: 2, rows: 2, params: ['bodyZ', null], children, forms: { '1,0': shearForm(0.2) } },
+    mid: { type: 'warp', parent: 'top', box: [0, 0, 100, 100], cols: 2, rows: 2, params: ['breath', null], forms: { '1,0': moveForm(0, -6) } },
+    r: { type: 'rotation', parent: 'mid', pivot: [50, 50], forms: {} },
+  });
+  const A = buildTree(def('deform')), B = buildTree(def(undefined));
+  for (const T of [A, B]) syncTree(T, read({ bodyZ: 1, breath: 1 }));
+  // mid(呼吸)は公式どおり: 支点の分だけ動く。top は点ごと: x = 70 の所のずれ 14 を足す
+  near(treePoint(70, 50, A.byName.r, [0, 0]), [70, 44 + 14]);
+  // 印が無ければ top も公式どおり: 支点 (50, 44) のずれ 10 と、その場所の回り具合
+  const p = treePoint(70, 50, B.byName.r, [0, 0]);
+  assert.ok(Math.abs(Math.hypot(p[0] - 50, p[1] - 54) - 20) < 1e-6);
+});
