@@ -40,7 +40,7 @@ async def solve(src, lift=None):
     return json.loads(TMP_OUT.read_text())
 
 async def make(pg, key, cubism, lift=None):
-    js = ("(async()=>{window.__kfq=window.__kfq||{};const cv=document.createElement('canvas');cv.width=cv.height=960;"
+    js = ("(async()=>{window.__kfq=window.__kfq||{};const cv=document.createElement('canvas');cv.width=cv.height=" + str(json.loads((MODEL / "model.json").read_text())['canvas']['w']) + ";"
           "const m=await import('./runtime/puppet.js?v='+Date.now());const B='" + kf_cdp.MODEL + "';const j=(f)=>fetch(B+f,{cache:'no-store'}).then(r=>r.json());"
           "const [model,rig]=await Promise.all([j('model.json'),j('rig.json')]);"
           f"rig.cubism={json.dumps(cubism)};" + (f"rig.body.liftY={lift};" if lift is not None else "") +
@@ -115,7 +115,7 @@ async def main(which):
                 """頭について行く物全部(顔・目・髪・耳・首の上の端)を、どの向きでも同じだけ下へずらす。体・服はそのまま。
                 後ろ髪は首の高さまで同じだけ下げ、そこから下の端(毛先)に向けて 0 に(下の端の位置は変えない)。首は上の端だけ下がって縮む"""
                 c = copy.deepcopy(cur); D = c["deformers"]
-                D["headDrop"] = {"type": "rotation", "parent": None, "pivot": [482, 440], "forms": {"0,0": {"angle": 0, "dx": 0, "dy": n, "scale": 1}}}
+                D["headDrop"] = {"type": "rotation", "parent": None, "pivot": json.loads((MODEL / "rig.json").read_text())["head"]["pivot"], "forms": {"0,0": {"angle": 0, "dx": 0, "dy": n, "scale": 1}}}
                 for name in ("headRoll", "hairTop", "neck"): D[name]["parent"] = "headDrop"
                 rows = 12; ys = np.linspace(40, 940, rows + 1)
                 form = [v for y in ys for _ in range(2) for v in (0.0, round(n * float(np.interp(y, [440, 920], [1, 0])), 2))]

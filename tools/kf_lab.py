@@ -42,6 +42,8 @@ def subject(rev):
 def use_model(model):
     """kf_cdp(パペットを作る所)が読むモデルのフォルダを切り替える"""
     kf_cdp.MODEL = f"models/{model}/"
+    import kf_detect
+    kf_detect.configure(model)                      # 見本の色分け・目印の拾い方も、そのキャラの設定(keyforms.src.json の detect)に
 
 
 def tree(rev, model):

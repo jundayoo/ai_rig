@@ -125,6 +125,7 @@ def main():
     tgt_f = M / "keyforms.targets.json"; targets = json.loads(tgt_f.read_text())["landmarks"] if tgt_f.exists() else []
     hand_names = {l["name"] for l in src.get("landmarks", [])}
     kd = L.module_at(a.rev, "tools/kf_detect.py", "kf_detect_rev") if a.rev not in L.WORK else __import__("kf_detect")
+    if hasattr(kd, "configure"): kd.configure(a.model, root=T)      # そのキャラ・その版の detect の設定で(古い版には無い)
     import kf_tool as kt
     kt.kd = kd     # まぶた・髪の境目の拾い方(kf_tool の中)も同じ版の色分けで
     tw = a.tile; tiles, report = [], {}

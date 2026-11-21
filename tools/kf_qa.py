@@ -40,6 +40,14 @@ from kf_cdp import Page, ROOT
 import kf_detect as kd
 
 MODEL = kf_model.DIR
+
+
+def _rig(): return json.loads((MODEL / "rig.json").read_text())
+def _cx(): return _rig()["head"]["center"][0]                       # 顔の真ん中の x(あいは 482)
+def _pivot_y(): return _rig()["head"]["pivot"][1]                   # 首の支点の高さ(あいは 440)
+def _canvas(): c = json.loads((MODEL / "model.json").read_text())["canvas"]; return c["h"], c["w"]      # 絵の大きさ(高さ, 幅。あいは 960, 960)
+
+
 FONT = "/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc"
 
 
@@ -250,7 +258,7 @@ async def numbers(args):
             await pg.pose("n", params, pre=only_back)
             b = np.asarray(await pg.shot("n", bg=(0, 0, 0, 0)))[..., 3] > 128
             own = ndi.binary_dilation(ndi.binary_fill_holes(b) & ~b, iterations=2)
-            return int(((ndi.binary_fill_holes(m) & ~m) & ~own)[:440].sum())
+            return int(((ndi.binary_fill_holes(m) & ~m) & ~own)[:_pivot_y()].sum())
         rest = await gaps({})
         bad, n = [], 0
         for ax in (-1, -0.5, 0, 0.5, 1):
@@ -259,7 +267,7 @@ async def numbers(args):
                 h = await gaps({"angleX": ax, "angleY": ay})
                 if h > rest: bad.append((ax, ay, h))
         await pg.pose("n", {}, pre=all_on)
-        print(f"\n(3) すき間の点検: 頭と首のあたり(y < 440)で、絵にかこまれた透けた画素(後ろ髪の絵にもともとある毛束の間は除く)。正面 = {rest}。angleX × angleY の {n} 個の姿(かしげ無し)で、正面より増えた姿 = {len(bad)} 個 {bad}")
+        print(f"\n(3) すき間の点検: 頭と首のあたり(y < {_pivot_y()})で、絵にかこまれた透けた画素(後ろ髪の絵にもともとある毛束の間は除く)。正面 = {rest}。angleX × angleY の {n} 個の姿(かしげ無し)で、正面より増えた姿 = {len(bad)} 個 {bad}")
 
 
 async def ratios(args):
@@ -380,7 +388,7 @@ async def fareye(args):
     src = json.loads((MODEL / "keyforms.src.json").read_text())
     only = lambda names: "for(const L of p.layers){if(L.meta.__o===undefined)L.meta.__o=L.meta.opacity??1;L.meta.opacity=" + json.dumps(names) + ".includes(L.name)?L.meta.__o:0}"
     all_on = "for(const L of p.layers){if(L.meta.__o!==undefined)L.meta.opacity=L.meta.__o}"
-    cols = np.arange(960)[None, :]
+    cols = np.arange(_canvas()[1])[None, :]
     async def eyes(pg, k):
         """今の姿のまま(pose し直さない)、目ごとの [幅, 見えている幅, 外の端の隠れ px, 外 1/3 の隠れた割合]"""
         sh = lambda pre: pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];{pre};return 1}})()")
@@ -582,8 +590,8 @@ async def lockfollow(args):
     src = json.loads((MODEL / "keyforms.src.json").read_text()); model = json.loads((MODEL / "model.json").read_text()); Lm = {l["name"]: l for l in model["layers"]}
     Q = {"eye": 0.6, "below": 0.38, **src.get("lockFollow", {})}
     def alpha(n):
-        m = Lm[n]; a = np.zeros((960, 960), bool); a[m["y"]:m["y"] + m["h"], m["x"]:m["x"] + m["w"]] = np.asarray(Image.open(MODEL / m["file"]).convert("RGBA").resize((m["w"], m["h"])))[..., 3] > 128; return a
-    H = alpha("front hair"); ey = Lm["eyelash"]; cx = 482; ys_all = np.nonzero(H.any(1))[0]
+        m = Lm[n]; a = np.zeros(_canvas(), bool); a[m["y"]:m["y"] + m["h"], m["x"]:m["x"] + m["w"]] = np.asarray(Image.open(MODEL / m["file"]).convert("RGBA").resize((m["w"], m["h"])))[..., 3] > 128; return a
+    H = alpha("front hair"); ey = Lm["eyelash"]; cx = _cx(); ys_all = np.nonzero(H.any(1))[0]
     rows = []
     for y in range(int(ey["y"]), int(ys_all.max()) - 6, 20):
         for side in (-1, 1):
@@ -620,7 +628,7 @@ async def crown(args):
     import numpy as np
     src = json.loads((MODEL / "keyforms.src.json").read_text()); Q = {"ratio": 0.2, "gap": 8, **src.get("crown", {})}
     model = json.loads((MODEL / "model.json").read_text()); names = [l["name"] for l in model["layers"]]; bh = next(l for l in model["layers"] if l["name"] == "back hair")
-    cx = 482; a = np.asarray(Image.open(MODEL / bh["file"]).convert("RGBA"))[..., 3] > 128; top = bh["y"] + int(np.nonzero(a[:, cx - bh["x"]])[0].min()); join = []
+    cx = _cx(); a = np.asarray(Image.open(MODEL / bh["file"]).convert("RGBA"))[..., 3] > 128; top = bh["y"] + int(np.nonzero(a[:, cx - bh["x"]])[0].min()); join = []
     if "hair top" in names:
         ht = next(l for l in model["layers"] if l["name"] == "hair top"); ha = np.asarray(Image.open(MODEL / ht["file"]).convert("RGBA"))[..., 3] > 128
         top = max(top, ht["y"] + int(np.nonzero(ha[:, cx - ht["x"]])[0].min()))            # 2 つの部品の同じ点で比べる
@@ -876,7 +884,7 @@ async def maxref(args):
     import numpy as np
     rig = json.loads((MODEL / "rig.json").read_text()); deg = rig["head"]["angleZ"]["deg"]
     corners = [("右上", 1, 1), ("右下", 1, -1), ("左上", -1, 1), ("左下", -1, -1)]
-    marks = [("頭のてっぺん", "hair top", 482, 80), ("目(画面左)", "eyelash", 410, 290), ("目(画面右)", "eyelash", 553, 290), ("あごの先", "face", 482, 419),
+    marks = [("頭のてっぺん", "hair top", _cx(), 80), ("目(画面左)", "eyelash", 410, 290), ("目(画面右)", "eyelash", 553, 290), ("あごの先", "face", _cx(), 419),
              ("横の房の先(画面左)", "front hair", 345, 500), ("横の房の先(画面右)", "front hair", 615, 500)]
     ipx = rig["eyes"]["iris"]["px"]   # 目線 ±1 で黒目が動く px(横, 縦)
     async with Page() as pg:
@@ -1066,7 +1074,7 @@ async def shape(args):
             print(f"| {name} | {part} | {mr:+.1f} | " + " | ".join(f"{m:+.1f}" for m in ms) + " | " + " | ".join(f"{m - mr:+.1f}" for m in ms) + " |")
     # 垂れた後ろ髪: 後ろ髪の絵の、行ごとの左右の端(から 12px 内側)の点が、どれだけ動くか(パペットの変形そのもの。揺れものの分は無し)
     meta = {l["name"]: l for l in json.loads((MODEL / "model.json").read_text())["layers"]}["back hair"]
-    al = np.zeros((960, 960), bool)
+    al = np.zeros(_canvas(), bool)
     al[meta["y"]:meta["y"] + meta["h"], meta["x"]:meta["x"] + meta["w"]] = np.asarray(Image.open(MODEL / meta["file"]).convert("RGBA").resize((meta["w"], meta["h"])))[..., 3] > 128
     rows_y = (300, 440, 520, 600, 700, 800, 900)
     pts = []
@@ -1083,7 +1091,7 @@ async def shape(args):
     # (4) 髪の縦の線の折れ: 髪の絵の上の縦の線(x を決めて 40px おき)を変形して、隣り合う区間の向きの変わり方(度)の最大。後ろ髪と、前に垂れた横の房(前髪の絵)
     def layer_alpha(name):
         m_ = {l["name"]: l for l in json.loads((MODEL / "model.json").read_text())["layers"]}[name]
-        a_ = np.zeros((960, 960), bool)
+        a_ = np.zeros(_canvas(), bool)
         a_[m_["y"]:m_["y"] + m_["h"], m_["x"]:m_["x"] + m_["w"]] = np.asarray(Image.open(MODEL / m_["file"]).convert("RGBA").resize((m_["w"], m_["h"])))[..., 3] > 128
         return a_
     groups = []

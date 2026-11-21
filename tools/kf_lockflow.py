@@ -31,7 +31,7 @@ from kf_lab import font, label, follow_params             # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = kf_model.DIR
-CX = 482
+CX = json.loads((MODEL / "rig.json").read_text())["head"]["center"][0]          # 顔の真ん中の x(あいは 482)
 TIPS = 5          # 毛先を分ける段の数
 EDGE = 5          # 縁とみなす幅(px)
 TOL = 0.5         # 逆とみなさない幅(px)

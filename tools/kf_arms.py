@@ -34,7 +34,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MODEL = kf_model.DIR
 SRC = MODEL / "arms.src.json"
 BASE = "12a0287"          # 腕を付ける前の版(下ろした姿を比べる相手)
-W, HX = 960, 1400         # 作業用のキャンバス(下は画面の外。袖口と手が入る高さ)
+CANVAS = json.loads((MODEL / "model.json").read_text())["canvas"]     # 絵の大きさ(あいは 960 × 960)
+W, HX = CANVAS["w"], 1400         # 作業用のキャンバス(下は画面の外。袖口と手が入る高さ)
 SIDES = ("r", "l")
 HANDS = ("rest", "open", "peace")
 
@@ -440,8 +441,8 @@ def rest(a):
     arm = np.zeros(d.shape, bool)
     for s in SIDES:
         for n in (f"arm_upper-{s}", f"arm_fore-{s}"):
-            arm |= layer_canvas(n)[:960, :, 3] > 0
-    ext = ndi.binary_dilation(arm, iterations=2) & (np.mgrid[0:960, 0:960][0] >= cfg_load()["blendY"][0] - 2)
+            arm |= layer_canvas(n)[:CANVAS["h"], :, 3] > 0
+    ext = ndi.binary_dilation(arm, iterations=2) & (np.mgrid[0:CANVAS["h"], 0:W][0] >= cfg_load()["blendY"][0] - 2)
     main = d[~discs & ~ext]
     mean, p99, mx = main.mean(), np.percentile(main, 99), main.max()
     n8 = int((main > 8).sum())

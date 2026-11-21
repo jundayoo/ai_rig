@@ -15,6 +15,7 @@ from kf_cdp import Page, ROOT
 import kf_model
 import kf_detect as kd
 src = json.load(open(kf_model.DIR / 'keyforms.src.json'))
+_cx = lambda: json.load(open(kf_model.DIR / 'rig.json'))['head']['center'][0]     # 顔の真ん中の x(あいは 482)
 font = lambda n: ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", n)
 SK = (kd.SKIN, kd.SHADE)
 
@@ -51,10 +52,10 @@ def measure(img):
     for up in (8, 24):
         xs = jaw[jaw[:, 1] >= cy - up][:, 0]; M[f"あごの線の幅(先から {up}px 上)"] = int(xs.max() - xs.min())
     # フードの内側の青い縁の上端(体は動かないので、決まった x で)
-    for x in (400, 440, 524, 564):
+    for x in (_cx() - 82, _cx() - 42, _cx() + 42, _cx() + 82):
         col = np.nonzero(c[370:480, x] == kd.BLUE)[0]; M[f"フードの青い縁の上端 y(x={x})"] = int(370 + col.min()) if len(col) else None
     # フードの明るい水色の縁(内側の V)の上端: x=440 / 524 で、青の下の肌の次に来る水色
-    for x in (440, 524):
+    for x in (_cx() - 42, _cx() + 42):
         colr, colg, colb = a[440:560, x, 0], a[440:560, x, 1], a[440:560, x, 2]
         cy_ = np.nonzero((colb > 170) & (colg > 150) & (colr < 120))[0]; M[f"水色の縁の上端 y(x={x})"] = int(440 + cy_.min()) if len(cy_) else None
     # 鎖骨の線: 影の先より下の肌で、まわりより暗い細い線(x = 真ん中 ±20〜50)

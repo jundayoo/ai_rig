@@ -29,11 +29,12 @@ def clean(rgba, min_px=400, low=48):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["fit"]); ap.add_argument("--src", default="source/backhair_jun/back_hair_jun.png"); ap.add_argument("--out"); args = ap.parse_args()
     model = json.loads((MODEL / "model.json").read_text()); L = next(l for l in model["layers"] if l["name"] == "back hair"); png = MODEL / L["file"]
+    CW = model["canvas"]["w"]                                                   # 絵の幅(あいは 960)
     F = json.loads((MODEL / "keyforms.src.json").read_text())["follow"]; cx, neck = F.get("centerX", 482), F.get("neckY", 440)
     ref_png = png.with_suffix(".orig.png"); ref = np.asarray(Image.open(ref_png).convert("RGBA"))[..., 3] > 128
     old = json.loads(__import__("subprocess").run(["git", "-C", str(ROOT), "show", f"HEAD:models/{kf_model.NAME}/model.json"], capture_output=True, text=True).stdout)
     O = next(l for l in old["layers"] if l["name"] == "back hair") if not (png.with_suffix(".before_swap.png")).exists() else json.loads((MODEL / "back_hair.before_swap.json").read_text())
-    R = np.zeros((1400, 960), bool); R[O["y"]:O["y"] + ref.shape[0], O["x"]:O["x"] + ref.shape[1]] = ref
+    R = np.zeros((1400, CW), bool); R[O["y"]:O["y"] + ref.shape[0], O["x"]:O["x"] + ref.shape[1]] = ref
     src = clean(np.asarray(Image.open(ROOT / args.src).convert("RGBA"))); im = Image.fromarray(src, "RGBA")
     ys, xs = np.nonzero(src[..., 3] > 128); scx = (xs.min() + xs.max() + 1) / 2                       # 新しい絵の左右の真ん中
     top_ref = int(np.nonzero(R.any(1))[0].min()); band = slice(top_ref, neck)
@@ -42,7 +43,7 @@ def main():
         w, h = int(round(src.shape[1] * s)), int(round(src.shape[0] * s)); a = np.asarray(im.resize((w, h), Image.LANCZOS))[..., 3] > 128
         x0 = int(round(cx - scx * s)); t = int(np.nonzero(a.any(1))[0].min())
         for dy in range(-12, 13, 2):
-            y0 = top_ref - t + dy; C = np.zeros_like(R); xa, xb = max(0, x0), min(960, x0 + w); C[max(0, y0):y0 + h, xa:xb] = a[max(0, -y0):, xa - x0:xb - x0][:1400 - max(0, y0)]
+            y0 = top_ref - t + dy; C = np.zeros_like(R); xa, xb = max(0, x0), min(CW, x0 + w); C[max(0, y0):y0 + h, xa:xb] = a[max(0, -y0):, xa - x0:xb - x0][:1400 - max(0, y0)]
             iou = (C[band] & R[band]).sum() / max(1, (C[band] | R[band]).sum())
             if best is None or iou > best[0]: best = (iou, float(s), x0, y0, w, h)
     iou, s, x0, y0, w, h = best
@@ -53,10 +54,10 @@ def main():
     L.update({"x": int(x0 + bx0), "y": int(y0 + by0), "w": int(bx1 - bx0), "h": int(by1 - by0)})
     (MODEL / "model.json").write_text(json.dumps(model, ensure_ascii=False, indent=1) + "\n")
     print(f"倍率 {s:.3f}・置く所 ({L['x']}, {L['y']})・大きさ {L['w']}×{L['h']}(下の端 y {L['y'] + L['h']}。前の絵は {O['y'] + O['h']})・頭の所(y {top_ref}〜{neck})の輪郭の重なり {iou:.3f}")
-    A = np.zeros((1400, 960), bool); A[L["y"]:L["y"] + L["h"], max(0, L["x"]):L["x"] + L["w"]] = (new[by0:by1, bx0:bx1][..., 3] > 128)[:, max(0, -L["x"]):][:1400 - L["y"], :960 - max(0, L["x"])]
+    A = np.zeros((1400, CW), bool); A[L["y"]:L["y"] + L["h"], max(0, L["x"]):L["x"] + L["w"]] = (new[by0:by1, bx0:bx1][..., 3] > 128)[:, max(0, -L["x"]):][:1400 - L["y"], :CW - max(0, L["x"])]
     print("行ごとの左右の端(前 → 新): " + "・".join(f"y {y}: {np.nonzero(R[y])[0].min()}〜{np.nonzero(R[y])[0].max()} → {np.nonzero(A[y])[0].min()}〜{np.nonzero(A[y])[0].max()}" for y in (100, 200, 290, 360, 440, 600, 800)))
     if args.out:
-        v = np.zeros((1400, 960, 3), np.uint8) + 40; v[R] = (90, 90, 200); v[A] = (200, 160, 60); v[R & A] = (150, 200, 150)
+        v = np.zeros((1400, CW, 3), np.uint8) + 40; v[R] = (90, 90, 200); v[A] = (200, 160, 60); v[R & A] = (150, 200, 150)
         Image.fromarray(v[:1000]).save(args.out); print("書いた:", args.out, "(青 = 前の絵だけ・黄 = 新しい絵だけ・緑 = 重なり)")
 
 
