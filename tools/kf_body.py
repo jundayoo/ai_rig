@@ -15,6 +15,10 @@
 - 軸より後ろ(フードの後ろ側)の奥行きは控えめに(backScale)。前と後ろが逆へ動くと、奥の側のフードの裏地の帯が横につぶれる
 - あごの下の首は、首の層が頭について行くので動かない(体の格子は首の付け根だけを動かす)。見本より下は、いちばん下の行と同じだけ動かす(格子の箱の外 = 端と同じ)
 
+- 回す軸は首の真ん中に置く(axisDepth = 首の付け根の前の奥行き − 首の幅の半分)。見本の絵は軸がもっと後ろ(背骨のあたり)で、そのまま使うと、襟も首の付け根もフードも
+  ほぼ全部が同じ向きへ動いて、首が傾き、首のまわりに立体感が出ない(F40)。軸を首に置くと、首は動かず、襟は向く方へ、フードの後ろ側は逆へ = 首のまわりで輪が回る
+- 腕は丸い筒として奥行きを足す(arm)。体を回すと、袖の模様が筒の上を滑る
+
 使い方(R = uv run -q --with websockets --with pillow --with numpy --with scipy python):
   R tools/kf_body.py build  [--model ai4]          # body.json を書く(測った奥行きの表も出す)
   R tools/kf_body.py check  [--model ai4]          # 見本との差(見本と同じ角度まで回した式 − 見本)・格子の誤差・網の折り返しと伸び縮み・正面が動かない・すき間。外れ = 終了コード 1
@@ -35,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def load(model):
     d = ROOT / "models" / model
     src = json.loads((d / "body.src.json").read_text())
+    src["_model"] = model
     return d, src
 
 
@@ -77,9 +82,30 @@ def depth_map(src):
 
     back = src.get("backScale", 1)          # 軸より後ろ(奥行き −)に掛ける倍率。1 = 見本のまま
 
+    # 腕の丸み(arm): 腕を、肩 → 肘 → 手首の線を軸にした丸い筒として、奥行きを足す(筒の真ん中がいちばん手前)。
+    # 体を回すと、袖の模様が筒の上を滑る(輪郭はほぼ動かず、模様だけが向く方へ寄る)。足さないと、腕が板のように体と一緒にずれるだけになる(F40「腕がペラペラ」)
+    arm = src.get("arm")
+    axis = None
+    if arm:
+        J = json.loads((ROOT / "models" / src["_model"] / "rig.json").read_text())["arms"]["r"]
+        axis = [(J[k][1], abs(J[k][0] - cx)) for k in ("shoulder", "elbow", "wrist")]          # (高さ, 真ん中からの距離)
+
+    def arm_bump(x, y):
+        if not axis:
+            return 0.0
+        y0 = axis[0][0]
+        if y <= y0:
+            ax_d, f = axis[0][1], max(0.0, 1 - (y0 - y) / arm["fadeTop"])          # 肩より上は、肩の丸みへ向けて消す
+        else:
+            f = 1.0
+            ax_d = float(np.interp(y, [a[0] for a in axis], [a[1] for a in axis]))
+        dd = (abs(x - cx) - ax_d) / arm["radius"]
+        return arm["depth"] * f * max(0.0, 1 - dd * dd)          # 山なりの形(本物の筒の形 √(1 − d²) は端の傾きが急で、端の絵がつぶれる)
+
     def z(x, y):
-        v = float(rbf([[abs(min(max(x, box[0]), box[2]) - cx), min(max(y, box[1]), src.get("dataBottom", box[3]))]])[0])
-        return v * back if v < 0 else v
+        xx = min(max(x, box[0]), box[2])
+        v = float(rbf([[abs(xx - cx), min(max(y, box[1]), src.get("dataBottom", box[3]))]])[0])
+        return (v * back if v < 0 else v) + arm_bump(xx, min(max(y, box[1]), box[3]))
     return z, (L, P, D, Z)
 
 
@@ -107,6 +133,7 @@ def rotate(src, x, y, z, deg, sink=0.0):
     t = math.radians(deg)
     cx, cam = src["center"], src.get("camera")
     dy = sink * abs(math.sin(t)) / math.sin(math.radians(src["refAngle"])) * src.get("vertical", 1)
+    z = z - src.get("axisDepth", 0)          # 回す軸の奥行き(首の真ん中)。軸の上の物は動かず、軸より前は向く方へ、後ろは逆へ動く
     X = (x - cx) * math.cos(t) + z * math.sin(t)
     if not cam:
         return cx + X - x, dy
@@ -206,17 +233,19 @@ def cmd_check(a):
     front, turn, other, shots = asyncio.run(run())
     # (1) 見本との差: 式を見本と同じ角度(refAngle)まで回した時の横の動き − 見本の横の動き(奥行きの地図が見本を説明できているか)
     print(f"見本との差(体を {src['refAngle']} 度まで回した式の横の動き − 見本の横の動き。px。左右をならした地図なので、見本の左右の違いの分は残る):")
+    # 回す軸の置き場所(axisDepth)は、体の全部を同じだけ横へずらすのと同じなので、差の中央値(全体のずれ)を引いてから比べる
+    mxs = [f(P[i, 0], P[i, 1], src["refAngle"])[0] for i in range(len(L))]
+    off = float(np.median([mxs[i] - D[i, 0] for i, l in enumerate(L) if not l.get("noDepth")]))
     errs = []
     for i, l in enumerate(L):
-        mx, _ = f(P[i, 0], P[i, 1], src["refAngle"])
-        e = mx - D[i, 0]
+        e = mxs[i] - off - D[i, 0]
         if not l.get("noDepth"):
             errs.append(abs(e))
-        print(f"  {l['name']:<16} 見本 {D[i, 0]:+7.1f}  式 {mx:+7.1f}  差 {e:+6.1f}{'(使わない)' if l.get('noDepth') else ''}")
+        print(f"  {l['name']:<16} 見本 {D[i, 0]:+7.1f}  式 {mxs[i] - off:+7.1f}  差 {e:+6.1f}{'(使わない)' if l.get('noDepth') else ''}")
     med, tol = float(np.median(errs)), src.get("tol", 15)
     ok = med <= tol
     bad += not ok
-    print(f"→ 差の中央値 {med:.1f}px・最大 {max(errs):.1f}px(合格: 中央値 {tol}px まで){'' if ok else ' ← 外れ'}")
+    print(f"→ 差の中央値 {med:.1f}px・最大 {max(errs):.1f}px(合格: 中央値 {tol}px まで。全体のずれ {off:+.1f}px は引いた = 回す軸の置き場所の分){'' if ok else ' ← 外れ'}")
     # (2) 格子の誤差: 本物のパペットが動かした量 − 式(turnDeg)
     ge, gname = 0, ""
     for i, l in enumerate(L):
