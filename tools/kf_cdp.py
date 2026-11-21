@@ -102,7 +102,7 @@ class Page:
     async def pose(self, key, params=None, expr=None, time=0, pre="", settle=True):
         """止まった姿にする: 値を全部 0(目は開く・口は閉じる)に戻してから params を入れる。settle で揺れものも止める"""
         js = ("(()=>{const p=" + self._p(key) + ";p.auto=false;p.lookAt(null);p.releaseAll();p.shakeX=0;"
-              "for(const k of ['breath','angleX','angleY','angleZ','bodyX','eyeX','eyeY','irisWobble','irisSwirl','irisPulse'])if(k in p.values)p.set(k,0);"
+              "for(const k of ['breath','angleX','angleY','angleZ','bodyX','bodyZ','eyeX','eyeY','irisWobble','irisSwirl','irisPulse'])if(k in p.values)p.set(k,0);"
               "p.set('mouthOpen',0);p.set('eyeOpenL',1);p.set('eyeOpenR',1);p.set('irisSize',1);p.set('pupilSize',1);"
               "for(const k in p.values)if(k.startsWith('arm')){delete p.manual[k];p.values[k]=0}if(p.gest){p.gest.list=[];p.gest.vals={}}p._armSpr=null;p._bodyS=null;"
               + ("for(const n in p.springs){const s=p.springs[n];s.q=0;s.v=0;s.out=0;s.r=null;delete s.rj;if(s.cq){s.cq.fill(0);s.cv.fill(0);s.co.fill(0)}}" if settle else "")
@@ -128,7 +128,7 @@ class Page:
 
     async def points(self, key, items, values):
         """items = [[レイヤー名, x, y], ...] が、その値でどこに描かれるか(揺れものの分は無し)"""
-        base = {"breath": 0, "angleX": 0, "angleY": 0, "angleZ": 0, "bodyX": 0, "eyeOpenL": 1, "eyeOpenR": 1, "mouthOpen": 0}
+        base = {"breath": 0, "angleX": 0, "angleY": 0, "angleZ": 0, "bodyX": 0, "bodyZ": 0, "eyeOpenL": 1, "eyeOpenR": 1, "mouthOpen": 0}
         base.update(values)
         js = ("(()=>{const p=" + self._p(key) + f";const V={json.dumps(base)};return {json.dumps(items)}.map(([n,x,y])=>p.pointAt(n,x,y,V))}})()")
         return await self.ev(js)

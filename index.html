@@ -113,7 +113,7 @@ if (!fixedSize) document.getElementById('stage').addEventListener('wheel', (e) =
 }, { passive: false });
 
 // ---- UI ----
-const LABEL = { breath: '呼吸', angleX: '首 左右', angleY: '首 上下', angleZ: 'かしげ', bodyX: '体 左右', eyeOpenL: '目 右側', eyeOpenR: '目 左側', eyeX: '目線 左右', eyeY: '目線 上下', mouthOpen: '口', irisSize: '黒目の大きさ', pupilSize: '瞳孔', irisWobble: 'うるうる', irisSwirl: 'ぐるぐる', irisPulse: 'ドキドキ',
+const LABEL = { breath: '呼吸', angleX: '首 左右', angleY: '首 上下', angleZ: 'かしげ', bodyX: '体 左右', bodyZ: '体 傾き', eyeOpenL: '目 右側', eyeOpenR: '目 左側', eyeX: '目線 左右', eyeY: '目線 上下', mouthOpen: '口', irisSize: '黒目の大きさ', pupilSize: '瞳孔', irisWobble: 'うるうる', irisSwirl: 'ぐるぐる', irisPulse: 'ドキドキ',
   armR_shoulder: '右腕 肩', armR_elbow: '右腕 肘', armR_wrist: '右腕 手首', armR_hand: '右手の形', armR_short: '右腕 縮み',
   armL_shoulder: '左腕 肩', armL_elbow: '左腕 肘', armL_wrist: '左腕 手首', armL_hand: '左手の形', armL_short: '左腕 縮み' };
 const rows = {};
@@ -121,6 +121,7 @@ const sl = document.getElementById('sliders');
 for (const [k, p] of Object.entries(PARAMS)) {
   if (k.startsWith('arm') && !puppet.rig.arms) continue;   // 腕の無いモデルには腕のスライダーを出さない
   if (k === 'bodyX' && !puppet.rig.bodyWarp) continue;     // 体のデフォーマの無いモデルには体のスライダーを出さない
+  if (k === 'bodyZ' && !puppet.rig.body?.sway) continue;
   const row = document.createElement('div');
   row.className = 'row';
   row.innerHTML = `<label title="${k}">${LABEL[k] || k}</label><input type="range" min="${p.min}" max="${p.max}" step="0.01"><output></output>`;

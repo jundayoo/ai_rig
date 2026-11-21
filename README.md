@@ -145,6 +145,7 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
 - この形で動くのは、`roles` で `bodyWarp: true` の役(体・紐・首)だけ。髪は今までどおり `body.angleX`
 - 紐などの揺れもの: `springs.<名前>.bodyDrive`(倍率)を書くと、体の向きで根元が動いた分も揺らす入力になる(体を動かすと、紐が遅れて揺れる)。点検は `tools/kf_body.py sway`
 - 首: `roles.neck.bodyLean` [あごの下の高さ, 付け根の高さ]。体だけ回した時、付け根の動きをあごの下から付け根へまっすぐ配って、首全体で傾ける(根元で折れて見えるのを防ぐ)
+- 体の傾き: パラメータ `bodyZ`(スライダー「体 傾き」)。`body.sway` { `px`, `headY`, `bottomY` } = 絵の下の端を止めたまま、体ごと左右に傾ける(±1 で、頭の高さで px だけ横へ)。ふだんの揺れは `auto.sway.bodyZ`(振れ幅)・`bodySpeed`(波の速さ)。頭の位置が動く
 - 衣装の切り替え: パネルの「衣装: パーカー / T シャツ」(`index.html` の `COSTUMES`。`?model=` を替えて開き直す)
 - 下ろした腕は体と同じ格子で動く。上げると(肩 + 肘が 25 度で)肩の点に固いまま乗る動きに切り替わる
 - 形は、体を「奥行きのある立体」として首の軸のまわりに回して作る(`tools/kf_body.py build`): 横の動き = (x − 真ん中)·(cosθ − 1) + 奥行き·sinθ。手前の物(襟の先・紐)は向く方へ、軸より後ろの物(フードの後ろ側)は逆へ動き、輪郭はほとんど動かない

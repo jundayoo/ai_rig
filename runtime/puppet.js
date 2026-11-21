@@ -13,6 +13,8 @@ export const PARAMS = {
   angleZ:   { min: -1, max: 1, def: 0 },
   // 体の向き(左右)。首の向き(angleX)とは別のパラメータ(rig.json の bodyWarp がある時だけ効く。首を振っても体は回らない)
   bodyX:    { min: -1, max: 1, def: 0 },
+  // 体の傾き(左右)。体ごと傾いて、頭の位置が横へ動く(rig.json の body.sway がある時だけ効く。ふだんの揺れ = auto.sway.bodyZ)
+  bodyZ:    { min: -1, max: 1, def: 0 },
   // 1 より上 = ふだんより大きく開く(まばたきの後の跳ね。rig.json の auto.blink.bounce)
   eyeOpenL: { min: 0, max: 1.25, def: 1 },
   eyeOpenR: { min: 0, max: 1.25, def: 1 },
@@ -548,6 +550,7 @@ export class Puppet {
     this.noiseY = makeNoise(rng(seed * 7 + 2));
     this.noiseZ = makeNoise(rng(seed * 7 + 3));
     this.noiseHair = makeNoise(rng(seed * 7 + 4));
+    this.noiseBody = makeNoise(rng(seed * 7 + 5));
     this.time = 0;
     this.auto = this.auto ?? true;
     this.manual = this.manual ?? {};
@@ -1016,6 +1019,8 @@ export class Puppet {
       // 首の揺らぎ
       const sw = A.sway, ts = t * sw.speed;
       const sx = sw.angleX * this.noiseX(ts), sy = sw.angleY * this.noiseY(ts + 11), sz = sw.angleZ * this.noiseZ(ts + 23);
+      // 体の揺らぎ(auto.sway.bodyZ): 体ごとゆっくり左右に傾く。頭の位置が動く(首の揺らぎとは別の波)
+      if (sw.bodyZ) out.bodyZ = sw.bodyZ * this.noiseBody(t * (sw.bodySpeed ?? sw.speed) + 57);
       // 目線
       const G = this.gaze, ga = A.gaze;
       if (t >= G.next) {
@@ -1082,6 +1087,8 @@ export class Puppet {
       v,
       cx: r.head.center[0], cy: r.head.center[1], hw: r.head.halfSize[0], hh: r.head.halfSize[1],
       ax: v.angleX, ay: v.angleY,
+      // 体の傾き(body.sway): 頭の高さでの横の動き px
+      swayPx: r.body?.sway ? (v.bodyZ || 0) * r.body.sway.px : 0,
       // 体の向き(bodyWarp): パラメータ bodyX。動いている間は、その値を少し遅れて追う(_bodyS)。止めた姿(値を直接入れて描く時)は値そのまま
       bx: values === this.values && this._bodyS ? this._bodyS.x.x : (v.bodyX || 0), by: 0,
       cos: Math.cos(ang), sin: Math.sin(ang), ang,
@@ -1252,7 +1259,14 @@ export class Puppet {
   }
 
   // 1 点を動かす。out に [x, y]
+  // 1 点の行き先。最後に、体の傾き(body.sway)を全部の層にかける: 絵の下の端(bottomY)を止めたまま、上へ行くほど横へずらす(headY で px)。
+  // 下の端は動かさない(回すと下の角が持ち上がって、絵の無い所が見える)。揺れもの(髪・紐)を振る元の動きにも入る
   _deformPoint(x, y, c, S, out) {
+    this._deformPointBase(x, y, c, S, out);
+    if (S.swayPx) { const B = this.rig.body.sway; out[0] += S.swayPx * Math.max(0, (B.bottomY - out[1]) / (B.bottomY - B.headY)); }
+    return out;
+  }
+  _deformPointBase(x, y, c, S, out) {
     const r = this.rig, mx0 = x, my0 = y;
     // 部品ごとの動き(元の位置の座標で)
     if (c.eye) {
