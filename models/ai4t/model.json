@@ -1,0 +1,591 @@
+{
+ "schema": "ai-rig-model.v1",
+ "source": "ai4 + 半袖 T シャツ(source/tee)",
+ "canvas": {
+  "w": 960,
+  "h": 960
+ },
+ "pad": 2,
+ "layers": [
+  {
+   "name": "back hair",
+   "file": "layers/back_hair.png",
+   "x": 68,
+   "y": 50,
+   "w": 827,
+   "h": 902,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "topwear",
+   "file": "layers/topwear.png",
+   "x": 249,
+   "y": 428,
+   "w": 459,
+   "h": 766,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "string-r",
+   "file": "layers/string_r.png",
+   "x": 406,
+   "y": 529,
+   "w": 37,
+   "h": 223,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "string-l",
+   "file": "layers/string_l.png",
+   "x": 525,
+   "y": 529,
+   "w": 38,
+   "h": 223,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "arm_upper-r",
+   "file": "layers/arm_upper_r.png",
+   "x": 222,
+   "y": 525,
+   "w": 110,
+   "h": 353,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "arm_upper-l",
+   "file": "layers/arm_upper_l.png",
+   "x": 625,
+   "y": 526,
+   "w": 112,
+   "h": 354,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sleeve-r",
+   "file": "layers/sleeve_r.png",
+   "x": 175,
+   "y": 497,
+   "w": 162,
+   "h": 377,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sleeve-l",
+   "file": "layers/sleeve_l.png",
+   "x": 620,
+   "y": 495,
+   "w": 165,
+   "h": 381,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "arm_fore-r",
+   "file": "layers/arm_fore_r.png",
+   "x": 171,
+   "y": 856,
+   "w": 123,
+   "h": 340,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "arm_fore-l",
+   "file": "layers/arm_fore_l.png",
+   "x": 663,
+   "y": 858,
+   "w": 127,
+   "h": 339,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_rest-r",
+   "file": "layers/hand_rest_r.png",
+   "x": 165,
+   "y": 1165,
+   "w": 68,
+   "h": 142,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_open-r",
+   "file": "layers/hand_open_r.png",
+   "x": 142,
+   "y": 1172,
+   "w": 111,
+   "h": 156,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_peace-r",
+   "file": "layers/hand_peace_r.png",
+   "x": 184,
+   "y": 1172,
+   "w": 66,
+   "h": 157,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_rest-l",
+   "file": "layers/hand_rest_l.png",
+   "x": 727,
+   "y": 1166,
+   "w": 68,
+   "h": 139,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_open-l",
+   "file": "layers/hand_open_l.png",
+   "x": 715,
+   "y": 1172,
+   "w": 111,
+   "h": 156,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_peace-l",
+   "file": "layers/hand_peace_l.png",
+   "x": 718,
+   "y": 1172,
+   "w": 66,
+   "h": 157,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "neck",
+   "file": "layers/neck.png",
+   "x": 435,
+   "y": 339,
+   "w": 96,
+   "h": 144,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "ears",
+   "file": "layers/ears.png",
+   "x": 342,
+   "y": 285,
+   "w": 280,
+   "h": 80,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "face",
+   "file": "layers/face.png",
+   "x": 346,
+   "y": 104,
+   "w": 271,
+   "h": 321,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "blush",
+   "file": "layers/blush.png",
+   "x": 348,
+   "y": 105,
+   "w": 268,
+   "h": 319,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_blush_angry",
+   "file": "layers/m_blush_angry.png",
+   "x": 379,
+   "y": 318,
+   "w": 206,
+   "h": 49,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyewhite",
+   "file": "layers/eyewhite.png",
+   "x": 383,
+   "y": 266,
+   "w": 199,
+   "h": 58,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "irides",
+   "file": "layers/irides.png",
+   "x": 399,
+   "y": 266,
+   "w": 167,
+   "h": 58,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "irides_pupil",
+   "file": "layers/irides_pupil.png",
+   "x": 399,
+   "y": 266,
+   "w": 167,
+   "h": 58,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "irides_hl",
+   "file": "layers/irides_hl.png",
+   "x": 399,
+   "y": 266,
+   "w": 167,
+   "h": 58,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyelash_lower",
+   "file": "layers/eyelash_lower.png",
+   "x": 394,
+   "y": 310,
+   "w": 176,
+   "h": 14,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyelash",
+   "file": "layers/eyelash.png",
+   "x": 366,
+   "y": 255,
+   "w": 232,
+   "h": 59,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eye_close-r",
+   "file": "layers/eye_close-r.png",
+   "x": 363,
+   "y": 271,
+   "w": 92,
+   "h": 46,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eye_close-l",
+   "file": "layers/eye_close-l.png",
+   "x": 509,
+   "y": 271,
+   "w": 89,
+   "h": 46,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_eyes_angry",
+   "file": "layers/m_eyes_angry.png",
+   "x": 368,
+   "y": 254,
+   "w": 229,
+   "h": 66,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_eyes_sad",
+   "file": "layers/m_eyes_sad.png",
+   "x": 367,
+   "y": 253,
+   "w": 231,
+   "h": 77,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_eyes_surprise",
+   "file": "layers/m_eyes_surprise.png",
+   "x": 367,
+   "y": 253,
+   "w": 231,
+   "h": 77,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_eyes_closed",
+   "file": "layers/m_eyes_closed.png",
+   "x": 367,
+   "y": 253,
+   "w": 231,
+   "h": 77,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyebrow",
+   "file": "layers/eyebrow.png",
+   "x": 367,
+   "y": 228,
+   "w": 228,
+   "h": 23,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyes_shy",
+   "file": "layers/eyes_shy.png",
+   "x": 364,
+   "y": 215,
+   "w": 238,
+   "h": 104,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "closed_shy",
+   "file": "layers/closed_shy.png",
+   "x": 364,
+   "y": 215,
+   "w": 238,
+   "h": 104,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyes_surprised",
+   "file": "layers/eyes_surprised.png",
+   "x": 364,
+   "y": 211,
+   "w": 235,
+   "h": 115,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "closed_surprised",
+   "file": "layers/closed_surprised.png",
+   "x": 364,
+   "y": 211,
+   "w": 235,
+   "h": 115,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyes_half",
+   "file": "layers/eyes_half.png",
+   "x": 370,
+   "y": 215,
+   "w": 232,
+   "h": 104,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "closed_half",
+   "file": "layers/closed_half.png",
+   "x": 370,
+   "y": 215,
+   "w": 232,
+   "h": 104,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eyes_sad",
+   "file": "layers/eyes_sad.png",
+   "x": 368,
+   "y": 215,
+   "w": 227,
+   "h": 110,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "closed_sad",
+   "file": "layers/closed_sad.png",
+   "x": 368,
+   "y": 215,
+   "w": 227,
+   "h": 110,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "eye_smile",
+   "file": "layers/eye_smile.png",
+   "x": 374,
+   "y": 285,
+   "w": 217,
+   "h": 50,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "nose",
+   "file": "layers/nose.png",
+   "x": 476,
+   "y": 318,
+   "w": 13,
+   "h": 23,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_close",
+   "file": "layers/mouth_close.png",
+   "x": 461,
+   "y": 363,
+   "w": 43,
+   "h": 15,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_open",
+   "file": "layers/mouth_open.png",
+   "x": 459,
+   "y": 354,
+   "w": 48,
+   "h": 38,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_frown",
+   "file": "layers/mouth_frown.png",
+   "x": 462,
+   "y": 364,
+   "w": 41,
+   "h": 10,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_round",
+   "file": "layers/mouth_round.png",
+   "x": 474,
+   "y": 361,
+   "w": 17,
+   "h": 21,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "mouth_laugh",
+   "file": "layers/mouth_laugh.png",
+   "x": 461,
+   "y": 364,
+   "w": 44,
+   "h": 27,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_a",
+   "file": "layers/m_mouth_a.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_a_half",
+   "file": "layers/m_mouth_a_half.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_i",
+   "file": "layers/m_mouth_i.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_o",
+   "file": "layers/m_mouth_o.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_angry",
+   "file": "layers/m_mouth_angry.png",
+   "x": 463,
+   "y": 364,
+   "w": 36,
+   "h": 10,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_sad",
+   "file": "layers/m_mouth_sad.png",
+   "x": 452,
+   "y": 352,
+   "w": 59,
+   "h": 34,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hair top",
+   "file": "layers/hair_top.png",
+   "x": 330,
+   "y": 67,
+   "w": 303,
+   "h": 179,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "front hair",
+   "file": "layers/front_hair.png",
+   "x": 323,
+   "y": 63,
+   "w": 316,
+   "h": 463,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_brow_angry",
+   "file": "layers/m_brow_angry.png",
+   "x": 381,
+   "y": 247,
+   "w": 202,
+   "h": 49,
+   "visible": true,
+   "opacity": 1.0
+  }
+ ]
+}

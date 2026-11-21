@@ -182,3 +182,68 @@ test('自動の縮み(J.bend): 肘の角度に応じて、前腕と上腕の縮�
   same(armPoint(300, 1000, 'sleeve', JB, { shoulder: 0, elbow: 45, wrist: 0 }, [0, 0]), armPoint(300, 1000, 'sleeve', SL, { shoulder: 0, elbow: 45, wrist: 0, short: 0.25 }, [0, 0]));
   same(armPoint(300, 1000, 'sleeve', JB, { shoulder: 0, elbow: 0, wrist: 0 }, [0, 0]), [300, 1000]);
 });
+
+// ---- 付け根の線(J.seam): 袖と胴の境の線。回る量は「線から袖の側へどれだけ入ったか」で決める(線の上と胴の側は動かない)
+const SM = { side: 'r', shoulder: [300, 500], elbow: [300, 800], wrist: [300, 1100], blend: { shoulder: 60, elbow: 30 }, seam: [[250, 560], [320, 660], [320, 800]] };
+test('付け根の線: 線の上の点・胴の側の点は、肩を回しても動かない', () => {
+  const A = { shoulder: 120, elbow: 0, wrist: 0 };
+  near(armPoint(285, 610, 'sleeve', SM, A, [0, 0]), [285, 610]);        // 線の上(1 つ目の区間の真ん中)
+  near(armPoint(320, 730, 'sleeve', SM, A, [0, 0]), [320, 730]);        // 線の上(2 つ目の区間)
+  near(armPoint(360, 620, 'sleeve', SM, A, [0, 0]), [360, 620]);        // 胴の側
+  near(armPoint(300, 540, 'sleeve', SM, A, [0, 0]), [300, 540]);        // 線の始まりより上の肩(胴の側)
+});
+test('付け根の線: 線から blend より深く袖の側へ入った点は、固い上腕と同じ所へ', () => {
+  const A = { shoulder: 80, elbow: 0, wrist: 0 };
+  for (const q of [[230, 760], [200, 700], [240, 800]]) near(armPoint(q[0], q[1], 'sleeve', SM, A, [0, 0]), armPoint(q[0], q[1], 'upper', SM, A, [0, 0]));
+});
+test('付け根の線: 線から袖の側へ入るほど、なめらかに大きく回る(継ぎ目なし)', () => {
+  const A = { shoulder: 100, elbow: 0, wrist: 0 };
+  let prev = armPoint(340, 730, 'sleeve', SM, A, [0, 0]).slice(), moved = 0;
+  for (let x = 339; x >= 200; x--) {
+    const o = armPoint(x, 730, 'sleeve', SM, A, [0, 0]);
+    assert.ok(Math.hypot(o[0] - prev[0], o[1] - prev[1]) < 12, `x=${x}`);   // 隣の点と 12px より離れない(100 度回すと、付け根の帯の布は伸びる)
+    const m = Math.hypot(o[0] - x, o[1] - 730);
+    assert.ok(m >= moved - 1e-6 || x > 320, `x=${x} で動きが戻った`); moved = Math.max(moved, m);
+    prev = o.slice();
+  }
+});
+test('付け根の線: 左腕は線の右が袖', () => {
+  const L = { ...SM, side: 'l', shoulder: [660, 500], elbow: [660, 800], wrist: [660, 1100], seam: [[710, 560], [640, 660], [640, 800]] };
+  near(armPoint(600, 620, 'sleeve', L, { shoulder: 120, elbow: 0, wrist: 0 }, [0, 0]), [600, 620]);
+  const o = armPoint(760, 760, 'sleeve', L, { shoulder: 80, elbow: 0, wrist: 0 }, [0, 0]);
+  near(o, armPoint(760, 760, 'upper', L, { shoulder: 80, elbow: 0, wrist: 0 }, [0, 0]));
+});
+
+// ---- 素肌の腕(seg 'limb')と、その上にかぶる袖(seg 'cloth')
+const LB = { side: 'r', shoulder: [300, 500], elbow: [300, 800], wrist: [300, 1100], blend: { shoulder: 60, elbow: 30 }, seam: [[320, 460], [320, 660]] };
+test('素肌の腕(limb): 肩では全部回る(付け根の線に関係なく、固い上腕と同じ)・肘はなめらかに曲がる', () => {
+  const A = { shoulder: 70, elbow: 0, wrist: 0 };
+  for (const q of [[300, 520], [310, 470], [290, 700]]) near(armPoint(q[0], q[1], 'limb', LB, A, [0, 0]), armPoint(q[0], q[1], 'upper', LB, A, [0, 0]));
+  const B = { shoulder: 0, elbow: 120, wrist: 0 };
+  near(armPoint(300, 900, 'limb', LB, B, [0, 0]), armPoint(300, 900, 'fore', LB, B, [0, 0]));
+  near(armPoint(300, 700, 'limb', LB, B, [0, 0]), [300, 700]);
+});
+test('袖(cloth): 肘を曲げても動かない・肩は付け根の線から入った深さで回る', () => {
+  near(armPoint(280, 790, 'cloth', LB, { shoulder: 0, elbow: 140, wrist: 0 }, [0, 0]), [280, 790]);
+  near(armPoint(320, 600, 'cloth', LB, { shoulder: 90, elbow: 0, wrist: 0 }, [0, 0]), [320, 600]);
+  near(armPoint(240, 700, 'cloth', LB, { shoulder: 90, elbow: 0, wrist: 0 }, [0, 0]), armPoint(240, 700, 'upper', LB, { shoulder: 90, elbow: 0, wrist: 0 }, [0, 0]));
+});
+test('袖の形(cloth + shape): 長さ len で軸に沿って縮む・縁は見本の縁へ。付け根の線の上では動かない', () => {
+  const JS = { ...LB, shape: { axis: [300, 800], t: [0, 1], rest: { lo: [-50, -50], hi: [50, 50] }, keys: [{ angle: 90, len: 0.5, lo: [-30, -30], hi: [40, 40] }] } };
+  const A0 = { shoulder: 0, elbow: 0, wrist: 0 };
+  // 角度 0 なら変わらない
+  near(armPoint(250, 800, 'cloth', JS, A0, [0, 0]), [250, 800]);
+  // 90 度: 回す前の形で見ると、袖の先 (t = 1) は半分の長さへ・下の縁 −50 → −30。回した後 = 固い上腕で (その点) を回した所
+  const want = armPoint(300 + 30, 500 + 150, 'upper', LB, { shoulder: 90, elbow: 0, wrist: 0 }, [0, 0]).slice();
+  // 袖の下の縁の点: 右腕は 外側 n が画面の左 = +。下の縁 lo = −50 は画面の右 (x = 350)
+  near(armPoint(350, 800, 'cloth', JS, { shoulder: 90, elbow: 0, wrist: 0 }, [0, 0]), want);
+  // 付け根の線の上は動かない
+  near(armPoint(320, 560, 'cloth', JS, { shoulder: 90, elbow: 0, wrist: 0 }, [0, 0]), [320, 560]);
+});
+test('付け根の線: 脇(線の下の端)より下は、blend.pit px で全部回る(脇の下の袖が扇のように広がらない)', () => {
+  const P = { ...LB, blend: { shoulder: 60, elbow: 30, pit: 12 } };
+  const A = { shoulder: 120, elbow: 0, wrist: 0 };
+  near(armPoint(315, 680, 'cloth', P, A, [0, 0]), armPoint(315, 680, 'upper', P, A, [0, 0]));     // 脇の点 (320,660) から 20px 下 = もう全部回る
+  const o = armPoint(315, 680, 'cloth', LB, A, [0, 0]), u = armPoint(315, 680, 'upper', LB, A, [0, 0]);
+  assert.ok(Math.hypot(o[0] - u[0], o[1] - u[1]) > 20, 'pit が無ければ、まだ途中');
+});
