@@ -167,6 +167,7 @@ uv run -q --with websockets python tools/view.py --tabs   # 開いているタ�
 - 紐などの揺れもの: `springs.<名前>.bodyDrive`(倍率)を書くと、体の向きで根元が動いた分も揺らす入力になる(体を動かすと、紐が遅れて揺れる)。点検は `tools/kf_body.py sway`
 - 腕の遠近: `body.armTurn` { `pivotIn`, `near` { `scale`, `dx`, `dy` }, `far` { … } }。体を回して手前に来た腕(near)を、肩の内側を支点に大きく・下げる。奥の腕(far)は今は変えない(絵の無い所が見えるため)
 - 首: `roles.neck.bodyLean` [あごの下の高さ, 付け根の高さ]。体だけ回した時、付け根の動きをあごの下から付け根へまっすぐ配って、首全体で傾ける(根元で折れて見えるのを防ぐ)
+- 体の前後: パラメータ `bodyY`(スライダー「体 前後」。+ = 反る = 上を向く時の体・− = かがむ)。体の格子の縦のキー `"0,±1"`(`body.src.json` に `pitchDeg` がある時だけ `kf_body.py build` が作る。`pitchY` = 倒す軸の高さ = 首の付け根・`pitchDepth` = 軸の奥行き(省くと `axisDepth`)・`pitchBack` = 軸より後ろの動きの倍率・`pitchRef` = 反った見本と目印)。手前の襟・胸・鎖骨は反ると上へ、フードの後ろ側は下へ動く。自分で動かす決まりは `auto.body.followY` { `from`, `gain` }(首を `from` より大きく上下に向けた時だけ)・`swayY`(ふだんの揺れに混ぜる。今は使っていない)
 - 体の傾き: パラメータ `bodyZ`(スライダー「体 傾き」)。`body.sway` { `px`, `headY`, `bottomY` } = 絵の下の端を止めたまま、体ごと左右に傾ける(±1 で、頭の高さで px だけ横へ)。ふだんの揺れは `auto.sway.bodyZ`(振れ幅)・`bodySpeed`(波の速さ)。頭の位置が動く
 - 調整のスライダー: パネルの「調整」(`index.html` の `TUNE`)。まだ決まっていない値(腕の遠近・体を回す量・ふだんの体の揺れ)を、じゅんが画面で動かして決める。動かした値は保存されない(決まった数字を `rig.json` / `body.src.json` に書く)
 - 衣装の切り替え: パネルの「衣装: パーカー / T シャツ」(`index.html` の `COSTUMES`。`?model=` を替えて開き直す)
