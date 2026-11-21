@@ -1564,7 +1564,7 @@
    "id": "F40-string-body",
    "finding": "F40",
    "basis": "じゅん OK: 「紐はそれでいいよ」(体を動かした時の紐の揺れ。2026-11-21)",
-   "what": "体を動かした時の紐の揺れ: 紐のばねに体の動きを入れる倍率(rig.json springs.strR / strL の bodyDrive)",
+   "what": "体を動かした時の紐の揺れ: 紐のばねに体の動きを入れる倍率(rig.json springs.strR / strL の bodyDrive)。じゅんが合格にしたのは見え方(毛先の遅れ 25px・揺れ戻り 19px。tools/kf_body.py sway)。体の動かし方を変えたら、sway で同じ見え方に合わせ直してから記録し直す",
    "measure": {
     "kind": "json",
     "file": "rig.json",
@@ -1576,12 +1576,12 @@
    "tol": 0.0,
    "rel": 0.0,
    "value": [
-    1.0,
-    1.0
+    1.55,
+    1.55
    ],
    "recorded": {
-    "rev": "895a27b",
-    "subject": "体だけ回した時の首を、首全体でなだらかに傾ける(F40)。衣装のボタン",
+    "rev": "b1e7dbd",
+    "subject": "体を回す軸を首の真ん中へ・腕に丸み(F40)",
     "date": "2026-11-21"
    }
   }
