@@ -9,5 +9,12 @@
 | 2026-11-21_fable-headturn2.md | 首振りと髪を長く担当した係 | 首振りの形・髪の揺れ・目・表情・口の形の切り替え |
 | 2026-11-21_rig-lab-tools.md | 解析の道具を作った係 | kf_lab 系の道具・golden |
 | 2026-11-21_lipsync.md | 口パクの係 | 声からあいうえお |
+| 2026-11-21_cubism-turn.md | パーツごとのデフォーマとキーフォームを作った係 | kf_tool・kf_detect・keyforms.src.json・首振りの芯 |
+| 2026-11-21_base-parts.md | 最初の土台を作った係 | rig.json の土台の考え方・絵から部品を作る順(記録から組み立てた物) |
+| 2026-11-21_mouth-expr-art.md | 口と表情の絵の係 | 口の形・表情の絵・閉じ目・むくれ顔の作り方と取り込み |
+| 2026-11-21_studio.md | スタジオを作った係 | studio.html・tools/rig.py |
 
 まとめた物はスキル `~/.claude/skills/ai-rig/`(SKILL.md・head.md・body.md・arms.md・tools.md・showing.md)。
+
+聞いていない係(1 つの直しだけを担当。知識は台帳の cause / rule / check にある): あごと首のつなぎ目・もみあげと後ろ髪の中間・奥の目の瞳・髪の色・瞳孔とハイライトの層分け・向いている側の房・wLipSync・腕の検収。
+絵から部品を作る流れ(See-through → … → ai4)は、係ではなく部長が自分でやった。使ったコマンドはスキルの `parts.md`。
