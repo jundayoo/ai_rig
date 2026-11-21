@@ -1354,10 +1354,21 @@ export class Puppet {
       const bs = this.bodyW && c.bodyWarp ? this._bodyShift(J.shoulder[0], sy, S) : null;
       if (BA) out[0] += S.ax * BA.px * clamp((BA.bottomY - sy) / (BA.bottomY - BA.topY), 0, 1);
       if (bs) {
-        let dx = bs[0], dy = bs[1];
+        const sdx = bs[0], sdy = bs[1];          // 肩の点の動き(_bodyShift は同じ入れ物を使い回すので、先に取っておく)
+        let dx = sdx, dy = sdy;
         const rest = clamp(1 - (Math.abs(V[P + 'shoulder']) + Math.abs(V[P + 'elbow'])) / 25, 0, 1);
         if (rest > 0) { const b2 = this._bodyShift(x, y, S); dx += (b2[0] - dx) * rest; dy += (b2[1] - dy) * rest; }
         out[0] += dx; out[1] += dy;
+        // 腕の遠近(body.armTurn { near, far }): 体を回して手前に来た腕(near)と、奥へ行った腕(far)の、振り切った時の変化。
+        //   scale = 大きさの倍率 − 1(支点 = 肩より体の内へ pivotIn px。腕の胴側の縁の線の上なので、伸び縮みしても胴との間が開かない)、dx = 体の真ん中へ寄せる px、dy = 下げる px
+        // 腕は体の横に付いているので、体を回すと前後に大きく動く。大きさも位置も変わらないと、板が横にずれるだけに見える(F40「腕はまだペラペラ」)
+        const AT = r.body?.armTurn;
+        if (AT && S.bx) {
+          const near = (sd === 'r' ? 1 : -1) * S.bx, inward = sd === 'r' ? 1 : -1;          // near + = この腕が手前
+          const A = near > 0 ? AT.near : AT.far, k = Math.abs(near), f = 1 + (A.scale || 0) * k;
+          const px = J.shoulder[0] + sdx + (BA ? S.ax * BA.px * clamp((BA.bottomY - sy) / (BA.bottomY - BA.topY), 0, 1) : 0) + inward * (AT.pivotIn || 0), py = sy + sdy;
+          out[0] = px + (out[0] - px) * f + inward * (A.dx || 0) * k; out[1] = py + (out[1] - py) * f + (A.dy || 0) * k;
+        }
       }
       out[1] += this._breathDy(sy, S) - (r.body?.liftY || 0);
       return out;
