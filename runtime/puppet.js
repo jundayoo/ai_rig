@@ -1505,6 +1505,8 @@ export class Puppet {
         const dc = this._driveCfg[s.drive] || (this._driveCfg[s.drive] = this._roleCfg({ role: s.drive }));
         this._deformPoint(s.drivePoint[0], s.drivePoint[1], dc, S, tmp);
         o[name] = tmp[0] - s.drivePoint[0];
+        // bodyDrive: 体の向き(bodyWarp)で根元が動いた分も、揺らす入力に足す(体を動かした時に、紐が遅れて揺れる。値 = 掛ける倍率)
+        if (s.bodyDrive && this.bodyW) o[name] += s.bodyDrive * this._bodyShift(s.rootX, s.rootY, S)[0];
         continue;
       }
       if (s.chain) {

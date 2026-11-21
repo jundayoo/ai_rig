@@ -19,6 +19,7 @@
   R tools/kf_body.py build  [--model ai4]          # body.json を書く(測った奥行きの表も出す)
   R tools/kf_body.py check  [--model ai4]          # 見本との差(見本と同じ角度まで回した式 − 見本)・格子の誤差・網の折り返しと伸び縮み・正面が動かない・すき間。外れ = 終了コード 1
   R tools/kf_body.py sheet --out 絵 [--before 版]   # 見本 2 枚と、前 / 後の 正面・右・左 を並べる
+  R tools/kf_body.py sway   [--model ai4]          # 体を動かした時に、紐(springs の bodyDrive)が遅れて揺れるか。外れ = 終了コード 1
 """
 import argparse, asyncio, json, math, sys
 from pathlib import Path
@@ -311,10 +312,49 @@ def cmd_sheet(a):
     print("書いた:", a.out)
 
 
+def cmd_sway(a):
+    """体を動かした時に、揺れもの(rig.json の springs で bodyDrive がある物 = 紐)が遅れて揺れるか"""
+    d, src = load(a.model)
+    kf_cdp.MODEL = f"models/{a.model}/"
+    rig = json.loads((d / "rig.json").read_text())
+    names = [n for n, s in rig["springs"].items() if s.get("bodyDrive")]
+    if not names:
+        print("bodyDrive のある揺れものが無い(このキャラには紐が無い)"); return
+    js = """(()=>{const p=window.__kfq.sw;const N=%s;const on=%s;for(const n of N)p.springs[n].cfg.bodyDrive=on?p.springs[n].cfg.__bd:0;
+      const out={};for(const n of N)out[n]=[];const root=[];
+      for(let i=0;i<240;i++){p.set('bodyX',i<6?0:1);p.update(1/60);const S=p._frameState();
+        root.push(p._bodyShift(p.springs[N[0]].cfg.rootX,p.springs[N[0]].cfg.rootY,S)[0]);for(const n of N)out[n].push(p.springs[n].out)}
+      return {out,root}})()"""
+
+    async def run():
+        async with kf_cdp.Page() as pg:
+            await pg.puppet("sw")
+            await pg.ev("(()=>{const p=window.__kfq.sw;for(const n in p.springs)p.springs[n].cfg.__bd=p.springs[n].cfg.bodyDrive;return 1})()")
+            res = {}
+            for on in (True, False):
+                await pg.pose("sw", {})
+                res[on] = await pg.ev(js % (json.dumps(names), json.dumps(on)))
+            return res
+    res = asyncio.run(run())
+    root = np.array(res[True]["root"])
+    print(f"体の向きを 0 → 1 に一気に動かした時(1/60 秒きざみで 4 秒)。紐の根元の横の動き: {root[-1]:+.1f}px(動き終わるまで {int(np.argmax(np.abs(root) > 0.95 * abs(root[-1])))/60:.2f} 秒)")
+    bad = 0
+    for n in names:
+        o = np.array(res[True][n if False else "out"][n]); off = np.array(res[False]["out"][n])
+        i = int(np.argmax(np.abs(o[:90])))
+        peak, late, peak_off = o[i], float(np.abs(o[180:]).max()), float(np.abs(off).max())
+        back = float(o[i:150].max() if peak < 0 else -o[i:150].min())          # 逆側への揺れ戻り
+        ok = abs(peak) >= 8 and peak * root[-1] < 0 and late <= 1.5 and peak_off < 1
+        bad += not ok
+        print(f"  {n}: 毛先の遅れの最大 {peak:+.1f}px({i/60:.2f} 秒。体と逆向き = 遅れてついて来る)・揺れ戻り {back:+.1f}px・3 秒より後の残り {late:.1f}px / bodyDrive を切ると {peak_off:.1f}px"
+              f"(合格: 遅れ 8px 以上・体と逆向き・残り 1.5px まで・切ると 1px 未満){'' if ok else ' ← 外れ'}")
+    sys.exit(1 if bad else 0)
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("build", "check", "sheet"):
+    for n in ("build", "check", "sheet", "sway"):
         p = sub.add_parser(n)
         p.add_argument("--model", default="ai4")
         if n == "sheet":
@@ -322,7 +362,7 @@ def main():
             p.add_argument("--before")
             p.add_argument("--before-head", action="store_true", help="前の版は、首の向き(angleX)で体が回る作りだった(bodyX が無い版)")
     a = ap.parse_args()
-    {"build": cmd_build, "check": cmd_check, "sheet": cmd_sheet}[a.cmd](a)
+    {"build": cmd_build, "check": cmd_check, "sheet": cmd_sheet, "sway": cmd_sway}[a.cmd](a)
 
 
 if __name__ == "__main__":
