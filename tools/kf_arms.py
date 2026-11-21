@@ -517,8 +517,10 @@ def seams(a):
 
 
 def frames(a):
-    """身振りのコマ: (1) 手(下ろした手・開いた手・ピース。出ている物)の点が、画面の左右の端から外へ出ていないか。1/60 秒きざみで全部のコマを見る
-    (下の端から出入りするのは自然なので数えない。上の端は数える) (2) 手が目と口に重なっていないか(0.1 秒きざみで撮って数える)。
+    """身振りのコマ: (1) 手(下ろした手・開いた手・ピース。出ている物)の点が、画面の左右・上の端から外へ出ていないか。1/60 秒きざみで全部のコマを見る。
+    外れにするのは、上げ終わってから下ろし始めるまで(止めた姿・振っている間)。上げ下ろしの途中に端を通るのは数だけ出す
+    (途中で手を画面に収めるために腕を縮めると、腕が伸び縮みして見える。じゅん「腕が伸び縮みして見える」= 縮めない方を取った)。
+    下の端から出入りするのは自然なので数えない (2) 手が目と口に重なっていないか(0.1 秒きざみで撮って数える)。
     正面と、首を横に振った姿(angleX 1)の両方で。コマを並べた絵を docs/findings/evidence に置く(--out で置き場所を変える)。外れ = 終了コード 1"""
     import asyncio
     Page = _page()
@@ -554,18 +556,22 @@ def frames(a):
                     await pg.pose("now", head)
                     region = ndi.binary_dilation(await cover(face), iterations=4)
                     await pg.ev(f"window.__kfq.now.gesture({json.dumps(name)})")
-                    ims, n_out, far, t_out = [], 0, 0.0, []
+                    ims, n_out, far, t_out, n_tr, far_tr = [], 0, 0.0, [], 0, 0.0
                     for i in range(int(T * 60) + 2):
                         await pg.ev("(()=>{window.__kfq.now.update(1/60);return 1})()")
                         o = await pg.ev(OUT_JS)
-                        if o[0]: n_out += 1; far = max(far, o[1]); t_out.append((i + 1) / 60)
+                        tt = (i + 1) / 60
+                        if o[0]:
+                            # 上げ終わってから下ろし始めるまで(止めた姿・振っている間)に出たら外れ。上げ下ろしの途中は数だけ出す
+                            if G["up"] + 0.2 <= tt <= G["release"]: n_out += 1; far = max(far, o[1]); t_out.append(tt)
+                            else: n_tr += 1; far_tr = max(far_tr, o[1])
                         if (i + 1) % 6 == 0:
                             hit = int((await cover(hands) & region).sum())
                             if hit: bad.append(f"{name} {head or '正面'} {(i + 1) / 60:.1f} 秒: 目と口に重なり {hit} 点")
                             if not head: ims.append((await pg.shot("now")).convert("RGB").resize((320, 320), Image.LANCZOS))
-                    worst[(name, "横向き" if head else "正面")] = (n_out, far)
+                    worst[(name, "横向き" if head else "正面")] = (n_out, far, n_tr, far_tr)
                     if n_out:
-                        bad.append(f"{name} {head or '正面'}: 手が画面の横・上の端から出たコマ {n_out} 個({t_out[0]:.2f}〜{t_out[-1]:.2f} 秒・最大 {far:.0f}px)")
+                        bad.append(f"{name} {head or '正面'}: 止めた姿・振っている間に、手が画面の横・上の端から出たコマ {n_out} 個({t_out[0]:.2f}〜{t_out[-1]:.2f} 秒・最大 {far:.0f}px)")
                     if ims: sheets[name] = ims
         return bad, sheets, worst
     bad, sheets, worst = asyncio.run(run())
@@ -574,7 +580,7 @@ def frames(a):
         o = Image.new("RGB", (320 * cols, 320 * rows), "white")
         for i, im in enumerate(ims): o.paste(im, (320 * (i % cols), 320 * (i // cols)))
         o.save(a.out.replace("NAME", name) if a.out else ROOT / f"docs/findings/evidence/2026-11-21_gesture_{name}_frames.png")
-    print("frames: " + " / ".join(f"{k[0]} {k[1]} 端から出たコマ {v[0]}(最大 {v[1]:.0f}px)" for k, v in worst.items()))
+    print("frames: " + " / ".join(f"{k[0]} {k[1]} 止めた姿・振っている間に端から出たコマ {v[0]}(最大 {v[1]:.0f}px)・上げ下ろしの途中 {v[2]} コマ(最大 {v[3]:.0f}px)" for k, v in worst.items()))
     print(f"frames: 外れ {len(bad)} 件")
     for b in bad[:12]: print("  ", b)
     return 1 if bad else 0
