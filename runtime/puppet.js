@@ -5,6 +5,7 @@
 // - puppet.update(dt) は同じ dt の列なら同じ結果(乱数は種つき)
 import { armPoint, handAlpha, webShift } from './arms.js';
 import { GesturePlayer, follow } from './gestures.js';
+import { pchip3, lin3, kfTable, kfEval, buildTree, syncTree, treePoint } from './deformers.js';
 
 export const PARAMS = {
   breath:   { min: 0, max: 1, def: 0 },
@@ -72,64 +73,6 @@ function turnMap(T, u) {
     r = (2 * s3 - 3 * s2 + 1) * ys[i] + (s3 - 2 * s2 + s) * h * ms[i] + (-2 * s3 + 3 * s2) * ys[i + 1] + (s3 - s2) * h * ms[i + 1];
   }
   return r * T.sg;
-}
-
-// キーフォームの間の補間(キーは -1 / 0 / +1 の 3 個)。形を保つ 3 次エルミート(PCHIP):
-// 3 個が一直線なら直線、真ん中が谷や山(左右どちらへ向いても同じ向きに動く点)なら真ん中でなめらかに折り返す(V 字の角が出ない)、
-// 片側だけ動く値(0, 0, 1)は行き過ぎずにそっと動き出す。Cubism の折れ線の補間より、正面を通る時の動きがなめらか
-function pchip3(fm, f0, fp, a) {
-  const d0 = f0 - fm, d1 = fp - f0;
-  if (d0 === 0 && d1 === 0) return f0;
-  const m0 = d0 * d1 > 0 ? 2 * d0 * d1 / (d0 + d1) : 0;
-  let y0, y1, t, ma, mb;
-  if (a < 0) {
-    t = a + 1; y0 = fm; y1 = f0; mb = m0;
-    ma = (3 * d0 - d1) / 2;
-    if (ma * d0 <= 0) ma = 0; else if (d0 * d1 <= 0 && Math.abs(ma) > 3 * Math.abs(d0)) ma = 3 * d0;
-  } else {
-    t = a; y0 = f0; y1 = fp; ma = m0;
-    mb = (3 * d1 - d0) / 2;
-    if (mb * d1 <= 0) mb = 0; else if (d0 * d1 <= 0 && Math.abs(mb) > 3 * Math.abs(d1)) mb = 3 * d1;
-  }
-  t = clamp(t, 0, 1);
-  const t2 = t * t, t3 = t2 * t;
-  return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * ma + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * mb;
-}
-// 折れ線の補間(濃さ・描く順に使う)
-function lin3(fm, f0, fp, a) { return a < 0 ? f0 + (fm - f0) * Math.min(1, -a) : f0 + (fp - f0) * Math.min(1, a); }
-
-// キーごとの値(angleX × angleY = 3 × 3 個)。forms = { "ax,ay": 値の配列 }。無いキーは:
-// 真ん中 "0,0" = base、軸のキー("1,0" など)= 真ん中と同じ、斜め("1,1" など)= 2 つの軸のキーの足し合わせ
-const KF_KEYS = [-1, 0, 1];
-function kfTable(forms, base) {
-  const n = base.length, F = new Float32Array(9 * n);
-  const get = (ix, iy) => forms && forms[KF_KEYS[ix] + ',' + KF_KEYS[iy]];
-  const put = (ix, iy, arr) => {
-    if (arr.length !== n) throw new Error('キーフォームの長さが違います: ' + arr.length + ' / ' + n);
-    F.set(arr, (iy * 3 + ix) * n);
-  };
-  const at = (ix, iy, c) => F[(iy * 3 + ix) * n + c];
-  put(1, 1, get(1, 1) || base);
-  for (const i of [0, 2]) {
-    put(i, 1, get(i, 1) || F.subarray(4 * n, 5 * n));
-    put(1, i, get(1, i) || F.subarray(4 * n, 5 * n));
-  }
-  for (const ix of [0, 2]) for (const iy of [0, 2]) {
-    const g = get(ix, iy);
-    if (g) put(ix, iy, g);
-    else for (let c = 0; c < n; c++) F[(iy * 3 + ix) * n + c] = at(ix, 1, c) + at(1, iy, c) - at(1, 1, c);
-  }
-  return { n, F };
-}
-function kfEval(T, ax, ay, out, f = pchip3) {
-  const { n, F } = T;
-  for (let c = 0; c < n; c++) {
-    const g0 = f(F[c], F[n + c], F[2 * n + c], ax);
-    const g1 = f(F[3 * n + c], F[4 * n + c], F[5 * n + c], ax);
-    const g2 = f(F[6 * n + c], F[7 * n + c], F[8 * n + c], ax);
-    out[c] = f(g0, g1, g2, ay);
-  }
-  return out;
 }
 
 // 口パクの絵の「口の穴」の大きさ [幅, 高さ](絵の画素)。縁の肌(絵の端の色に近い明るい所)でない、赤い・暗い所の箱
@@ -841,24 +784,8 @@ export class Puppet {
     const C = this.rig.cubism;
     this.kf = null;
     if (!C) return;
-    const defs = {};
-    for (const [name, d] of Object.entries(C.deformers || {})) {
-      if (d.type === 'rotation') {
-        const vec = (f) => [f.angle || 0, f.dx || 0, f.dy || 0, f.scale ?? 1];
-        const forms = Object.fromEntries(Object.entries(d.forms || {}).map(([k, f]) => [k, vec(f)]));
-        defs[name] = { name, type: 'rotation', pivot: d.pivot, T: kfTable(forms, [0, 0, 0, 1]), cur: new Float32Array(4), cos: 1, sin: 0 };
-      } else {
-        const n = (d.cols + 1) * (d.rows + 1) * 2;
-        defs[name] = {
-          name, type: 'warp', cols: d.cols, rows: d.rows, x0: d.box[0], y0: d.box[1], w: d.box[2] - d.box[0], h: d.box[3] - d.box[1],
-          T: kfTable(d.forms, new Float32Array(n)), cur: new Float32Array(n),
-        };
-      }
-    }
-    for (const [name, d] of Object.entries(C.deformers || {})) {
-      if (d.parent && !defs[d.parent]) throw new Error('cubism: 親のデフォーマが無い: ' + d.parent);
-      defs[name].parent = d.parent ? defs[d.parent] : null;
-    }
+    // デフォーマの親子の木(runtime/deformers.js。組み合わせごとの伝わり方は公式の決まりどおり)
+    const tree = buildTree(C.deformers), defs = tree.byName;
     const baseOf = (n) => this.order.findIndex((o) => !o.under && o.L.name === n);
     const parts = [];
     let hasOrder = false;
@@ -887,18 +814,18 @@ export class Puppet {
       L.kfPart = part;
       parts.push(part);
     }
-    this.kf = { defs: Object.values(defs), byName: defs, parts, hasOrder, ax: null, ay: null, sorted: this.order };
+    this.kf = { tree, defs: tree.defs, byName: defs, parts, hasOrder, ax: null, ay: null, sorted: this.order, S: null };
+    // デフォーマのキーを決めるパラメータの読み方: 首の向き・体の向きは、遅れや上書きを入れた後の値(_frameState)。ほかは今の値
+    this._kfRead = (n) => { const S = this.kf.S; return n === 'angleX' ? S.ax : n === 'angleY' ? S.ay : n === 'bodyX' ? S.bx : n === 'bodyY' ? S.by : S.v[n]; };
   }
 
   // 今の angleX / angleY での、デフォーマの形・パーツの濃さ・描く順を計算する(同じ角度なら計算し直さない)
   _kfSync(S) {
     const K = this.kf;
+    K.S = S;
+    syncTree(K.tree, this._kfRead);          // デフォーマごとに、自分のパラメータの値が変わった物だけ計算し直す
     if (K.ax === S.ax && K.ay === S.ay) return;
     K.ax = S.ax; K.ay = S.ay;
-    for (const d of K.defs) {
-      kfEval(d.T, S.ax, S.ay, d.cur);
-      if (d.type === 'rotation') { const a = d.cur[0] * Math.PI / 180; d.cos = Math.cos(a); d.sin = Math.sin(a); }
-    }
     for (const p of K.parts) {
       if (p.alphaT) p.alpha = clamp(kfEval(p.alphaT, S.ax, S.ay, p.one, lin3)[0], 0, 1);
       if (p.orderT) p.order = kfEval(p.orderT, S.ax, S.ay, p.one, lin3)[0];
@@ -938,23 +865,7 @@ export class Puppet {
   // 1 点を、デフォーマ D から親へ順に写す。out に [x, y]
   _kfPoint(x, y, D, S, out) {
     this._kfSync(S);
-    for (let d = D; d; d = d.parent) {
-      const c = d.cur;
-      if (d.type === 'warp') {
-        const u = clamp((x - d.x0) / d.w, 0, 1) * d.cols, v = clamp((y - d.y0) / d.h, 0, 1) * d.rows;
-        const i = Math.min(d.cols - 1, Math.floor(u)), j = Math.min(d.rows - 1, Math.floor(v));
-        const fu = u - i, fv = v - j, a = (j * (d.cols + 1) + i) * 2, b = a + (d.cols + 1) * 2;
-        const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
-        x += c[a] * w00 + c[a + 2] * w10 + c[b] * w01 + c[b + 2] * w11;
-        y += c[a + 1] * w00 + c[a + 3] * w10 + c[b + 1] * w01 + c[b + 3] * w11;
-      } else {
-        const rx = x - d.pivot[0], ry = y - d.pivot[1];
-        x = d.pivot[0] + c[1] + (rx * d.cos - ry * d.sin) * c[3];
-        y = d.pivot[1] + c[2] + (rx * d.sin + ry * d.cos) * c[3];
-      }
-    }
-    out[0] = x; out[1] = y;
-    return out;
+    return treePoint(x, y, D, out);
   }
 
   // 道具用: レイヤーの元の位置 (x, y) が、その値(省くと今の値)でどこに描かれるか。揺れもの(ばね)の分は入らない。今の状態は変えない
