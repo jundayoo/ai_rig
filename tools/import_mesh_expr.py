@@ -1,17 +1,18 @@
 """mesh-avatar-studio で描いた口の形・表情の目(projects/ai/built/sprites)を ai4 のレイヤーにする。
 - 元の絵(ai_bust_favorite 1254)と ai4(960)は同じ絵の拡大縮小だった: 目印(瞳 2 つ・口)から x' = S*x + TX で合う(ずれ 1px 未満)
 - 色は ai4 の肌の方が少し濃い(to_anime25 を通した)ので、肌の明るさの所だけ平均の差を足して合わせる
-- mesh 側は読むだけ。書き出すのは models/ai4/layers/m_*.png と model.json への追加だけ
+- mesh 側は読むだけ。書き出すのは models/<キャラ>/layers/m_*.png と model.json への追加だけ
 使い方: python3 tools/import_mesh_expr.py
 """
 import json
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 MESH = Path.home() / "dev/tools/mesh_avatar_studio/projects/ai"
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 S, TX, TY = 0.42309988, 216.9138191, 67.04892035   # 1254 → 960(瞳 2 つ・口の中心で合わせた)
 
 # mesh の名前 → ai4 のレイヤー名。_0/_1 の目は 1 枚にまとめる

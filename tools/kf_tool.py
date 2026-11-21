@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""見本の絵から、パーツごとのキーフォーム(向いた時の形)を解いて models/ai4/cubism.json に書く道具。
+"""見本の絵から、パーツごとのキーフォーム(向いた時の形)を解いて models/<キャラ>/cubism.json に書く道具。
 
 考え方:
   1. 見本(turn_a / turn_b / up / down)と正面の見本を ai4 の座標へ写し、目印を自動で拾う(tools/kf_detect.py。
@@ -15,7 +15,7 @@
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py tree    # デフォーマの親子の点検(頭について行く部品が、頭のデフォーマの下にあるか。外れ = 終了コード 1)
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_tool.py match --out x.png   # クラス分けの絵で見本と重ねる
 
-keyforms.src.json(手で書く元。models/ai4/):
+keyforms.src.json(手で書く元。models/<キャラ>/):
   refs       { map: [横倍率, 縦倍率, 横ずれ, 縦ずれ], front: 正面の見本, keys: { "1,0": turn_a, ... } }
   deformers  { 名前: { type: warp, parent, box, cols, rows, fit: { from: "children" で子の目印から解く, smooth, auto: [...] } } }
              rotation は { type: rotation, parent, pivot, forms か auto: "eyeLine" }
@@ -43,6 +43,7 @@ keyforms.src.json(手で書く元。models/ai4/):
 """
 import argparse, asyncio, json, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image
@@ -53,7 +54,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from kf_cdp import Page, ROOT
 import kf_detect as kd
 
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 SRC = MODEL / "keyforms.src.json"
 OUT = MODEL / "cubism.json"
 KEYS = {"1,0": (1, 0), "-1,0": (-1, 0), "0,1": (0, 1), "0,-1": (0, -1)}

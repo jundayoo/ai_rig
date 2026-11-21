@@ -2,7 +2,7 @@
 """腕と手の道具(F39。じゅん「よし、次は手に挑戦してみるか!」)。
 
 腕は 上腕・前腕・手 の 3 つの固い部品を 肩 → 肘 → 手首 で回す(runtime/arms.js)。この道具は部品の絵を作り、できた腕を点検する。
-切り方と関節の位置は models/ai4/arms.src.json に書く(キャラごとに絵から測る。左右は別々に測る = 下ろした姿を元の絵と同じにするため)。
+切り方と関節の位置は models/<キャラ>/arms.src.json に書く(キャラごとに絵から測る。左右は別々に測る = 下ろした姿を元の絵と同じにするため)。
 
   袖(見えている所)= 今のパーカーの絵(layers/topwear.pre_arms.png。最初の cut で topwear.png から写す)から、袖の付け根の線で切り出す
   袖口と下ろした手  = 今の絵を下へ描き足した絵(art.ext)から。今の絵とは blendY の間でなめらかにつなぐ
@@ -24,13 +24,14 @@
 """
 import argparse, json, shutil, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 SRC = MODEL / "arms.src.json"
 BASE = "12a0287"          # 腕を付ける前の版(下ろした姿を比べる相手)
 W, HX = 960, 1400         # 作業用のキャンバス(下は画面の外。袖口と手が入る高さ)

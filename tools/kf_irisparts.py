@@ -17,6 +17,7 @@
 """
 import argparse, json, shutil, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -26,7 +27,7 @@ from scipy.optimize import least_squares
 from scipy.sparse.linalg import spsolve
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 BASE, PUP, HL = "irides", "irides_pupil", "irides_hl"
 R = 8            # 瞳孔・ハイライトの絵の細かさ(ai4 の何倍か)
 ZOOM = 3.86      # 見る画面のいちばん大きい時(3 倍ズーム × 画面の高さ 1234px ÷ 960)

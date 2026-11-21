@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """じゅんに選んでもらう段ちがいの絵(docs/qa/cubism/choice_*.png)を作る道具。
-数字を変えた形は、作業用のファイル(models/ai4/.var_*.json)で解くか、今の cubism.json にデフォーマを足して、画面に出さないパペットに直接入れる。
+数字を変えた形は、作業用のファイル(models/<キャラ>/.var_*.json)で解くか、今の cubism.json にデフォーマを足して、画面に出さないパペットに直接入れる。
 リポジトリの設定は変えない(解き直した時に書き換わる keyforms.targets.json は、終わったら git checkout で戻す)。選ばれた段だけ、後で keyforms.src.json / rig.json に入れる。
 
 使い方(ai_rig の中で): uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_choice.py neck2 [neck] [lock]
@@ -10,13 +10,14 @@
 import sys, json, asyncio, copy
 from argparse import Namespace
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, '/Users/jun/dev/tools/ai_rig/tools')
-import kf_tool, kf_qa
+import kf_tool, kf_qa, kf_cdp
 import kf_detect as kd
 from kf_cdp import Page, ROOT
-MODEL = ROOT / 'models/ai4'
+MODEL = kf_model.DIR
 SRC0 = json.loads((MODEL / 'keyforms.src.json').read_text())
 TMP_SRC, TMP_OUT = MODEL / '.var_src.json', MODEL / '.var_cubism.json'
 FONT = "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc"
@@ -40,7 +41,7 @@ async def solve(src, lift=None):
 
 async def make(pg, key, cubism, lift=None):
     js = ("(async()=>{window.__kfq=window.__kfq||{};const cv=document.createElement('canvas');cv.width=cv.height=960;"
-          "const m=await import('./runtime/puppet.js?v='+Date.now());const B='models/ai4/';const j=(f)=>fetch(B+f,{cache:'no-store'}).then(r=>r.json());"
+          "const m=await import('./runtime/puppet.js?v='+Date.now());const B='" + kf_cdp.MODEL + "';const j=(f)=>fetch(B+f,{cache:'no-store'}).then(r=>r.json());"
           "const [model,rig]=await Promise.all([j('model.json'),j('rig.json')]);"
           f"rig.cubism={json.dumps(cubism)};" + (f"rig.body.liftY={lift};" if lift is not None else "") +
           "const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=B+l.file+'?v='+Date.now()})));"

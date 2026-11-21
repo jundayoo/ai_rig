@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import kf_cdp
+import kf_model
 from kf_cdp import ROOT
 
 FONT = "/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc"
@@ -113,7 +114,7 @@ CHECK_NAME = {"kf_tool": "目印のずれ・折り返し(kf_tool.py check)", "nu
               "arms_rest": "腕を下ろした姿が、腕を付ける前の絵と同じか(kf_arms rest)", "arms_seams": "肩・肘のつなぎ目のすき間(kf_arms seams)"}
 
 
-def run_check(name, rev, model="ai4", log=None):
+def run_check(name, rev, model=kf_model.NAME, log=None):
     """点検 name を、版 rev のモデルで流して、出た文字(表)を返す。見えている画面は変えない(画面に出さないパペット)"""
     import kf_qa, kf_tool, kf_neck_art
     use_model(model)

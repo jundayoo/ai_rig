@@ -6,7 +6,7 @@
            - 向き = 目の真ん中が、頭の丸(耳を除いた頭の影の重心)からどれだけ動いたか(正面のコマとの差。単位 = 正面の瞳と瞳の間の長さ)
            - それを ai4 のキー(見本 4 枚の時の、目の真ん中の動き)で割って (ax, ay) にする(ax = ±1 が見本の横、ay = ±1 が見本の上下)
   fit:     目印の「目の真ん中から見た位置」(比)を (ax, ay) の式(3 次の多項式。左右を鏡写しにした分も足して解く)にして、
-           斜めのキー(±1, ±1)での「2 軸の足し合わせとの差」を models/ai4/goal_keys.json に書く。tools/kf_tool.py build がそれを読んで斜めのキーを解く
+           斜めのキー(±1, ±1)での「2 軸の足し合わせとの差」を models/<キャラ>/goal_keys.json に書く。tools/kf_tool.py build がそれを読んで斜めのキーを解く
   debug:   拾った目印をコマに重ねた絵
   compare: 比のずれの表(斜めのキーの差・途中の向き・動画の全コマ。--before <git の版> で前後)
   sheet:   要所のコマ(斜め 4 つ・途中の向き)を、動画 / あい 前 / あい 後 で並べた 1 枚
@@ -21,6 +21,7 @@
 """
 import argparse, json, math, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -28,7 +29,7 @@ from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parents[1]
 GOAL = ROOT / "source/goal_video"
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 FRONT = 23                      # 正面のコマ(docs/qa/headturn/measure.md と同じ)
 KEYS = {"1,0": (1, 0), "-1,0": (-1, 0), "0,1": (0, 1), "0,-1": (0, -1)}
 BG = (200, 190, 220)

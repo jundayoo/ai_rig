@@ -20,7 +20,7 @@
       書き出した後に確かめて出す物: 口の絵の幅・高さが 1 コマで動いた量(px)・絵と声のずれ(コマ。1 コマを超えたら終了コード 1)・音声と絵の始まりと長さ
 
   既製品 wLipSync(runtime/vendor/wlipsync・runtime/lipsync_wlip.js)と比べる:
-  $R tools/kf_lipsync.py wlip-calib [--cases docs/qa/lipsync/cases_ai.json] [--out models/ai4/wlipsync_profile.json]
+  $R tools/kf_lipsync.py wlip-calib [--cases docs/qa/lipsync/cases_ai.json] [--out models/<キャラ>/wlipsync_profile.json]
       その声のプロファイル(MFCC の見本)を作る。読みがなで割り当てた区間(自作の強制アラインメント)から、母音ごとの MFCC を切り出す
   $R tools/kf_lipsync.py analyze --engine wlip …  /  render --softs 0,1 --wlip …  /  graph --softs 0,1 --wlip …   # 列・線に wLipSync を足す
   $R tools/kf_lipsync.py style-score --audio <wav> --text <読みがな> [--softs 0,1,pro] [--opt '{"pro":{"hold":0.125}}']   # 自作の段(既定 / SOFT 1 / プロの型)の数字の表
@@ -30,13 +30,14 @@ Chrome(CDP 9477)を使うのは render だけ。analyze と score は node と f
 """
 import argparse, asyncio, csv, json, math, shutil, subprocess, sys, tempfile
 from pathlib import Path
+import kf_model
 
 ROOT = Path(__file__).resolve().parents[1]
 SR = 48000
 VOW = "aiueo"
 
 SOFT_NAME = ["今(97087d4)", "やわらか", "もっとやわらか"]
-WLIP_PROFILE = ROOT / "models/ai4/wlipsync_profile.json"
+WLIP_PROFILE = kf_model.DIR / "wlipsync_profile.json"
 WLIP_WASM = ROOT / "runtime/vendor/wlipsync/dist/wlipsync.wasm"
 WLIP_LIB = ROOT / "runtime/lipsync_wlip.js"
 WLIP_NAME = "既製品 wLipSync"

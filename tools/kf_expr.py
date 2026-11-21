@@ -17,12 +17,13 @@
 """
 import argparse, json, sys
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 
 
 def load():
@@ -215,7 +216,7 @@ def cmd_morph(write):
         out[n] = {"layers": s["eyes"], "fwd": csv(F), "inv": csv(I)}
     if write:
         rig["exprMorph"] = {"on": True, "swap": 0.5, "box": MORPH_BOX, "cols": MORPH_COLS, "rows": MORPH_ROWS, "base": BASE_LAYERS, "exprs": out}
-        (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n"); print("\n書いた: models/ai4/rig.json(exprMorph)")
+        (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n"); print(f"\n書いた: models/{kf_model.NAME}/rig.json(exprMorph)")
 
 
 def main():
@@ -238,7 +239,7 @@ def main():
         hw = float(np.mean([base[s_]["brow"]["w"] for s_ in "LR"]) / 2)
         rig["exprParams"] = {**scale, "browHalfW": round(hw, 1), "eyeBottom": round(float(np.mean([base[s_]["eye"]["bottom"] for s_ in "LR"])), 1), "mouthHalfW": round(bm["w"] / 2, 1)}
         for n, p in P.items(): rig["expressions"][n]["params"] = p
-        (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n"); print("書いた: models/ai4/rig.json(exprParams・expressions.<名前>.params)")
+        (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n"); print(f"書いた: models/{kf_model.NAME}/rig.json(exprParams・expressions.<名前>.params)")
 
 
 if __name__ == "__main__":

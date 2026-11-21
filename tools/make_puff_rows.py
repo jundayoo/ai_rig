@@ -7,11 +7,12 @@ rows = [[y, 中心 x, 元の半分の幅, 目標の半分の幅], ...]。puppet.
 import json
 import sys
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-M = ROOT / "models/ai4"
+M = kf_model.DIR
 cy = float(sys.argv[1]) if len(sys.argv) > 1 else 335   # 弧の始まり(ここより上は変えない)
 a_add = float(sys.argv[2]) if len(sys.argv) > 2 else 0   # 頬の一番広い所をさらに広げる量
 tip = float(sys.argv[3]) if len(sys.argv) > 3 else 14    # あごの先(一番下の行)の目標の半分の幅

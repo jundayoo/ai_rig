@@ -18,6 +18,7 @@
 """
 import argparse, json, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -114,7 +115,7 @@ def crop_box(d, W=960):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="ai4")
+    ap.add_argument("--model", default=kf_model.NAME)
     ap.add_argument("--rev", default="work", help="kf_detect.py と keyforms・見本を、この git の版の物にする(既定: 作業ツリー)")
     ap.add_argument("--out")
     ap.add_argument("--tile", type=int, default=520)

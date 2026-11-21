@@ -12,6 +12,7 @@
 """
 import argparse, json, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import kf_detect as kd
 
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 NAME = "eyelash_lower"
 Z = 4          # 元の絵を ai4 の座標の何倍で読むか
 BAND = 7       # 縁の下、何 px(ai4)までを下まつ毛として見るか

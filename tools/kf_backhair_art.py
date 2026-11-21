@@ -12,7 +12,7 @@
      画素 = 元の色 + (目標のゆるやかな色 − 元のゆるやかな色)(足し算の底上げ)。目標は、同じ高さのすぐ隣の見えている髪から(横に reach・縦に reachY)。細い髪の線の模様(細かい成分)はそのまま残る。正面で見えている画素は 1 つも変えない
   3. side があると、直す所を「顔の横の帯」だけに絞る(顔の肌の輪郭の左右の外側・目の上 〜 あごの高さ。顔の上・首の後ろ・髪の内側は元の絵のまま。じゅん「横だけでええんよ」)。
      blur を大きく取ると、髪の束の明暗(blur より細かい濃淡)が残り、全体の明るさだけ上がる。feather で縁をなだらかにする(硬い縁は階段に見える)
-設定は models/ai4/keyforms.src.json の backHairArt(幅と割合だけ。色そのものは絵から測る)。元の絵は .orig.png に残す。何度かけても同じ結果。
+設定は models/<キャラ>/keyforms.src.json の backHairArt(幅と割合だけ。色そのものは絵から測る)。元の絵は .orig.png に残す。何度かけても同じ結果。
 
 使い方(~/dev/tools/ai_rig で。CDP 9477 の Chrome が要る):
   uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_backhair_art.py measure   # 見えてくる所の広さと明るさ(元の絵)
@@ -22,6 +22,7 @@
 """
 import argparse, asyncio, base64, io, json, shutil, subprocess, sys
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
@@ -29,7 +30,7 @@ from scipy import ndimage as ndi
 sys.path.insert(0, str(Path(__file__).parent))
 from kf_cdp import Page, ROOT
 
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 DEF = {"layer": "back hair", "reachY": None, "side": None, "lift": 0, "grow": 6, "blur": 10, "reach": 28, "gain": [0.85, 1.6], "feather": 2.5, "dark": 0.9, "tol": 0.03}
 
 

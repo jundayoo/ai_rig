@@ -12,11 +12,12 @@ check: 下の端が切りっぱなしでないか(列ごとのいちばん下の
 """
 import argparse, json, shutil, sys
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-ROOT = Path(__file__).resolve().parents[1]; MODEL = ROOT / "models/ai4"
+ROOT = Path(__file__).resolve().parents[1]; MODEL = kf_model.DIR
 
 
 def bottom_edge(a):

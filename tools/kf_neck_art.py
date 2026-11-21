@@ -5,7 +5,7 @@
   1. 首の肌は顔の肌の明るさに合わせる。あごの下の影 = 顔の明るい肌 × tones.shadow、影の下の肌 = 顔の明るい肌 × tones.lit(割合は見本の正面を測った値)
   2. 首の付け根に縁の線を置かない。付け根(絵の幅が狭まり始める行より下)の縁の線は肌の色で塗りつぶし、縁を透明度で体(下に描かれる服や胸)の肌へなじませる。
      付け根のいちばん明るい色は、その下に描かれる体の肌の色にそろえる
-設定は models/ai4/keyforms.src.json の neckArt(割合と幅だけ。色そのものは絵と見本から測る)。
+設定は models/<キャラ>/keyforms.src.json の neckArt(割合と幅だけ。色そのものは絵と見本から測る)。
 元の絵は layers/<首>.orig.png に残す(無ければ今の絵を元として取っておく)。何度かけても同じ結果になる。
 
 使い方(~/dev/tools/ai_rig で):
@@ -15,12 +15,13 @@
 """
 import json, shutil, sys
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 G_TOL, DIP_TOL = 5, 6   # check: 色のずれ(G)と、付け根の線のへこみ(G)の許す幅
 
 

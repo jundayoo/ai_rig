@@ -18,6 +18,7 @@
 """
 import argparse, asyncio, datetime, json, sys, time
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -86,7 +87,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--before", required=True)
     ap.add_argument("--after", default="HEAD")
-    ap.add_argument("--model", default="ai4")
+    ap.add_argument("--model", default=kf_model.NAME)
     ap.add_argument("--only", help="流す点検をしぼる(カンマ区切り): " + ",".join(L.CHECKS))
     ap.add_argument("--no-checks", action="store_true")
     ap.add_argument("--out", help="出力のフォルダ(既定 docs/qa/report/<日付>_<前>_<後>)")

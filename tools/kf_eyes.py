@@ -17,6 +17,7 @@
 """
 import argparse, asyncio, json, math, subprocess, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from scipy import ndimage as ndi
@@ -1234,9 +1235,9 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("video")
-    pp = sub.add_parser("puppet"); pp.add_argument("--rev", default="HEAD"); pp.add_argument("--model", default="ai4")
+    pp = sub.add_parser("puppet"); pp.add_argument("--rev", default="HEAD"); pp.add_argument("--model", default=kf_model.NAME)
     sub.add_parser("report")
-    pu = sub.add_parser("pupil"); pu.add_argument("--rev", default="work"); pu.add_argument("--before"); pu.add_argument("--model", default="ai4"); pu.add_argument("--tol", type=float, default=10); pu.add_argument("--vtol", type=float, default=4)
+    pu = sub.add_parser("pupil"); pu.add_argument("--rev", default="work"); pu.add_argument("--before"); pu.add_argument("--model", default=kf_model.NAME); pu.add_argument("--tol", type=float, default=10); pu.add_argument("--vtol", type=float, default=4)
     args = ap.parse_args()
     {"video": cmd_video, "puppet": cmd_puppet, "report": cmd_report, "pupil": cmd_pupil}[args.cmd](args)
 

@@ -12,9 +12,11 @@ from pathlib import Path
 
 import websockets
 
+import kf_model
+
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 9477
-MODEL = "models/ai4/"
+MODEL = kf_model.URL
 
 
 def git_show(rev, path):

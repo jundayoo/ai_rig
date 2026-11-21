@@ -11,11 +11,12 @@
 """
 import argparse, json, shutil
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-ROOT = Path(__file__).resolve().parents[1]; MODEL = ROOT / "models/ai4"
+ROOT = Path(__file__).resolve().parents[1]; MODEL = kf_model.DIR
 
 
 def clean(rgba, min_px=400, low=48):
@@ -30,7 +31,7 @@ def main():
     model = json.loads((MODEL / "model.json").read_text()); L = next(l for l in model["layers"] if l["name"] == "back hair"); png = MODEL / L["file"]
     F = json.loads((MODEL / "keyforms.src.json").read_text())["follow"]; cx, neck = F.get("centerX", 482), F.get("neckY", 440)
     ref_png = png.with_suffix(".orig.png"); ref = np.asarray(Image.open(ref_png).convert("RGBA"))[..., 3] > 128
-    old = json.loads(__import__("subprocess").run(["git", "-C", str(ROOT), "show", "HEAD:models/ai4/model.json"], capture_output=True, text=True).stdout)
+    old = json.loads(__import__("subprocess").run(["git", "-C", str(ROOT), "show", f"HEAD:models/{kf_model.NAME}/model.json"], capture_output=True, text=True).stdout)
     O = next(l for l in old["layers"] if l["name"] == "back hair") if not (png.with_suffix(".before_swap.png")).exists() else json.loads((MODEL / "back_hair.before_swap.json").read_text())
     R = np.zeros((1400, 960), bool); R[O["y"]:O["y"] + ref.shape[0], O["x"]:O["x"] + ref.shape[1]] = ref
     src = clean(np.asarray(Image.open(ROOT / args.src).convert("RGBA"))); im = Image.fromarray(src, "RGBA")

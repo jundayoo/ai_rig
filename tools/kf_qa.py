@@ -31,6 +31,7 @@
 """
 import argparse, asyncio, json, math, shutil, subprocess, sys, tempfile
 from pathlib import Path
+import kf_model
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -38,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from kf_cdp import Page, ROOT
 import kf_detect as kd
 
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 FONT = "/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc"
 
 

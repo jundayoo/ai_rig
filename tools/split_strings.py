@@ -7,7 +7,7 @@ export_model.py で書き出したモデルに後から掛ける。元の PSD �
 - 紐の根元(フードの穴)より上は topwear に残す
 もう一度掛ける時は export_model.py からやり直す(切り出し済みなら止まる)。
 
-  uv run --with pillow --with numpy python tools/split_strings.py models/ai4
+  uv run --with pillow --with numpy python tools/split_strings.py models/<キャラ>
 """
 import json, sys
 from pathlib import Path

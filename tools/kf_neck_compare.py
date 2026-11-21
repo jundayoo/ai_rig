@@ -12,8 +12,9 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as ndi
 sys.path.insert(0, '/Users/jun/dev/tools/ai_rig/tools')
 from kf_cdp import Page, ROOT
+import kf_model
 import kf_detect as kd
-src = json.load(open(ROOT / 'models/ai4/keyforms.src.json'))
+src = json.load(open(kf_model.DIR / 'keyforms.src.json'))
 font = lambda n: ImageFont.truetype("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", n)
 SK = (kd.SKIN, kd.SHADE)
 

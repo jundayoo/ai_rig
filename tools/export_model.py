@@ -1,5 +1,5 @@
 """still2rig 用に組んだ PSD(ai-st960-expr.psd)を、自作ツール(runtime/puppet.js)のモデルに書き出す。
-使い方: export_model.py <入力.psd> <出力フォルダ(models/ai4)>
+使い方: export_model.py <入力.psd> <出力フォルダ(models/<キャラ>)>
 - レイヤーは PSD の並びのまま 1 枚ずつ PNG に(縁に 2px の余白)
 - eye_close は左右で別々に閉じるので、顔の中心で 2 枚に分ける(eye_close-l = 画面の右側)
 """

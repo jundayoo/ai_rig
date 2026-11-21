@@ -14,11 +14,12 @@ check: 服の下の端と、髪の層(役が後ろ髪・前髪の層)の下の�
 """
 import argparse, json, shutil, sys
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-ROOT = Path(__file__).resolve().parents[1]; MODEL = ROOT / "models/ai4"; LAYER = "topwear"
+ROOT = Path(__file__).resolve().parents[1]; MODEL = kf_model.DIR; LAYER = "topwear"
 
 
 def slopes(rgba, yb, span=12, win=11, smax=14):

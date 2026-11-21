@@ -8,13 +8,14 @@ mesh の angry は半目で「眠そうなジト目」に見えた(眉が前髪�
 import json
 import sys
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "source/expr960"
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 BOX = (318, 150, 648, 480)        # make_expr.py と同じ(960 の中の顔の切り出し)
 GEN = 1024
 NAME = "eyes_angry"

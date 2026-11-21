@@ -26,6 +26,7 @@ regions の json:
 """
 import argparse, asyncio, json, subprocess, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 
@@ -196,7 +197,7 @@ def main():
     ap.add_argument("--video", required=True)
     ap.add_argument("--regions", required=True)
     ap.add_argument("--rev", default="HEAD")
-    ap.add_argument("--model", default="ai4")
+    ap.add_argument("--model", default=kf_model.NAME)
     ap.add_argument("--no-puppet", action="store_true")
     ap.add_argument("--hold", type=float, help="あいを止めてから測る秒(既定 = 動画の止まった後の長さ、3 秒以上)")
     ap.add_argument("--out", help="数字を書く先(拡張子なし。.md と .json を書く)")

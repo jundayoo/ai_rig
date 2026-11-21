@@ -3,7 +3,7 @@
 
   prep: 今のキーフォームで下を向かせ、前髪が下がって空いた所(正面では前髪の下に隠れている所)をマゼンタで塗った絵と、
         見本(下向き)の同じ範囲の絵を作る → Codex の image_gen(無料ルート。スキル codex-image)で、マゼンタの所に髪を描いてもらう
-  add:  描いてもらった絵から、空いた所(+前髪の下にもぐる縁)だけを切り出して models/ai4/layers/hair_top.png にし、model.json に載せる
+  add:  描いてもらった絵から、空いた所(+前髪の下にもぐる縁)だけを切り出して models/<キャラ>/layers/hair_top.png にし、model.json に載せる
         (前髪のすぐ下の層。正面では前髪に全部隠れ、下を向いて前髪が下がった時だけ見える。濃さの切り替えは使わない)
 
 使い方:
@@ -13,6 +13,7 @@
 """
 import asyncio, json, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image
@@ -22,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from kf_cdp import Page, ROOT
 import kf_detect as kd
 
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 BOX = (302, 20, 662, 380)       # 描いてもらう範囲(正方形)。1024px に拡大して渡す
 NAME, FILE = "hair top", "layers/hair_top.png"
 PROMPT = """Edit the FIRST attached image using ONLY your built-in image_gen tool.

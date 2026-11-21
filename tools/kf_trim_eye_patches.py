@@ -10,13 +10,14 @@ tools/import_mesh_expr.py で絵を作り直した後は、もう一度流す。
 """
 import json
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 from scipy import ndimage as ndi
 
-MODEL = Path(__file__).resolve().parents[1] / "models/ai4"
+MODEL = kf_model.DIR
 LAYERS = ["m_eyes_sad", "m_eyes_surprise", "m_eyes_closed", "m_eyes_angry"]
 
 meta = {l["name"]: l for l in json.loads((MODEL / "model.json").read_text())["layers"]}

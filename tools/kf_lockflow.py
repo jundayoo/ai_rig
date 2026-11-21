@@ -19,6 +19,7 @@
 """
 import argparse, asyncio, json, subprocess, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -29,7 +30,7 @@ import kf_detect                                          # noqa: E402
 from kf_lab import font, label, follow_params             # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = ROOT / "models" / "ai4"
+MODEL = kf_model.DIR
 CX = 482
 TIPS = 5          # 毛先を分ける段の数
 EDGE = 5          # 縁とみなす幅(px)

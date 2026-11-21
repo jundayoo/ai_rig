@@ -22,6 +22,7 @@
 """
 import argparse, asyncio, datetime, json, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 
@@ -161,7 +162,7 @@ def main():
     ap.add_argument("--out", help="check: 結果の表を md に書く")
     a = ap.parse_args()
     G = load()
-    model = a.model or (G or {}).get("model", "ai4"); L.use_model(model)
+    model = a.model or (G or {}).get("model", kf_model.NAME); L.use_model(model)
     try:
         if a.cmd == "list":
             for it in (G or {}).get("items", []):

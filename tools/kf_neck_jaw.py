@@ -23,6 +23,7 @@
 """
 import argparse, asyncio, json, sys
 from pathlib import Path
+import kf_model
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -34,7 +35,7 @@ from kf_cdp import Page
 import kf_detect as kd
 
 ROOT = kf_cdp.ROOT
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 POSE_SETS = {"diag": [("右上", "1,1", {"angleX": 1, "angleY": 1}), ("左上", "-1,1", {"angleX": -1, "angleY": 1})],
              "side": [("右", "1,0", {"angleX": 1}), ("左", "-1,0", {"angleX": -1})]}
 POSES = POSE_SETS["diag"]          # --poses side で横向き(右・左)

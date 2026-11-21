@@ -16,7 +16,7 @@
   5. shadow がある時(案 B): 範囲を「正面で見えていない所」に限らず、顔の横の高さの帯の中の影の所全部にする(正面で見えている首の横の影のかたまりも髪に描き直す。
      明るい毛束の間の細い影は元の絵のまま = shadow.keep px)。色は明るい髪(正面で見えていて影でない所)からスポイトで取り、内側なので shadow.inner 倍。正面の見た目が首の横だけ変わる(変わった画素の数を check が出す)。
      shadow が無い時(案 A)は正面の差 0 だが、首を振って見えてくるのは「正面で見えている首の横の影」が伸びた所が大半なので、暗い影の中に筋の切れ端が混ざるだけになる(2026-11-21 に比べた。docs/qa/cubism/midhair_closeup.png)
-設定は models/ai4/keyforms.src.json の midHair(幅だけ。色は絵から測る)。元の絵は .orig.png。何度かけても同じ結果。
+設定は models/<キャラ>/keyforms.src.json の midHair(幅だけ。色は絵から測る)。元の絵は .orig.png。何度かけても同じ結果。
 check の終了コード: 0 = 決まりどおり / 1 = 外れ / 2 = まだかけていない(後ろ髪の絵が元の絵のまま)。--opt '<JSON>' で設定を上書きして試す・apply --out <png> で layers を書き換えずに別の場所へ書く
 
 使い方(~/dev/tools/ai_rig で。CDP 9477 の Chrome が要る):
@@ -27,6 +27,7 @@ check の終了コード: 0 = 決まりどおり / 1 = 外れ / 2 = まだかけ
 """
 import argparse, asyncio, json, sys
 from pathlib import Path
+import kf_model
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
@@ -35,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from kf_cdp import Page, ROOT
 import kf_backhair_art as B
 
-MODEL = ROOT / "models/ai4"
+MODEL = kf_model.DIR
 DEF = {"layer": "back hair", "src": "source/midhair/back_hair_strands.png", "box": [83, 0, 700], "bg": [128, 128, 128],
        "rows": {"top": -1.0, "bottom": 0.6, "fade": 0.6}, "grow": 14, "edge": 2, "feather": 10, "corr": 14,
        "shadow": None,
