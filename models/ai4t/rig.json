@@ -1,6 +1,8 @@
 {
  "_doc": "あい(腰から上・960x960)。パーツは See-through 960 → fix_bottom → to_anime25 → make_expr の ai-st960-expr.psd を tools/export_model.py で書き出した物。座標は ai3 の設定を 960 に直した(x/1.367, (y+56)/1.367)。首振りは小さい視差のまま(2026-11-20 じゅん: 大きく振る擬似 3D は不採用で戻した。その版は 08dbe91)",
  "cubism": "cubism.json",
+ "bodyWarp": "body.json",
+ "_bodyWarpDoc": "体のデフォーマ(tools/kf_body.py が body.src.json から書く)。首を振ると、服・紐・腕の付け根・首の付け根が、体ごと少し回って見える形で動く(胸の真ん中がいちばん動き、肩の縁は内へ寄る)。この形で動くのは roles で bodyWarp: true の役だけ。髪は今までどおり body.angleX(斜めにずらすだけ)。この行を消すと前の動きに戻る",
  "_cubismDoc": "首振り(angleX / angleY)は、パーツごとのデフォーマとキーフォーム(cubism.json)で動かす。cubism.json は tools/kf_tool.py build が keyforms.src.json と見本 4 枚(source/angle_refs)から解いて書く(手で直さない)。この行を消すと前の小さい視差の首振りに戻る。auto.sway の angleX / angleY は、首振りの振れ幅が大きくなった分だけ小さくした(待機のゆらぎの見た目の大きさを前と同じくらいに。前は 0.22 / 0.14)",
  "defaults": {
   "mouthOpen": 0
@@ -73,7 +75,8 @@
  },
  "roles": {
   "body": {
-   "head": 0
+   "head": 0,
+   "bodyWarp": true
   },
   "neck": {
    "head": [
@@ -89,7 +92,8 @@
    "headAxis": {
     "angleX": 0.3,
     "angleZ": 0.5
-   }
+   },
+   "bodyWarp": true
   },
   "backHair": {
    "head": [
@@ -152,7 +156,8 @@
   },
   "string": {
    "head": 0,
-   "cell": 10
+   "cell": 10,
+   "bodyWarp": true
   }
  },
  "layers": {

@@ -289,6 +289,8 @@ export async function loadPuppet(canvas, opts = {}) {
   ]);
   // デフォーマとキーフォームは別のファイルに置ける(rig.json の "cubism": "cubism.json"。道具 tools/kf_tool.py が書く)
   if (typeof rig.cubism === 'string') rig.cubism = await fetch(base + rig.cubism).then((r) => r.json());
+  // 体のデフォーマ(rig.json の "bodyWarp": "body.json"。道具 tools/kf_body.py が書く)
+  if (typeof rig.bodyWarp === 'string') rig.bodyWarp = await fetch(base + rig.bodyWarp).then((r) => r.json());
   const images = await Promise.all(model.layers.map((l) => loadImage(base + l.file)));
   return new Puppet(canvas, model, rig, images, opts);
 }
@@ -313,6 +315,7 @@ export class Puppet {
     this._buildLayers(images);
     this._buildStickers(images);
     this._buildKf();
+    this._buildBody();
     for (const g of Object.keys(rig.color || {})) this.setColor(g);
     // 眉を表情ごとに動かす(rig.json の brows)。口パクの母音(rig.json の visemes)
     this._browCfg = rig.brows ? this.byName[rig.brows.layer]?.cfg : null;
@@ -548,6 +551,7 @@ export class Puppet {
     this.manual = this.manual ?? {};
     if (this.gest) { this.gest.list = []; this.gest.vals = {}; }   // 身振りも止める
     this._armSpr = null;
+    this._bodyS = null;
     this.values = {};
     for (const k in PARAMS) this.values[k] = this.manual[k] ?? PARAMS[k].def;
     const A = this.rig.auto;
@@ -898,6 +902,32 @@ export class Puppet {
     }
   }
 
+  // ---------- 体のデフォーマ(rig.json の bodyWarp。道具 tools/kf_body.py が見本から作る)----------
+  // 頭のデフォーマと同じ格子とキー("ax,ay" = 体の向きが -1 / 0 / +1 の時の、格子の点のずれ)。
+  // 体の向きは首の向きを追う(S.bx, S.by)。この形で動くのは、roles で bodyWarp: true の役(体・紐・首の付け根)だけ。髪は今までの動き(body.angleX)のまま
+  _buildBody() {
+    const B = this.rig.bodyWarp;
+    this.bodyW = null;
+    if (!B) return;
+    const n = (B.cols + 1) * (B.rows + 1) * 2;
+    this.bodyW = {
+      cols: B.cols, rows: B.rows, x0: B.box[0], y0: B.box[1], w: B.box[2] - B.box[0], h: B.box[3] - B.box[1],
+      T: kfTable(B.forms, new Float32Array(n)), cur: new Float32Array(n), bx: NaN, by: NaN, gain: B.gain ?? 1, lag: B.lag || null, out: [0, 0],
+    };
+  }
+  // 体の格子が (x, y) の点を動かす量 [dx, dy]。箱の外の点は、いちばん近い箱の端と同じだけ動く
+  _bodyShift(x, y, S) {
+    const d = this.bodyW, o = d.out;
+    if (d.bx !== S.bx || d.by !== S.by) { d.bx = S.bx; d.by = S.by; kfEval(d.T, S.bx, S.by, d.cur); }
+    const c = d.cur, u = clamp((x - d.x0) / d.w, 0, 1) * d.cols, v = clamp((y - d.y0) / d.h, 0, 1) * d.rows;
+    const i = Math.min(d.cols - 1, Math.floor(u)), j = Math.min(d.rows - 1, Math.floor(v));
+    const fu = u - i, fv = v - j, a = (j * (d.cols + 1) + i) * 2, b = a + (d.cols + 1) * 2;
+    const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
+    o[0] = (c[a] * w00 + c[a + 2] * w10 + c[b] * w01 + c[b + 2] * w11) * d.gain;
+    o[1] = (c[a + 1] * w00 + c[a + 3] * w10 + c[b + 1] * w01 + c[b + 3] * w11) * d.gain;
+    return o;
+  }
+
   // 1 点を、デフォーマ D から親へ順に写す。out に [x, y]
   _kfPoint(x, y, D, S, out) {
     this._kfSync(S);
@@ -1025,6 +1055,13 @@ export class Puppet {
       const p = PARAMS[k];
       this.values[k] = k in this.manual ? this.manual[k] : clamp(out[k], p.min, p.max);
     }
+    // 体の向き(bodyWarp.lag): 首の向きを、少し遅れて・少し行き過ぎて追う(頭が先、体が後)
+    const BL = this.bodyW && this.bodyW.lag;
+    if (BL) {
+      const st = this._bodyS || (this._bodyS = { x: { x: this.values.angleX, v: 0 }, y: { x: this.values.angleY, v: 0 } });
+      follow(st.x, this.values.angleX, BL.hz, BL.zeta, dt);
+      follow(st.y, this.values.angleY, BL.hz, BL.zeta, dt);
+    }
     // カメラ目線: 首がどこを向いても、目は見ている人(画面の正面)を見続ける。首の向きの分だけ、目線を逆へ打ち消す。
     // rig.json の auto.cameraGaze.px = 首 ±1 で打ち消すのに要る黒目の動き [横, 縦] px。目線の範囲(±1 = eyes.iris.px)で頭打ち。手で入れた目線(set)はそのまま
     const CG = this.cameraGaze && A.cameraGaze;
@@ -1044,6 +1081,8 @@ export class Puppet {
       v,
       cx: r.head.center[0], cy: r.head.center[1], hw: r.head.halfSize[0], hh: r.head.halfSize[1],
       ax: v.angleX, ay: v.angleY,
+      // 体の向き(bodyWarp): 動いている間は、首の向きを少し遅れて追う(_bodyS)。止めた姿(値を直接入れて描く時)は首の向きそのまま
+      bx: values === this.values && this._bodyS ? this._bodyS.x.x : v.angleX, by: values === this.values && this._bodyS ? this._bodyS.y.x : v.angleY,
       cos: Math.cos(ang), sin: Math.sin(ang), ang,
       pivot: r.head.pivot,
       breathPx: r.breath.px * v.breath,
@@ -1295,12 +1334,23 @@ export class Puppet {
       if (J.side !== sd) J.side = sd;
       armPoint(x, y, c.arm.seg, J, { shoulder: V[P + 'shoulder'], elbow: V[P + 'elbow'], wrist: V[P + 'wrist'], short: V[P + 'short'], lift: V[P + 'lift'] }, out);
       const sy = J.shoulder[1];
-      if (BA) out[0] += S.ax * BA.px * clamp((BA.bottomY - sy) / (BA.bottomY - BA.topY), 0, 1);
+      // 腕は肩の点の体の動きに固いまま乗る。ただし下ろしている時(肩と肘が 0 に近い時)は、腕も体の一部として体の格子の形で動く
+      // (固いままだと、胴との境目で動く量が違って、すき間が開く)。上げていくと 25 度で固い動きに切り替わる
+      const bs = this.bodyW && c.bodyWarp ? this._bodyShift(J.shoulder[0], sy, S) : null;
+      if (bs) {
+        let dx = bs[0], dy = bs[1];
+        const rest = clamp(1 - (Math.abs(V[P + 'shoulder']) + Math.abs(V[P + 'elbow'])) / 25, 0, 1);
+        if (rest > 0) { const b2 = this._bodyShift(x, y, S); dx += (b2[0] - dx) * rest; dy += (b2[1] - dy) * rest; }
+        out[0] += dx; out[1] += dy;
+      }
+      else if (BA) out[0] += S.ax * BA.px * clamp((BA.bottomY - sy) / (BA.bottomY - BA.topY), 0, 1);
       out[1] += this._breathDy(sy, S) - (r.body?.liftY || 0);
       return out;
     }
     // body.liftY: 首より下(頭について行かない所)を丸ごと上へ寄せる px。首の見える長さを詰める(首と髪は、頭について行く割合の坂の間で縮む)
     let bx = BA ? x + S.ax * BA.px * clamp((BA.bottomY - y) / (BA.bottomY - BA.topY), 0, 1) : x, by = y + this._breathDy(y, S) - (r.body?.liftY || 0);
+    // 体のデフォーマ(bodyWarp)がある時は、上の「斜めにずらすだけ」の代わりに、体の格子の形で動かす(胸・襟・肩が別々の量で動く)
+    if (this.bodyW && c.bodyWarp) { const bs = this._bodyShift(x, y, S); bx = x + bs[0]; by += bs[1]; }
     // cubism.parts の body: true(垂れた後ろ髪など): 頭について行かない所にも、キーフォームの動きをそのまま足す
     if (c._kfBody && !S.legacy) {
       const tb = this._kfPoint(x, y, c._kf, S, this._tb || (this._tb = [0, 0]));

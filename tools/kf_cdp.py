@@ -71,12 +71,15 @@ class Page:
             js = ("(async()=>{" + make + module_js(lambda f: (ROOT / f).read_text()) + f"const B={json.dumps(MODEL)};"
                   "const j=(f)=>fetch(B+f,{cache:'no-store'}).then(r=>r.json());const [model,rig]=await Promise.all([j('model.json'),j('rig.json')]);"
                   f"if({json.dumps(bool(cubism))}){{rig.cubism=await j(typeof rig.cubism==='string'?rig.cubism:'cubism.json')}}else delete rig.cubism;"
+                  "if(typeof rig.bodyWarp==='string')rig.bodyWarp=await j(rig.bodyWarp);"
                   "const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=B+l.file+'?v='+Date.now()})));"
                   f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed}}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
         else:
             rig, model = json.loads(git_show(rev, MODEL + "rig.json")), json.loads(git_show(rev, MODEL + "model.json"))
             if isinstance(rig.get("cubism"), str):
                 rig["cubism"] = json.loads(git_show(rev, MODEL + rig["cubism"]))
+            if isinstance(rig.get("bodyWarp"), str):
+                rig["bodyWarp"] = json.loads(git_show(rev, MODEL + rig["bodyWarp"]))
             # 絵も、その版から今までに変わった物はその版の絵を使う(絵を直した時の「前」を撮るため)
             changed = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only", rev, "--", MODEL + "layers"], capture_output=True, text=True).stdout.split()
             old_img = {}
@@ -101,7 +104,7 @@ class Page:
         js = ("(()=>{const p=" + self._p(key) + ";p.auto=false;p.lookAt(null);p.releaseAll();p.shakeX=0;"
               "for(const k of ['breath','angleX','angleY','angleZ','eyeX','eyeY','irisWobble','irisSwirl','irisPulse'])p.set(k,0);"
               "p.set('mouthOpen',0);p.set('eyeOpenL',1);p.set('eyeOpenR',1);p.set('irisSize',1);p.set('pupilSize',1);"
-              "for(const k in p.values)if(k.startsWith('arm')){delete p.manual[k];p.values[k]=0}if(p.gest){p.gest.list=[];p.gest.vals={}}p._armSpr=null;"
+              "for(const k in p.values)if(k.startsWith('arm')){delete p.manual[k];p.values[k]=0}if(p.gest){p.gest.list=[];p.gest.vals={}}p._armSpr=null;p._bodyS=null;"
               + ("for(const n in p.springs){const s=p.springs[n];s.q=0;s.v=0;s.out=0;s.r=null;delete s.rj;if(s.cq){s.cq.fill(0);s.cv.fill(0);s.co.fill(0)}}" if settle else "")
               + f"{pre};const P={json.dumps(params or {})};for(const k in P)p.set(k,P[k]);p.time={time};"
               f"const e={json.dumps(expr)};p.setExpression(e);for(const n in p.exprW)p.exprW[n]=n===e?1:0;return 1}})()")
