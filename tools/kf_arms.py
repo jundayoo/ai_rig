@@ -242,8 +242,9 @@ def cut(a):
         # 下ろした姿では胴とフードに隠れて見えない(今の絵の輪郭の内側だけに置く)。腕を上げた時に、フードと袖の間から地が細く見えるのを防ぐ
         dark = (arm[..., 3] > 250) & (arm[..., :3].max(-1) < 110)
         col = np.median(arm[..., :3][dark], axis=0)
-        # フードの側(肩の点より付け根側)は広く(shoulderR + 100px): 袖の絵の透明な所が、回した時にフードの下から出てくると穴になる
-        root = ((ds < rs + 15) | ((ds < rs + 100) & (ts < 55))) & ndi.binary_erosion(cur_a > 0.5, iterations=2) & (YY < b0)
+        # フードの側(肩の点より付け根側 = ほとんど回らない所)は広く(shoulderR + 100px): 袖の絵の透明な所が、回した時にフードの下から出てくると穴になる。
+        # 肩の点より先(大きく回る所)は広げない(広げると、胴の下にあった下敷きが回って脇からとがって飛び出す)
+        root = ((ds < rs + 15) | ((ds < rs + 100) & (ts < -5))) & ndi.binary_erosion(cur_a > 0.5, iterations=2) & (YY < b0)
         under = np.dstack([np.broadcast_to(col, (HX, W, 3)).copy(), ndi.gaussian_filter(root.astype(np.float32), 0.8) * 255])
         under[..., 3] *= ndi.binary_dilation(root, iterations=1)
         arm_bin |= arm[..., 3] > 127                                           # 胴から抜くのは袖の絵の所だけ(下敷きの所は胴に残す)

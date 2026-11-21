@@ -31,7 +31,10 @@ export function shapeWarp(x, y, J, angle, out) {
   const f = B.angle > A.angle ? Math.min(1, (angle - A.angle) / (B.angle - A.angle)) : 1;
   const lo0 = at(S.t, S.rest.lo, t), hi0 = at(S.t, S.rest.hi, t);
   const lo = at(S.t, A.lo, t) + (at(S.t, B.lo, t) - at(S.t, A.lo, t)) * f, hi = at(S.t, A.hi, t) + (at(S.t, B.hi, t) - at(S.t, A.hi, t)) * f;
-  const n2 = lo + (n - lo0) / (hi0 - lo0) * (hi - lo), d = (n2 - n) * w;
+  // 縁の間は割合を保って移す。縁より外の点(袖の付け根の下敷きなど、袖の絵から離れた所)は、縁の動きを 30px 先で 0 まで弱める
+  // (縁の外まで同じ式で延ばすと、離れた点ほど大きく動いて、回した時に脇からとがって飛び出す)
+  const far = n < lo0 ? lo0 - n : n > hi0 ? n - hi0 : 0;
+  const n2 = far ? n + (n < lo0 ? lo - lo0 : hi - hi0) * Math.max(0, 1 - far / 30) : lo + (n - lo0) / (hi0 - lo0) * (hi - lo), d = (n2 - n) * w;
   out[0] = x + nx * d; out[1] = y + ny * d;
   return out;
 }
