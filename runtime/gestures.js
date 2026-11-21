@@ -88,3 +88,15 @@ export class GesturePlayer {
     return this.list.length ? out : null;
   }
 }
+
+// 関節のばね: 目標の値 target を、ばね(1 秒に hz 回の速さ・しぶさ zeta)で追う。s = { x: 今の値, v: 速さ } を書き換える。
+// 目標どおりに動かすと機械のように見えるので、少し遅れて・少し行き過ぎてから落ち着かせる(手首ほどゆるく = 遅れてついてくる)
+export function follow(s, target, hz, zeta, dt) {
+  const w = 2 * Math.PI * hz, n = Math.max(1, Math.ceil(dt * 240));
+  const h = dt / n;
+  for (let i = 0; i < n; i++) {
+    s.v += (w * w * (target - s.x) - 2 * zeta * w * s.v) * h;       // 速さを先に直してから位置(粗いコマでも暴れにくい)
+    s.x += s.v * h;
+  }
+  return s.x;
+}

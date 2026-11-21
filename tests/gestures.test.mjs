@@ -135,3 +135,22 @@ test('知らない名前は何もしない', () => {
   assert.equal(p.play('nope'), false);
   assert.equal(p.step(DT), null);
 });
+
+// ---- 関節のばね(follow): 目標の角度を、少し遅れて・少し行き過ぎてから追う(かたさを取る)
+import { follow } from '../runtime/gestures.js';
+test('ばね: 目標に落ち着く・行き過ぎは少しだけ(ζ 0.6 なら 1 割前後)・跳ばない', () => {
+  const s = { x: 0, v: 0 }; let peak = 0, prev = 0;
+  for (let i = 0; i < 240; i++) {
+    follow(s, 100, 3.5, 0.6, 1 / 120);
+    peak = Math.max(peak, s.x);
+    assert.ok(Math.abs(s.x - prev) < 12, `跳んだ @${i}`);     // いきなり 100 度の目標でも、1 コマで 12 度まで
+    prev = s.x;
+  }
+  assert.ok(peak > 102 && peak < 115, `行き過ぎ ${peak.toFixed(1)}`);
+  assert.ok(Math.abs(s.x - 100) < 0.5, `落ち着く ${s.x.toFixed(2)}`);
+});
+test('ばね: コマが粗くても(1/10 秒)暴れない・同じ所に落ち着く', () => {
+  const s = { x: 0, v: 0 };
+  for (let i = 0; i < 40; i++) { follow(s, 50, 3, 0.45, 0.1); assert.ok(Math.abs(s.x) < 80); }
+  assert.ok(Math.abs(s.x - 50) < 0.5);
+});

@@ -4,7 +4,7 @@
 // - 動きは rig.json の設定で決まる。パラメータは puppet.set(name, value)
 // - puppet.update(dt) は同じ dt の列なら同じ結果(乱数は種つき)
 import { armPoint, handAlpha, webShift } from './arms.js';
-import { GesturePlayer } from './gestures.js';
+import { GesturePlayer, follow } from './gestures.js';
 
 export const PARAMS = {
   breath:   { min: 0, max: 1, def: 0 },
@@ -547,6 +547,7 @@ export class Puppet {
     this.auto = this.auto ?? true;
     this.manual = this.manual ?? {};
     if (this.gest) { this.gest.list = []; this.gest.vals = {}; }   // 身振りも止める
+    this._armSpr = null;
     this.values = {};
     for (const k in PARAMS) this.values[k] = this.manual[k] ?? PARAMS[k].def;
     const A = this.rig.auto;
@@ -1004,7 +1005,22 @@ export class Puppet {
     }
     // 身振り: 腕の関節と手の差し替えを書く(表情・目線・口・首はそのまま動く。手で入れた値 set が勝つ)
     const gv = this.gest.step(dt);
-    if (gv) for (const k in gv) out[k] = gv[k];
+    if (gv) for (const k in gv) {
+      // 腕の関節と手は書き込む。首(angleX / Y / Z)は、自動の動きやマウス追従に足す(身振りにつられて頭も少し動く)
+      if (k.startsWith('arm')) out[k] = gv[k]; else if (k in out) out[k] += gv[k];
+    }
+    // 腕のばね(rig.json の armSpring): 関節の角度を、目標から少し遅れて・少し行き過ぎて追わせる(手首ほどゆるい)。手で入れた値にはかけない
+    const AS = this.rig.armSpring;
+    if (AS) {
+      const st = this._armSpr || (this._armSpr = {});
+      for (const k in out) {
+        const j = k.startsWith('arm') ? k.slice(5) : null, c = j && AS[j];
+        if (!c) continue;
+        const s = st[k] || (st[k] = { x: out[k], v: 0 });
+        if (k in this.manual) { s.x = this.manual[k]; s.v = 0; continue; }
+        out[k] = follow(s, out[k], c.hz, c.zeta, dt);
+      }
+    }
     for (const k in PARAMS) {
       const p = PARAMS[k];
       this.values[k] = k in this.manual ? this.manual[k] : clamp(out[k], p.min, p.max);
