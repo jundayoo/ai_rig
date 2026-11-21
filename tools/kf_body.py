@@ -1,4 +1,5 @@
-"""体のデフォーマ(首を振った時に、服・紐・肩・首の付け根が体ごと少し回って見える動き)を、見本から作る道具。
+"""体のデフォーマ(体の向き bodyX を動かした時に、服・紐・肩・首の付け根が体ごと回って見える動き)を、見本から作る道具。
+体の向きは首の向きとは別のパラメータ(首を振っても体は回らない)。
 
 元 = models/<キャラ>/body.src.json(見本 2 枚・目印の組・回す角度)。作る物 = models/<キャラ>/body.json(rig.json の "bodyWarp": "body.json")。
 考え方(キャラに依らない):
@@ -142,7 +143,7 @@ def cmd_build(a):
                 F += [round(dx, 2), round(dy, 2)]
         forms[k] = F
     out = {
-        "_doc": "体のデフォーマ。tools/kf_body.py build が body.src.json から書く(手で直さない)。forms のキー = 体の向き(首の向きを少し遅れて追う)が ±1 の時の、格子の点のずれ [dx, dy, …](行ごとに左から)。箱の外の点は、いちばん近い端と同じだけ動く",
+        "_doc": "体のデフォーマ。tools/kf_body.py build が body.src.json から書く(手で直さない)。forms のキー = 体の向き(パラメータ bodyX。首の向きとは別)が ±1 の時の、格子の点のずれ [dx, dy, …](行ごとに左から)。箱の外の点は、いちばん近い端と同じだけ動く",
         "box": box, "cols": cols, "rows": rows, "gain": 1, "lag": src.get("lag"),
         "forms": forms,
         "measured": {"_doc": "見本から測った数字(キャラの座標の px)。目印ごとの [見本での横の動き, そこから出した奥行き]", "refAngle": src["refAngle"], "turnDeg": deg,
@@ -183,8 +184,8 @@ def cmd_check(a):
             layer = src.get("checkLayer", "topwear")
             items = [[layer, float(p[0]), float(p[1])] for p in P]
             front = await pg.points("body", items, {})
-            turn = await pg.points("body", items, {"angleX": ax})
-            other = await pg.points("body", items, {"angleX": -ax})
+            turn = await pg.points("body", items, {"bodyX": ax})
+            other = await pg.points("body", items, {"bodyX": -ax})
             # 体の層(roles で bodyWarp: true の役の層)だけを描いて、絵のある所を取る
             rig = json.loads((d / "rig.json").read_text())
             names = [n for n, l in rig["layers"].items() if rig["roles"].get(l.get("role"), {}).get("bodyWarp")]
@@ -192,7 +193,7 @@ def cmd_check(a):
                     "const on=%s.includes(L.name);L.meta.visible=L.meta.__v&&on;L.meta.opacity=on?L.meta.__o:0}" % json.dumps(names))
             shots = {}
             for name, v in [("front", 0), ("turn", ax), ("other", -ax)]:
-                await pg.pose("body", {"angleX": v}, pre=only)
+                await pg.pose("body", {"bodyX": v}, pre=only)
                 shots[name] = np.asarray((await pg.shot("body", bg=(0, 0, 0, 0))).convert("RGBA"))[:, :, 3] >= 128
             return front, turn, other, shots
     front, turn, other, shots = asyncio.run(run())
@@ -266,7 +267,7 @@ def cmd_sheet(a):
             for tag, rev in ([("前", a.before)] if a.before else []) + [("後", None)]:
                 await pg.puppet("body_" + tag, rev=rev)
                 for name, v in [("正面", 0), ("右", ax), ("左", -ax)]:
-                    await pg.pose("body_" + tag, {"angleX": v})
+                    await pg.pose("body_" + tag, {"bodyX": v} if tag == "後" or not a.before_head else {"angleX": v})
                     out[tag, name] = (await pg.shot("body_" + tag)).convert("RGB")
         return out
     shots = asyncio.run(run())
@@ -313,6 +314,7 @@ def main():
         if n == "sheet":
             p.add_argument("--out", required=True)
             p.add_argument("--before")
+            p.add_argument("--before-head", action="store_true", help="前の版は、首の向き(angleX)で体が回る作りだった(bodyX が無い版)")
     a = ap.parse_args()
     {"build": cmd_build, "check": cmd_check, "sheet": cmd_sheet}[a.cmd](a)
 
