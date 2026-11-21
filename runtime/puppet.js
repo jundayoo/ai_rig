@@ -1367,7 +1367,11 @@ export class Puppet {
           const near = (sd === 'r' ? 1 : -1) * S.bx, inward = sd === 'r' ? 1 : -1;          // near + = この腕が手前
           const A = near > 0 ? AT.near : AT.far, k = Math.abs(near), f = 1 + (A.scale || 0) * k;
           const px = J.shoulder[0] + sdx + (BA ? S.ax * BA.px * clamp((BA.bottomY - sy) / (BA.bottomY - BA.topY), 0, 1) : 0) + inward * (AT.pivotIn || 0), py = sy + sdy;
-          out[0] = px + (out[0] - px) * f + inward * (A.dx || 0) * k; out[1] = py + (out[1] - py) * f + (A.dy || 0) * k;
+          // 肩の高さから下へ fade[0] px までは変えず、袖の下へ行くほど(fade[1] px で全部)効かせる。肩より上は全く変えない。腕の部品の上の端は、肩でフードや胴と重ねてあるので、
+          // そこまで大きくすると、重なりの縁がフードの輪郭の外へはみ出して、影のように見える(F40「腕とフードに影みたいなのできてる」)
+          const fd = AT.fade || [0, 1], dd = out[1] - py;          // 肩の点より下へ何 px か
+          const u = clamp((dd - fd[0]) / (fd[1] - fd[0]), 0, 1), w = u * u * (3 - 2 * u);
+          out[0] += ((out[0] - px) * (f - 1) + inward * (A.dx || 0) * k) * w; out[1] += ((out[1] - py) * (f - 1) + (A.dy || 0) * k) * w;
         }
       }
       out[1] += this._breathDy(sy, S) - (r.body?.liftY || 0);

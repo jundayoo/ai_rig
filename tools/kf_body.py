@@ -239,8 +239,20 @@ def cmd_check(a):
                     t0, t1 = await pg.points("body", jt, {}), await pg.points("body", jt, {"bodyX": v})
                     vals.append([(n1[i][0] - n0[i][0]) - (t1[i][0] - t0[i][0]) for i in range(len(jn))])
                 join = vals
-            return front, turn, other, shots, join
-    front, turn, other, shots, join = asyncio.run(run())
+            # 腕の遠近(rig.json の body.armTurn)を入れたせいで、肩とフードのまわりの輪郭の外へはみ出した点(影のように見える)
+            over = None
+            if rig.get("body", {}).get("armTurn") and rig.get("arms"):
+                y1 = int(rig["arms"]["r"]["shoulder"][1])
+                over = []
+                for v in (ax, -ax):
+                    await pg.pose("body", {"bodyX": v})
+                    on = np.asarray((await pg.shot("body", bg=(0, 0, 0, 0))).convert("RGBA"))[:, :, 3]
+                    await pg.ev("(()=>{const p=" + pg._p("body") + ";p.__at=p.rig.body.armTurn;p.rig.body.armTurn=null})()")
+                    off = np.asarray((await pg.shot("body", bg=(0, 0, 0, 0))).convert("RGBA"))[:, :, 3]
+                    await pg.ev("(()=>{const p=" + pg._p("body") + ";p.rig.body.armTurn=p.__at})()")
+                    over.append(int(((on > 40) & (off < 10))[src["box"][1]:y1].sum()))
+            return front, turn, other, shots, join, over
+    front, turn, other, shots, join, over = asyncio.run(run())
     # (1) 見本との差: 式を見本と同じ角度(refAngle)まで回した時の横の動き − 見本の横の動き(奥行きの地図が見本を説明できているか)
     print(f"見本との差(体を {src['refAngle']} 度まで回した式の横の動き − 見本の横の動き。px。左右をならした地図なので、見本の左右の違いの分は残る):")
     # 回す軸の置き場所(axisDepth)は、体の全部を同じだけ横へずらすのと同じなので、差の中央値(全体のずれ)を引いてから比べる
@@ -286,6 +298,10 @@ def cmd_check(a):
         ok = worst <= 2.5
         bad += not ok
         print(f"首のつなぎ目(首の層の縁 − その下の体の肌 の横のずれ。体を左右に振り切った時): いちばん大きいずれ {worst:.1f}px(合格 2.5px まで。大きいと、首の線と肩の肌の間に段ができる){'' if ok else ' ← 外れ'}")
+    if over is not None:
+        ok = max(over) <= 20
+        bad += not ok
+        print(f"腕の遠近のはみ出し(肩より上で、腕を大きくしたせいで輪郭の外へ出た点。右向き / 左向き): {over[0]} / {over[1]} 点(合格 20 点まで。出ると、フードと腕に影のような縁が付く){'' if ok else ' ← 外れ'}")
     # すき間: 体の層だけを描いた絵で、細いひび(幅 8px までのすき間。絵の外へつながっていても数える)を数え、正面より増えた分を見る
     from scipy import ndimage as ndi
     y0 = src["box"][1]
