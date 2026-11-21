@@ -16,6 +16,7 @@
   seams --rev 版 [--selftest]: 肩・肘をいろんな角度に回して、つなぎ目の太さ(2 つの部品がどれだけ太くつながっているか)と穴(布に囲まれた透明な点)を測る。外れ = 終了コード 1。
                  --selftest は片方の部品を消して、外れが出ることを確かめる
   shape: 袖の形(肩の角度ごとの 下の縁・上の縁)を見本から測って rig.json の arms.<側>.shape に書く
+  bend: 肘を曲げた見本から、肘の角度ごとの 前腕の縮み・上腕の縮み を測って rig.json の arms.<側>.bend に書く
   refs --rev 版 [--out 絵]: 角度ごとの見本(arms.src.json の refs)と、同じ角度にした今の腕を比べる(服の輪郭の重なり・ずれ・足りない所・肩の線・手の位置)
   frames --rev 版: 身振り(rig.json の gestures)を 1/60 秒きざみで進め、手が画面の左右・上の端から出ていないか(全部のコマ)・目と口に重なっていないか(0.1 秒ごと)。外れ = 終了コード 1
 
@@ -244,7 +245,7 @@ def cut(a):
         col = np.median(arm[..., :3][dark], axis=0)
         # フードの側(肩の点より付け根側 = ほとんど回らない所)は広く(shoulderR + 100px): 袖の絵の透明な所が、回した時にフードの下から出てくると穴になる。
         # 肩の点より先(大きく回る所)は広げない(広げると、胴の下にあった下敷きが回って脇からとがって飛び出す)
-        root = ((ds < rs + 15) | ((ds < rs + 100) & (ts < -5))) & ndi.binary_erosion(cur_a > 0.5, iterations=2) & (YY < b0)
+        root = ((ds < rs + 40) | ((ds < rs + 100) & (ts < -5))) & ndi.binary_erosion(cur_a > 0.5, iterations=2) & (YY < b0)
         under = np.dstack([np.broadcast_to(col, (HX, W, 3)).copy(), ndi.gaussian_filter(root.astype(np.float32), 0.8) * 255])
         under[..., 3] *= ndi.binary_dilation(root, iterations=1)
         arm_bin |= arm[..., 3] > 127                                           # 胴から抜くのは袖の絵の所だけ(下敷きの所は胴に残す)
@@ -337,7 +338,7 @@ def cut(a):
     (MODEL / "model.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n")
     rig = json.loads((MODEL / "rig.json").read_text())
     for s2 in SIDES:                                                            # 袖の形(shape。道具 shape が書く)は残す
-        for kk in ("shape", "web"):
+        for kk in ("shape", "web", "bend"):
             if kk in rig.get("arms", {}).get(s2, {}): joints[s2][kk] = rig["arms"][s2][kk]
     rig["arms"] = joints
     rig["_armsDoc"] = ("腕の関節(下ろした姿の位置。絵から測った。元は arms.src.json、道具 kf_arms.py cut が書く)。shoulder/elbow/wrist = 回す中心、"
@@ -488,13 +489,14 @@ def seams(a):
                                            ("shoulder", range(-30, 171, 10), [f"arm_upper-{s}", "topwear"], J["shoulderR"])):
                     use = only or [n for n in names if n != drop]
                     lo_b, hi_c = 10 ** 9, 0
-                    for B in body + (({Pn + "short": 0.7},) if key == "elbow" else ()):
+                    for B in body + (({Pn + "short": 0.3},) if key == "elbow" else ()):
                         for ang in (rng if (not B or Pn + "short" in B) else (90,)):
                             P = {Pn + key: ang, **B}
                             await pg.pose("now", P)
                             bridge, crack = await measure(P, use, s, key, R)
                             lo_b, hi_c = min(lo_b, bridge), max(hi_c, crack)
-                            if bridge < MIN_BRIDGE or crack > MAX_CRACK:
+                            # 前腕を縮めた形(short あり)は、前腕そのものが短いので太さの線は見ない(穴だけ見る)
+                            if (bridge < MIN_BRIDGE and Pn + "short" not in B) or crack > MAX_CRACK:
                                 bad.append((f"{key}-{s} {P}", bridge, crack))
                     info.append(f"{key}-{s} 太さ {lo_b}px〜・穴 最大 {hi_c}")
             await pg.ev(RESTORE_JS)
@@ -755,6 +757,78 @@ def shape(a):
     (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
 
 
+async def fit_elbow(cover, R, Pn, ref, side, layers, free):
+    """肘の見本にいちばん合うリグの姿を探す(服 + 手の形の重なりがいちばん大きい所。粗く → 細かく)。
+    free = True: 肩・肘・前腕の縮み short・上腕の縮み lift の 4 つを探す(自動の縮みを測る時) / False: 肩・肘だけ"""
+    async def score(Q):
+        g = await cover(Q, layers)
+        A, B = ref & side, g & side
+        return (A & B).sum() / max(1, (A | B).sum())
+    nom = R.get("nominal", 90); best = (-1, None)
+    S0 = (0.0, 0.25, 0.5, 0.7) if free else (0.0,); L0 = (0.0, 0.2, 0.4) if free else (0.0,)
+    for sa in (0, 12, 24):
+        for ea in range(max(0, nom - 30), min(160, nom + 30) + 1, 15):
+            for st in S0:
+                for lf in L0:
+                    Q = {Pn + "shoulder": sa, Pn + "elbow": ea, Pn + "short": st, Pn + "lift": lf}
+                    v = await score(Q)
+                    if v > best[0]: best = (v, Q)
+    q = best[1]
+    for sa in (q[Pn + "shoulder"] - 6, q[Pn + "shoulder"], q[Pn + "shoulder"] + 6):
+        for ea in (q[Pn + "elbow"] - 7, q[Pn + "elbow"], q[Pn + "elbow"] + 7):
+            for st in ((max(0, q[Pn + "short"] - 0.12), q[Pn + "short"], min(0.8, q[Pn + "short"] + 0.12)) if free else (0.0,)):
+                for lf in ((max(0, q[Pn + "lift"] - 0.1), q[Pn + "lift"], min(0.6, q[Pn + "lift"] + 0.1)) if free else (0.0,)):
+                    Q = {Pn + "shoulder": sa, Pn + "elbow": min(160, max(0, ea)), Pn + "short": st, Pn + "lift": lf}
+                    v = await score(Q)
+                    if v > best[0]: best = (v, Q)
+    return best[1], best[0]
+
+
+def bend(a):
+    """肘を曲げた見本(arms.src.json の refs のうち joint = elbow)から、肘の角度ごとの「前腕の縮み short・上腕の縮み lift」を測って
+    rig.json の arms.<側>.bend に書く(runtime/arms.js が肘の角度から自動で足す)。見本ごとに、肩・肘・short・lift を探して、
+    服 + 手の形がいちばん重なる姿を取る。見本の無い側は反対側と同じ値"""
+    import asyncio
+    Page = _page()
+    C = cfg_load(); rig = json.loads((MODEL / "rig.json").read_text())
+    YY, XX = np.mgrid[0:VIEW[3], 0:VIEW[2]]
+    MX, MY = XX + VIEW[0], YY + VIEW[1]
+
+    async def run():
+        out = {}
+        async with Page() as pg:
+            await pg.puppet("now", None)
+            await pg.ev("(()=>{const p=window.__kfq.now;for(const s of ['r','l'])delete p.rig.arms[s].bend;return 1})()")
+
+            async def cover(P, names):
+                await pg.pose("now", P, pre=only_js(names))
+                c = np.asarray(await pg.shot_view("now", VIEW))[..., 3] >= 128
+                await pg.ev(RESTORE_JS); return c
+            for R in C.get("refs", []):
+                if R.get("joint") != "elbow": continue
+                s = R["side"]; Pn = "arm" + s.upper() + "_"
+                rc, rh = ref_masks(warp_view(R["file"], C["reg"]["refs"][R["file"]]), s)
+                side = (MX < 470) if s == "r" else (MX > 490)
+                side &= ~((MY >= 950) & ((MX > 150) if s == "r" else (MX < W - 150)))
+                layers = ["topwear"] + [f"arm_{k}-{s}" for k in ("upper", "fore")] + [f"hand_rest-{s}"]
+                Q, v = await fit_elbow(cover, R, Pn, rc | rh, side, layers, free=True)
+                print(f"{R['file'].split('/')[-1]}: 肩 {Q[Pn + 'shoulder']:.0f}°・肘 {Q[Pn + 'elbow']:.0f}°・前腕の縮み {Q[Pn + 'short']:.2f}・上腕の縮み {Q[Pn + 'lift']:.2f}(重なり {v:.3f})")
+                out.setdefault(s, []).append((Q[Pn + "elbow"], Q[Pn + "short"], Q[Pn + "lift"]))
+        return out
+    out = asyncio.run(run())
+    src = next(iter(out), None)
+    for s in SIDES:
+        keys = sorted(out.get(s) or out.get(src) or [])
+        if not keys: continue
+        ang = [0] + [k[0] for k in keys] + ([160] if keys[-1][0] < 160 else [])
+        sh = [0] + [k[1] for k in keys] + ([keys[-1][1]] if keys[-1][0] < 160 else [])
+        lf = [0] + [k[2] for k in keys] + ([keys[-1][2]] if keys[-1][0] < 160 else [])
+        rig["arms"][s]["bend"] = {"angle": [round(float(v), 1) for v in ang], "short": [round(float(v), 3) for v in sh], "lift": [round(float(v), 3) for v in lf]}
+    rig["_armBendDoc"] = ("arms.<側>.bend = 肘の角度ごとの、前腕の縮み short・上腕の縮み lift(F39。道具 kf_arms.py bend が肘を曲げた見本から測って書く)。"
+                          "肘を曲げると自動で足す(前腕が手前へ来て短く見える・深く曲げると肘が上がって見える)。身振りの型で short を書かなくても、手が体の近くを通る")
+    (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
+
+
 def refs(a):
     """角度ごとの見本(arms.src.json の refs。生成した絵)と、今の腕を同じ角度にした姿を比べて数字にする。
     見本の腕の角度 = 肩の点から手の真ん中への向きが、下ろした姿から何度回ったか。リグの肩をその角度にして(肘・手首は 0)、
@@ -790,6 +864,12 @@ def refs(a):
                 v0, v1 = c0 - sh, c1 - sh
                 ang = float(np.degrees(np.arctan2(v0[0] * v1[1] - v0[1] * v1[0], v0 @ v1))) * (1 if s == "r" else -1)
                 P = {Pn + "shoulder": ang}
+                side0 = (MX < 470) if s == "r" else (MX > 490)
+                side0 &= ~((MY >= 950) & ((MX > 150) if s == "r" else (MX < W - 150)))
+                if R.get("joint") == "elbow":
+                    # 肘の見本: リグの 肩・肘 を探して、いちばん合う姿で比べる(前腕・上腕の縮みは、rig.json の bend が肘の角度から自動で足す)
+                    P, _ = await fit_elbow(cover, R, Pn, rc | rh, side0, cloth_layers + hands, free=False)
+                    ang = P[Pn + "elbow"]
                 gc = await cover(P, cloth_layers); gh = await cover(P, hands)
                 side = (MX < 470) if s == "r" else (MX > 490)                   # 動かした腕の側だけ比べる
                 side &= ~((MY >= 950) & ((MX > 150) if s == "r" else (MX < W - 150)))   # 画面の下(950 行より下)の胴は、モデルに絵が無いので比べない
@@ -827,7 +907,7 @@ def refs(a):
                     while hi < len(on) - 1 and on[hi + 1]: hi += 1
                     return float(hi - lo + 1) if on[i] else 0.0
                 pa, pb = pit(A), pit(B)
-                rows.append((R["file"].split("/")[-1], dict(ang=ang, iou=iou, ref_mean=d_ref.mean(), ref_p95=np.percentile(d_ref, 95), ref_max=d_ref.max(),
+                rows.append((R["file"].split("/")[-1] + ("" if R.get("joint") != "elbow" else f"(肩 {P[Pn + 'shoulder']:.0f}°)"), dict(ang=ang, iou=iou, ref_mean=d_ref.mean(), ref_p95=np.percentile(d_ref, 95), ref_max=d_ref.max(),
                              rig_p95=np.percentile(d_rig, 95), miss=int(miss.sum()), extra=int(extra.sum()), pit=(pa - sh, pb - sh),
                              w=[(width(rc, c1, t), width(gc, gcen, t)) for t in (0.25, 0.5, 0.75)],
                              hand=float(np.hypot(*(gcen - c1))), length=float(np.linalg.norm(v1) / np.linalg.norm(gcen - sh)))))
@@ -870,9 +950,9 @@ def main():
     p.add_argument("--selftest", action="store_true", help="片方の部品を消して流し、外れが出ることを確かめる")
     p = sub.add_parser("frames"); p.add_argument("--rev", default="work"); p.add_argument("--out", help="コマの絵の置き場所(NAME が身振りの名前に替わる)")
     p = sub.add_parser("refs"); p.add_argument("--rev", default="work"); p.add_argument("--out")
-    sub.add_parser("shape")
+    sub.add_parser("shape"); sub.add_parser("bend")
     a = ap.parse_args()
-    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames, "refs": refs, "shape": shape}[a.cmd](a) or 0)
+    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames, "refs": refs, "shape": shape, "bend": bend}[a.cmd](a) or 0)
 
 
 if __name__ == "__main__":

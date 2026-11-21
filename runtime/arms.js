@@ -76,12 +76,19 @@ export function armPoint(x, y, seg, J, ang, out) {
     ws = sstep(-B.shoulder, B.shoulder, ((p[0] - J.shoulder[0]) * ux + (p[1] - J.shoulder[1]) * uy) / ul);
   }
   // short(0〜1): 前腕がこちら(見ている人の方)へ向いて短く見える分。前腕は肘 → 手首の向きにだけ縮め、手は形を変えずに手首について行く。
-  // 腕を上げる途中で入れると、手が体の近くを通って上がる(入れないと、前腕が真横へ大きく振れて画面の外へ出る)
-  if (ang.short && seg !== 'upper') {
+  // lift(0〜1): 上腕が手前へ向いて短く見える分(肘が肩へ寄る = 上がって見える)。肘から先は形を変えずについて行く。
+  // J.bend(道具 kf_arms.py bend が肘を曲げた見本から測って書く): 肘の角度ごとの short・lift。肘を曲げると自動で足す
+  //   (人の腕は、肘を曲げると前腕が手前へ来る。足さないと、前腕が真横へ大きく振れて、見本と合わない・画面の外へ出る)
+  let sh = ang.short || 0, lf = ang.lift || 0;
+  if (J.bend) { const e = Math.abs(ang.elbow); sh = Math.min(0.85, sh + at(J.bend.angle, J.bend.short, e)); lf = Math.min(0.7, lf + at(J.bend.angle, J.bend.lift, e)); }
+  const gx = J.elbow[0] - J.shoulder[0], gy = J.elbow[1] - J.shoulder[1];                         // 上腕の軸(肩 → 肘)
+  const au = seg === 'hand' ? 1 : Math.min(1, Math.max(0, ((p[0] - J.shoulder[0]) * gx + (p[1] - J.shoulder[1]) * gy) / (gx * gx + gy * gy)));
+  if (sh && seg !== 'upper') {
     const a = seg === 'hand' ? 1 : seg === 'sleeve' ? Math.max(0, af) : af;
-    p[0] -= ang.short * a * fx; p[1] -= ang.short * a * fy;
+    p[0] -= sh * a * fx; p[1] -= sh * a * fy;
   }
   if (seg !== 'upper') rot(p, J.elbow, s * ang.elbow * we);
+  if (lf) { p[0] -= lf * au * gx; p[1] -= lf * au * gy; }
   rot(p, J.shoulder, s * ang.shoulder * ws);
   out[0] = p[0]; out[1] = p[1];
   return out;

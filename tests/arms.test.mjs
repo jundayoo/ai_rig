@@ -163,3 +163,22 @@ test('袖の形: 縁より外へ離れた点(袖の付け根の下敷きなど)�
   // 上の縁 n = +50 は +60 へ。30 以上外(n = +90)は動かない
   near(shapeWarp(210, 700, SH, 90, [0, 0]), [210, 700]);
 });
+
+// ---- 上腕の縮み(lift)と、肘の角度に応じた自動の縮み(J.bend)
+test('上腕の縮み(lift): 肘の点は肩へ寄り、肘から先(前腕・手)は形を変えずについて行く。肩の点と付け根側は動かない', () => {
+  const A = { shoulder: 0, elbow: 0, wrist: 0, lift: 0.5 };
+  near(armPoint(300, 700, 'sleeve', SL, A, [0, 0]), [300, 550]);       // 肘 → 肩と肘の真ん中
+  near(armPoint(300, 1000, 'sleeve', SL, A, [0, 0]), [300, 850]);      // 手首は 150 上へ(前腕の長さはそのまま)
+  near(armPoint(300, 1000, 'hand', SL, A, [0, 0]), [300, 850]);
+  near(armPoint(300, 400, 'sleeve', SL, A, [0, 0]), [300, 400]);
+  near(armPoint(300, 340, 'sleeve', SL, A, [0, 0]), [300, 340]);
+  near(armPoint(300, 550, 'sleeve', SL, A, [0, 0]), [300, 475]);       // 上腕の真ん中は半分だけ
+});
+test('自動の縮み(J.bend): 肘の角度に応じて、前腕と上腕の縮みが足される(手で入れた short / lift に足す)', () => {
+  const JB = { ...SL, bend: { angle: [0, 90, 150], short: [0, 0.5, 0], lift: [0, 0, 0.3] } };
+  const same = (a, b) => near(a.slice(), b);
+  same(armPoint(300, 1000, 'sleeve', JB, { shoulder: 0, elbow: 90, wrist: 0 }, [0, 0]), armPoint(300, 1000, 'sleeve', SL, { shoulder: 0, elbow: 90, wrist: 0, short: 0.5 }, [0, 0]));
+  same(armPoint(300, 1000, 'hand', JB, { shoulder: 0, elbow: 150, wrist: 0 }, [0, 0]), armPoint(300, 1000, 'hand', SL, { shoulder: 0, elbow: 150, wrist: 0, lift: 0.3 }, [0, 0]));
+  same(armPoint(300, 1000, 'sleeve', JB, { shoulder: 0, elbow: 45, wrist: 0 }, [0, 0]), armPoint(300, 1000, 'sleeve', SL, { shoulder: 0, elbow: 45, wrist: 0, short: 0.25 }, [0, 0]));
+  same(armPoint(300, 1000, 'sleeve', JB, { shoulder: 0, elbow: 0, wrist: 0 }, [0, 0]), [300, 1000]);
+});

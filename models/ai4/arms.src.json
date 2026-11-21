@@ -338,6 +338,42 @@
      0.977554,
      -185.156845
     ]
+   ],
+   "source/hands/elbow_ref_045.png": [
+    [
+     0.892145,
+     -0.001454,
+     -0.126804
+    ],
+    [
+     0.001454,
+     0.892145,
+     40.733853
+    ]
+   ],
+   "source/hands/elbow_ref_090.png": [
+    [
+     0.892255,
+     -0.005354,
+     -37.983204
+    ],
+    [
+     0.005354,
+     0.892255,
+     39.34382
+    ]
+   ],
+   "source/hands/elbow_ref_140.png": [
+    [
+     0.894741,
+     -0.001382,
+     -1.653355
+    ],
+    [
+     0.001382,
+     0.894741,
+     39.366641
+    ]
    ]
   }
  },
@@ -361,6 +397,24 @@
    "file": "source/hands/shoulder_ref_170.png",
    "side": "r",
    "joint": "shoulder"
+  },
+  {
+   "file": "source/hands/elbow_ref_045.png",
+   "side": "r",
+   "joint": "elbow",
+   "nominal": 45
+  },
+  {
+   "file": "source/hands/elbow_ref_090.png",
+   "side": "r",
+   "joint": "elbow",
+   "nominal": 90
+  },
+  {
+   "file": "source/hands/elbow_ref_140.png",
+   "side": "r",
+   "joint": "elbow",
+   "nominal": 140
   }
  ],
  "shape": {
