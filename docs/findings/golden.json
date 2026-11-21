@@ -1667,6 +1667,58 @@
     "subject": "台帳: まとめての OK(じゅん「とりま今んところALL OKよ」)を jun_ok_bulk に",
     "date": "2026-11-21"
    }
+  },
+  {
+   "id": "F42-body-pitch",
+   "finding": "F42",
+   "basis": "じゅんが見比べ動画の 4 案から「B 中くらい(おすすめ)」を選んだ(2026-11-21。画面で見ての OK はまだ)",
+   "what": "体の前後の形の元の数字(body.src.json: 倒す角度・軸の高さ・後ろ側の倍率)と、首について来る決まり(rig.json auto.body.followY)。強さはじゅんが 4 案から B を選んだ",
+   "measure": {
+    "kind": "json",
+    "file": "body.src.json",
+    "paths": [
+     "pitchDeg",
+     "pitchY",
+     "pitchBack"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    9.0,
+    485.0,
+    0.4
+   ],
+   "recorded": {
+    "rev": "6ff1cfb",
+    "subject": "体の前後: じゅんが選んだ B(9 度)にして、首を大きく上下に向けた時に体がついて来る(F42)",
+    "date": "2026-11-21"
+   }
+  },
+  {
+   "id": "F42-body-follow-y",
+   "finding": "F42",
+   "basis": "from は部長が横の時の決まり(じゅんが選んだ C)に合わせた。gain 1.0 = じゅんが選んだ B(9 度)をそのまま",
+   "what": "首を大きく上下に向けた時に体がついて来る決まり(rig.json auto.body.followY: from・gain)",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "auto.body.followY.from",
+     "auto.body.followY.gain"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.55,
+    1.0
+   ],
+   "recorded": {
+    "rev": "6ff1cfb",
+    "subject": "体の前後: じゅんが選んだ B(9 度)にして、首を大きく上下に向けた時に体がついて来る(F42)",
+    "date": "2026-11-21"
+   }
   }
  ]
 }
