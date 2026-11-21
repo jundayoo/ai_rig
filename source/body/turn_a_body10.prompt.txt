@@ -1,0 +1,9 @@
+Edit the attached image using ONLY your built-in image_gen tool. Make ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine, no transparency needed.
+
+EDIT: The girl's head already faces toward the viewer's right, but her torso is drawn perfectly frontal. Turn her UPPER BODY (shoulders, chest, black hoodie, blue hood lining, the two blue drawstrings, the cyan line patterns on the sleeves) only SLIGHTLY toward the viewer's right, the same direction as her head: a subtle, natural follow-through of about 10 degrees. This must be a SMALL turn: the hoodie's center line, the V of the collar and the drawstrings shift only a little toward the viewer's right (roughly a quarter of the gap between the two drawstrings), both shoulders remain clearly visible, and both sleeve patterns remain visible. Draw it as a correctly rotated 3D body, not a flat shift: show the subtle changes a real slight turn causes in the hood, collar, shoulders and sleeves.
+
+KEEP (identical): the head, face, expression, eyes, all hair on the head, the head's exact position and size in the frame; the art style, line weight, colors; the square framing and white background; the image is cropped at chest level exactly like the original.
+
+No text, no watermark. When finished, print done.

@@ -1,19 +1,23 @@
 """体のデフォーマ(首を振った時に、服・紐・肩・首の付け根が体ごと少し回って見える動き)を、見本から作る道具。
 
-元 = models/<キャラ>/body.src.json(見本 2 枚・目印の組・回す割合)。作る物 = models/<キャラ>/body.json(rig.json の "bodyWarp": "body.json")。
+元 = models/<キャラ>/body.src.json(見本 2 枚・目印の組・回す角度)。作る物 = models/<キャラ>/body.json(rig.json の "bodyWarp": "body.json")。
 考え方(キャラに依らない):
-- 見本は「頭は同じまま、体だけ大きく回した絵」を 1 枚作る(Codex の無料生成)。頭が同じ位置なので、体の目印の動きがそのまま「体を回した時の動き」になる
-- 目印の組(回す前 a → 回した後 b。見本の座標)を、キャラの座標へ写して、回す割合 turn を掛けて、格子へなめらかにつなぐ(薄板スプライン)
-- 横の動きは測ったまま使う。縦の動きは、全体の持ち上がり(絵の描き直しの揺れ。首の長さが変わる)を捨てて、左右の傾き(肩の線の傾き)だけ使う
-- 首のあごの下は動かさない(still の点 = 0)。見本より下(絵が切れている所)は、いちばん下の行と同じだけ動かす(格子の箱の外 = 端と同じ)
-- 左向きは右向きの裏返し(左右対称が前提)
+- 体は「奥行きのある立体」として、首の軸のまわりに回す。1 枚の絵を横へずらすのではない
+  横: x' = (x − 真ん中)·cosθ + 奥行き·sinθ(手前にある物ほど、向く方へ大きく動く。軸より後ろの物 = フードの後ろ側は逆へ動く)
+  遠近(手前に来た側が大きくなる)は入れない。見本の絵に無い(左右の袖の横の動きの和がほぼ 0 = 手前も奥も同じ大きさ)
+- 奥行きは見本から測る。見本は「頭は同じまま、体だけ大きく回した絵」を 1 枚作る(Codex の無料生成)。頭が同じ位置なので、体の目印の横の動きから
+  奥行き = (横の動き + (1 − cos φ)·(x − 真ん中)) ÷ sin φ(φ = 見本の体の角度 refAngle)が出る。左右の目印はならして、左右対称の奥行きの地図にする
+- 見本の動きをそのまま何割かに縮めて使わない(大きく回した絵は、体の両側が一緒に内へ寄る。小さい角度ではその寄りはほとんど無く、
+  輪郭はほぼ動かずに表の面だけが滑る。縮めて使うと両側が一緒に寄るだけの「ペラペラ」な動きになる。F40)
+- 縦の動きは見本から取る: 全体の持ち上がり(描き直しの揺れ。首の長さが変わる)だけを捨てた残り(奥の肩とフードが沈む)を、sin の比で縮めて使う
+- あごの下の首は、首の層が頭について行くので動かない(体の格子は首の付け根だけを動かす)。見本より下は、いちばん下の行と同じだけ動かす(格子の箱の外 = 端と同じ)
 
 使い方(R = uv run -q --with websockets --with pillow --with numpy --with scipy python):
-  R tools/kf_body.py build  [--model ai4]          # body.json を書く(測った数字も表に出す)
-  R tools/kf_body.py check  [--model ai4]          # 目印のずれ・網の折り返しと伸び縮み・正面が動かない・すき間(体の層だけを描いて、細いひびが正面より増えていないか)。外れ = 終了コード 1
+  R tools/kf_body.py build  [--model ai4]          # body.json を書く(測った奥行きの表も出す)
+  R tools/kf_body.py check  [--model ai4]          # 見本との差(見本と同じ角度まで回した式 − 見本)・格子の誤差・網の折り返しと伸び縮み・正面が動かない・すき間。外れ = 終了コード 1
   R tools/kf_body.py sheet --out 絵 [--before 版]   # 見本 2 枚と、前 / 後の 正面・右・左 を並べる
 """
-import argparse, asyncio, json, sys
+import argparse, asyncio, json, math, sys
 from pathlib import Path
 
 import numpy as np
@@ -36,74 +40,110 @@ def to_model(src, p):
 
 
 def measure(src):
-    """目印の組 → キャラの座標での位置と、回す割合を掛ける前の動き。縦は 全体の持ち上がり a と 傾き b(x − 真ん中)に分ける"""
+    """目印の組 → キャラの座標での位置 P、見本での横・縦の動き D、目印ごとの奥行き Z(見本の角度 refAngle から)"""
     sx, sy, _, _ = src["map"]
     L = [l for l in src["landmarks"]]
     P = np.array([to_model(src, l["a"]) for l in L])
     D = np.array([[(l["b"][0] - l["a"][0]) * sx, (l["b"][1] - l["a"][1]) * sy] for l in L])
-    cx = src["center"]
-    # 傾き = 2 点ずつの傾きの中央値(外れた目印 1 つに引っ張られない)
-    use = [i for i, l in enumerate(L) if not l.get("noTilt")]
-    sl = [(D[j, 1] - D[i, 1]) / (P[j, 0] - P[i, 0]) for a, i in enumerate(use) for j in use[a + 1:] if abs(P[j, 0] - P[i, 0]) > 60]
-    b = float(np.median(sl))
-    a = float(np.median([D[i, 1] - b * (P[i, 0] - cx) for i in use]))
-    return L, P, D, a, b
+    phi = math.radians(src["refAngle"])
+    Z = (D[:, 0] + (1 - math.cos(phi)) * (P[:, 0] - src["center"])) / math.sin(phi)
+    return L, P, D, Z
 
 
-def field(src):
-    """(x, y) → 右向き(key)の時のずれ [dx, dy] を返す関数"""
+def depth_map(src):
+    """(x, y) → 奥行き(手前 +。首の軸 = 0)。目印の奥行きを、真ん中からの距離 |x − 真ん中| と高さでなめらかにつなぐ(左右の目印はならされる)"""
     from scipy.interpolate import RBFInterpolator
-    L, P, D, a, b = measure(src)
-    k, cx = src["turn"], src["center"]
-    pts, val = [list(p) for p in P], [d[0] * k for d in D]
-    for s in src.get("still", []):
-        pts.append(s); val.append(0.0)
-    for e in src.get("edge", []):          # 画面の端の止め点: [x, y, 同じだけ動かす目印の名前]
-        i = next(i for i, l in enumerate(L) if l["name"] == e[2])
-        pts.append(e[:2]); val.append(D[i, 0] * k)
-    pts = np.array(pts, float)
-    rbf = RBFInterpolator(pts, np.array(val), kernel="thin_plate_spline", smoothing=src.get("smooth", 0))
-    y0, y1 = src["tiltRamp"]
+    L, P, D, Z = measure(src)
+    cx = src["center"]
+    # 左右の組(名前の終わりが「 左」「 右」)は 1 点にならす(見本の左右の違い = 描き直しの揺れを、奥行きの段にしない)
+    pts, val, done = [], [], set()
+    for i, l in enumerate(L):
+        if l.get("noDepth") or i in done:
+            continue
+        j = next((j for j, m in enumerate(L) if l["name"].endswith(" 左") and m["name"] == l["name"][:-1] + "右" and not m.get("noDepth")), None)
+        if j is None:
+            pts.append([abs(P[i, 0] - cx), P[i, 1]]); val.append(Z[i])
+        else:
+            done.add(j)
+            pts.append([(abs(P[i, 0] - cx) + abs(P[j, 0] - cx)) / 2, (P[i, 1] + P[j, 1]) / 2]); val.append((Z[i] + Z[j]) / 2)
+    for x, y, z in src.get("depth", []):          # 見本で読めない所の奥行き(手で置く): [x, y, 奥行き]
+        pts.append([abs(x - cx), y]); val.append(z)
+    rbf = RBFInterpolator(np.array(pts, float), np.array(val, float), kernel="thin_plate_spline", smoothing=src.get("smooth", 20))
     box = src["box"]
 
-    def f(x, y):
-        yy = min(max(y, box[1]), box[3])
-        xx = min(max(x, box[0]), box[2])
-        dx = float(rbf([[xx, yy]])[0])
-        dy = k * src.get("tilt", 1) * b * (xx - cx) * min(1, max(0, (yy - y0) / (y1 - y0)))
-        return dx, dy
-    return f, (L, P, D, a, b)
+    def z(x, y):
+        return float(rbf([[abs(min(max(x, box[0]), box[2]) - cx), min(max(y, box[1]), box[3])]])[0])
+    return z, (L, P, D, Z)
+
+
+def lift_of(src, L, D):
+    """全体の持ち上がり(lift の目印の縦の動きの中央値)。描き直しの揺れとして、縦の動きから引く"""
+    return float(np.median([D[i, 1] for i, l in enumerate(L) if l.get("lift")]))
+
+
+def sink_map(src):
+    """(x, y) → 見本の角度まで右へ回した時の縦の動き(全体の持ち上がりを引いた残り。奥の肩とフードが沈む)"""
+    from scipy.interpolate import RBFInterpolator
+    L, P, D, Z = measure(src)
+    lift = lift_of(src, L, D)
+    idx = [i for i, l in enumerate(L) if not l.get("noDy")]
+    pts = [list(P[i]) for i in idx] + [e[:2] for e in src.get("still", [])]
+    val = [D[i, 1] - lift for i in idx] + [0.0] * len(src.get("still", []))
+    rbf = RBFInterpolator(np.array(pts, float), np.array(val, float), kernel="thin_plate_spline", smoothing=src.get("smoothY", 5))
+    box = src["box"]
+    return lambda x, y: float(rbf([[min(max(x, box[0]), box[2]), min(max(y, box[1]), box[3])]])[0])
+
+
+def rotate(src, x, y, z, deg, sink=0.0):
+    """奥行き z の点 (x, y) を、体を deg 度回した時のずれ [dx, dy](右向き = +)。遠近は無し(見本の絵に遠近が無い)。
+    縦 = 見本の縦の動き sink(見本の角度の時の値)を、sin の比で縮める"""
+    t = math.radians(deg)
+    cx = src["center"]
+    dx = (x - cx) * (math.cos(t) - 1) + z * math.sin(t)
+    return dx, sink * abs(math.sin(t)) / math.sin(math.radians(src["refAngle"])) * src.get("vertical", 1)
+
+
+def shift_fn(src):
+    """(x, y, deg) → ずれ [dx, dy]。左向き(deg < 0)の縦は、右向きの裏返し"""
+    zf, M = depth_map(src)
+    sf = sink_map(src)
+    cx = src["center"]
+
+    def f(x, y, deg):
+        return rotate(src, x, y, zf(x, y), deg, sf(x if deg >= 0 else 2 * cx - x, y))
+    return f, zf, M
 
 
 def cmd_build(a):
     d, src = load(a.model)
-    f, (L, P, D, lift, tilt) = field(src)
-    box, cols, rows, cx = src["box"], src["cols"], src["rows"], src["center"]
-    R, Lf = [], []
-    for j in range(rows + 1):
-        for i in range(cols + 1):
-            x = box[0] + (box[2] - box[0]) * i / cols
-            y = box[1] + (box[3] - box[1]) * j / rows
-            dx, dy = f(x, y)
-            R += [round(dx, 2), round(dy, 2)]
-            mx, my = f(2 * cx - x, y)             # 左向き = 右向きの裏返し
-            Lf += [round(-mx, 2), round(my, 2)]
+    f, zf, (L, P, D, Z) = shift_fn(src)
+    box, cols, rows, deg = src["box"], src["cols"], src["rows"], src["turnDeg"]
+    forms = {}
     key = src["ref"]["key"]
     other = ",".join(str(-int(v)) if n == 0 else v for n, v in enumerate(key.split(",")))
+    for k, sign in ((key, 1), (other, -1)):
+        F = []
+        for j in range(rows + 1):
+            for i in range(cols + 1):
+                x = box[0] + (box[2] - box[0]) * i / cols
+                y = box[1] + (box[3] - box[1]) * j / rows
+                dx, dy = f(x, y, sign * deg)
+                F += [round(dx, 2), round(dy, 2)]
+        forms[k] = F
     out = {
         "_doc": "体のデフォーマ。tools/kf_body.py build が body.src.json から書く(手で直さない)。forms のキー = 体の向き(首の向きを少し遅れて追う)が ±1 の時の、格子の点のずれ [dx, dy, …](行ごとに左から)。箱の外の点は、いちばん近い端と同じだけ動く",
         "box": box, "cols": cols, "rows": rows, "gain": 1, "lag": src.get("lag"),
-        "forms": {key: R, other: Lf},
-        "measured": {"_doc": "見本から測った数字(キャラの座標の px。回す割合 turn を掛ける前)", "turn": src["turn"], "liftDropped": round(lift, 1), "tiltPerPx": round(tilt, 4),
-                     "landmarks": {l["name"]: [round(float(D[i, 0]), 1), round(float(D[i, 1]), 1)] for i, l in enumerate(L)}},
+        "forms": forms,
+        "measured": {"_doc": "見本から測った数字(キャラの座標の px)。目印ごとの [見本での横の動き, そこから出した奥行き]", "refAngle": src["refAngle"], "turnDeg": deg,
+                     "landmarks": {l["name"]: [round(float(D[i, 0]), 1), round(float(Z[i]), 1)] for i, l in enumerate(L)}},
     }
     (d / "body.json").write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n")
-    print(f"書いた: {d / 'body.json'}(格子 {cols}×{rows}・回す割合 {src['turn']})")
-    print(f"縦: 全体の持ち上がり {lift:+.1f}px は捨てた・傾き {tilt:+.4f} px/px(真ん中から 150px で {tilt * 150 * src['turn']:+.1f}px)")
-    print("目印(キャラの座標)と、右向きで動かす量 px:")
+    print(f"書いた: {d / 'body.json'}(格子 {cols}×{rows}・体を回す角度 {deg} 度)・捨てた全体の持ち上がり {lift_of(src, L, D):+.1f}px")
+    print("目印(キャラの座標)・見本での横の動き・奥行き(目印 → ならした地図)・右向きで動かす量 px:")
     for i, l in enumerate(L):
-        dx, dy = f(P[i, 0], P[i, 1])
-        print(f"  {l['name']:<14} ({P[i, 0]:5.0f},{P[i, 1]:5.0f})  見本 {D[i, 0]:+7.1f},{D[i, 1]:+6.1f} → 目標 {D[i, 0] * src['turn']:+6.1f}  格子 {dx:+6.1f},{dy:+5.1f}")
+        z = zf(P[i, 0], P[i, 1])
+        dx, dy = f(P[i, 0], P[i, 1], deg)
+        print(f"  {l['name']:<16} ({P[i, 0]:5.0f},{P[i, 1]:5.0f})  見本 {D[i, 0]:+7.1f}  奥行き {Z[i]:+7.1f} → {z:+7.1f}{'(使わない)' if l.get('noDepth') else ''}  動かす量 {dx:+6.1f},{dy:+5.1f}")
 
 
 def grid_stats(B, key):
@@ -121,7 +161,7 @@ def cmd_check(a):
     d, src = load(a.model)
     kf_cdp.MODEL = f"models/{a.model}/"
     B = json.loads((d / "body.json").read_text())
-    f, (L, P, D, lift, tilt) = field(src)
+    f, zf, (L, P, D, Z) = shift_fn(src)
     key = src["ref"]["key"]
     ax = int(key.split(",")[0])
     bad = 0
@@ -145,24 +185,37 @@ def cmd_check(a):
                 shots[name] = np.asarray((await pg.shot("body", bg=(0, 0, 0, 0))).convert("RGBA"))[:, :, 3] >= 128
             return front, turn, other, shots
     front, turn, other, shots = asyncio.run(run())
-    print("目印のずれ(右向きで、格子が動かした位置 − 目標。目標 = 見本の横の動き × 回す割合。px):")
-    worst = 0
+    # (1) 見本との差: 式を見本と同じ角度(refAngle)まで回した時の横の動き − 見本の横の動き(奥行きの地図が見本を説明できているか)
+    print(f"見本との差(体を {src['refAngle']} 度まで回した式の横の動き − 見本の横の動き。px。左右をならした地図なので、見本の左右の違いの分は残る):")
+    errs = []
     for i, l in enumerate(L):
-        want = D[i, 0] * src["turn"]
-        got = turn[i][0] - front[i][0]
-        e = got - want
-        worst = max(worst, abs(e)) if not l.get("loose") else worst
-        print(f"  {l['name']:<14} 目標 {want:+6.1f}  今 {got:+6.1f}  差 {e:+5.1f}{'(ゆるい目印)' if l.get('loose') else ''}")
-    tol = src.get("tol", 3.0)
-    ok = worst <= tol
+        mx, _ = f(P[i, 0], P[i, 1], src["refAngle"])
+        e = mx - D[i, 0]
+        if not l.get("noDepth"):
+            errs.append(abs(e))
+        print(f"  {l['name']:<16} 見本 {D[i, 0]:+7.1f}  式 {mx:+7.1f}  差 {e:+6.1f}{'(使わない)' if l.get('noDepth') else ''}")
+    med, tol = float(np.median(errs)), src.get("tol", 15)
+    ok = med <= tol
     bad += not ok
-    print(f"→ いちばん大きい差 {worst:.1f}px(合格 {tol}px まで){'' if ok else ' ← 外れ'}")
+    print(f"→ 差の中央値 {med:.1f}px・最大 {max(errs):.1f}px(合格: 中央値 {tol}px まで){'' if ok else ' ← 外れ'}")
+    # (2) 格子の誤差: 本物のパペットが動かした量 − 式(turnDeg)
+    ge = 0
+    for i, l in enumerate(L):
+        wx, wy = f(P[i, 0], P[i, 1], src["turnDeg"])
+        ge = max(ge, abs(turn[i][0] - front[i][0] - wx), abs(turn[i][1] - front[i][1] - wy))
+    ok = ge <= 1.5
+    bad += not ok
+    print(f"格子の誤差(パペットが動かした量 − 式。目印の所でいちばん大きい値): {ge:.2f}px(合格 1.5px まで){'' if ok else ' ← 外れ'}")
     fr = max(abs(front[i][0] - P[i, 0]) + abs(front[i][1] - P[i, 1]) for i in range(len(L)))
     ok = fr < 0.01
     bad += not ok
     print(f"正面で動いた量(0 のはず): {fr:.3f}px{'' if ok else ' ← 外れ'}")
-    sym = max(abs((turn[i][0] - front[i][0])) for i in range(len(L)))
-    print(f"右向きでいちばん動く目印: {sym:.1f}px")
+    mv = [(turn[i][0] - front[i][0], turn[i][1] - front[i][1]) for i in range(len(L))]
+    print(f"右向きの動き: 横 {min(m[0] for m in mv):+.1f}〜{max(m[0] for m in mv):+.1f}px(向く方 + と逆 − の両方があること)・縦 {min(m[1] for m in mv):+.1f}〜{max(m[1] for m in mv):+.1f}px")
+    ok = min(m[0] for m in mv) < -1 and max(m[0] for m in mv) > 1
+    bad += not ok
+    if not ok:
+        print("  ← 外れ(全部が同じ向きに動いている = 1 枚の紙がずれるだけ)")
     for k in B["forms"]:
         ar, w0, w1 = grid_stats(B, k)
         ok = ar > 0.4 and w0 > 0.55 and w1 < 1.6
@@ -189,7 +242,7 @@ def cmd_sheet(a):
     kf_cdp.MODEL = f"models/{a.model}/"
     key = src["ref"]["key"]
     ax = int(key.split(",")[0])
-    L, P, D, _, _ = measure(src)
+    L, P, D, _ = measure(src)
 
     async def run():
         out = {}

@@ -143,12 +143,16 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
 - 体の向きは、首の向き(angleX / angleY)を少し遅れて追う(`lag` の `hz`・`zeta`。頭が先、体が後)。止めた姿(値を入れて描く時)は首の向きそのまま
 - この形で動くのは、`roles` で `bodyWarp: true` の役(体・紐・首)だけ。髪は今までどおり `body.angleX`
 - 下ろした腕は体と同じ格子で動く。上げると(肩 + 肘が 25 度で)肩の点に固いまま乗る動きに切り替わる
-- 形は見本から作る: `models/<キャラ>/body.src.json`(見本 2 枚 = 体が正面の絵と、頭は同じまま体だけ回した絵。同じ物の目印の組 `landmarks`。回す割合 `turn`)→ `tools/kf_body.py build` → `body.json`。体は服に依らないので、同じ体なら服を替えても同じ元を使う(ai4t は ai4 と同じ)
-- `gain`(`body.json`。1 = そのまま): 画面で試す時の倍率。量を決め直す時は `body.src.json` の `turn` を変えて `build`
+- 形は、体を「奥行きのある立体」として首の軸のまわりに回して作る(`tools/kf_body.py build`): 横の動き = (x − 真ん中)·(cosθ − 1) + 奥行き·sinθ。手前の物(襟の先・紐)は向く方へ、軸より後ろの物(フードの後ろ側)は逆へ動き、輪郭はほとんど動かない
+  - 奥行きは見本から測る: `models/<キャラ>/body.src.json` の `ref`(体が正面の絵と、頭は同じまま体だけ大きく回した絵)と `landmarks`(同じ物の、回す前 a → 回した後 b)。`refAngle` = 見本の体の角度、`turnDeg` = 首を振り切った時に体を回す角度
+  - 見本の動きを何割かに縮めてそのまま使わない(体の両側が一緒に内へ寄るだけの、紙のような動きになる。F40)
+  - 縦は、見本の縦の動きから全体の持ち上がりだけを捨てて、sin の比で縮めて使う(奥の肩とフードが沈む)
+  - 体は服に依らないので、同じ体なら服を替えても同じ元を使う(ai4t は ai4 と同じ)
+- `gain`(`body.json`。1 = そのまま): 画面で試す時の倍率。量を決め直す時は `body.src.json` の `turnDeg` を変えて `build`
 
 ```
-$R tools/kf_body.py build [--model ai4]              # body.json を書く(見本から測った数字の表も出す)
-$R tools/kf_body.py check [--model ai4]              # 目印のずれ・正面で動かない・網の折り返し・体の層の細いひび(外れ = 終了コード 1)
+$R tools/kf_body.py build [--model ai4]              # body.json を書く(見本から測った奥行きの表も出す)
+$R tools/kf_body.py check [--model ai4]              # 見本との差・格子の誤差・正面で動かない・逆向きの動きがある・網の折り返し・体の層の細いひび(外れ = 終了コード 1)
 $R tools/kf_body.py sheet --out 絵 [--before <版>]    # 見本 2 枚と、前 / 後 の 左・正面・右
 ```
 
