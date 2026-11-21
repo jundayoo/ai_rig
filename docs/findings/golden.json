@@ -1584,6 +1584,89 @@
     "subject": "体を回す軸を首の真ん中へ・腕に丸み(F40)",
     "date": "2026-11-21"
    }
+  },
+  {
+   "id": "F40-body-turn",
+   "finding": "F40",
+   "basis": "じゅん「とりま今んところALL OKよ」(2026-11-21。まとめての OK)",
+   "what": "体を回す形の元の数字(body.src.json: 回す角度・軸の奥行き・後ろ側の倍率・縦の動き)",
+   "measure": {
+    "kind": "json",
+    "file": "body.src.json",
+    "paths": [
+     "turnDeg",
+     "axisDepth",
+     "backScale",
+     "vertical"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    15.0,
+    46.0,
+    0.5,
+    0.0
+   ],
+   "recorded": {
+    "rev": "6ed9170",
+    "subject": "台帳: まとめての OK(じゅん「とりま今んところALL OKよ」)を jun_ok_bulk に",
+    "date": "2026-11-21"
+   }
+  },
+  {
+   "id": "F40-arm-turn",
+   "finding": "F40",
+   "basis": "じゅん「とりま今んところALL OKよ」(2026-11-21。まとめての OK)",
+   "what": "腕の遠近(rig.json body.armTurn: 手前の腕の倍率・下げる px・支点)。じゅんが 3 案から A を選んだ",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "body.armTurn.near.scale",
+     "body.armTurn.near.dy",
+     "body.armTurn.pivotIn"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.08,
+    4.0,
+    47.0
+   ],
+   "recorded": {
+    "rev": "6ed9170",
+    "subject": "台帳: まとめての OK(じゅん「とりま今んところALL OKよ」)を jun_ok_bulk に",
+    "date": "2026-11-21"
+   }
+  },
+  {
+   "id": "F41-body-sway",
+   "finding": "F41",
+   "basis": "じゅん「とりま今んところALL OKよ」(2026-11-21。まとめての OK)",
+   "what": "ふだんの体の揺れ(rig.json auto.sway.bodyZ・bodySpeed・body.sway.px)",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "auto.sway.bodyZ",
+     "auto.sway.bodySpeed",
+     "body.sway.px"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.5,
+    0.11,
+    40.0
+   ],
+   "recorded": {
+    "rev": "6ed9170",
+    "subject": "台帳: まとめての OK(じゅん「とりま今んところALL OKよ」)を jun_ok_bulk に",
+    "date": "2026-11-21"
+   }
   }
  ]
 }
