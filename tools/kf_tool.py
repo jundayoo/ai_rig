@@ -1037,7 +1037,7 @@ def body_tree(info, head_defs):
     # まだ木の外の物(実行時に混ぜている)
     out = []
     arm_layers = [l for l in info.meta if {**rig["roles"][rig["layers"].get(l, {"role": "body"})["role"]], **rig["layers"].get(l, {})}.get("arm")]
-    if arm_layers: out.append(f"腕と手({len(arm_layers)} 層): 肩 → 肘 → 手首の回転は arms.js の式。体へのつなぎは「肩の点の体の動きに乗せる + 下ろしている時は体の格子で変形 + 腕の遠近(body.armTurn)」を実行時に混ぜている")
+    if arm_layers: out.append(f"腕と手({len(arm_layers)} 層。身振りは断念済み F39 = じゅんに言われるまで手を入れない。下ろした腕が体について動く分だけ使っている): 肩 → 肘 → 手首の回転は arms.js の式。体へのつなぎは「肩の点の体の動きに乗せる + 下ろしている時は体の格子で変形 + 腕の遠近(body.armTurn)」を実行時に混ぜている")
     for r, c in rig["roles"].items():
         if c.get("bodyLean"): out.append(f"役 {r} の bodyLean: 体の左右・前後の動きを、あごの下から付け根へ配って足している(体の格子 body の子ではない)")
     roots = [n for n, d in head_defs.items() if not d.get("parent") and n not in UP]
