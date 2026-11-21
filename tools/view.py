@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """じゅんが見る画面(8793 = 見る専用の作業ツリー)を、検収した版に合わせて更新する。
 
-  uv run -q --with websockets python tools/view.py <版>        # 見る専用の作業ツリーをその版に合わせて、8793 のタブを更新する
+  uv run -q --with websockets python tools/view.py <版>        # 見る専用の作業ツリーをその版に合わせて、8793 のタブを更新する(版 = HEAD・番号。本体の作業ツリーで読む)
   uv run -q --with websockets python tools/view.py             # 版は変えずに、8793 のタブを更新するだけ
   uv run -q --with websockets python tools/view.py --tabs      # 開いているタブの一覧(増えていないかを見る)
 
@@ -55,7 +55,10 @@ def main():
             print(t["url"])
         return
     if a:
-        subprocess.run(["git", "-C", str(VIEW_TREE), "checkout", "-q", "--detach", a[0]], check=True)
+        # 版の名前(HEAD・枝の名前・短い番号)は、本体の作業ツリーで番号に直してから渡す。見る専用の作業ツリーで読むと、HEAD はそこの HEAD = 前の版のままになる
+        full = subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[1]), "rev-parse", "--verify", a[0] + "^{commit}"], capture_output=True, text=True)
+        if full.returncode: sys.exit(f"版が見つからない: {a[0]}")
+        subprocess.run(["git", "-C", str(VIEW_TREE), "checkout", "-q", "--detach", full.stdout.strip()], check=True)
     rev = subprocess.run(["git", "-C", str(VIEW_TREE), "log", "--oneline", "-1"], capture_output=True, text=True).stdout.strip()
     view = [t for t in tabs() if f":{VIEW_PORT}/" in t["url"]]
     for t in view[1:]:          # 一覧は新しい順。2 枚目からは閉じる
