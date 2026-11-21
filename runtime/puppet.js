@@ -1040,6 +1040,18 @@ export class Puppet {
       out.angleX = F.x * followW; out.angleY = F.y * followW; out.angleZ = followZ;
       out.eyeX = F.ex * followW; out.eyeY = F.ey * followW;
     }
+    // 体の向きの自動(rig.json の auto.body。無ければ体は自分では回らない = スライダーか set だけ):
+    //   follow { from, gain } = 首を from より大きく振り向いた時だけ、体もついて来る(首が from で 0、振り切りで gain)
+    //   sway・swaySpeed       = ふだんの揺れに、体の向きを少しだけ混ぜる(首とは別の波。自動の時だけ)
+    // 首を少し振っただけでは体は回らない(じゅん「常に体も動かすのはちがう」)。手で入れた値(set)が勝つ
+    const AB = A.body;
+    if (AB) {
+      const hx = 'angleX' in this.manual ? this.manual.angleX : out.angleX;
+      let b = 0;
+      if (AB.follow) b += Math.sign(hx) * clamp((Math.abs(hx) - AB.follow.from) / (1 - AB.follow.from), 0, 1) * (AB.follow.gain ?? 1);
+      if (AB.sway && this.auto) b += AB.sway * this.noiseBody(t * (AB.swaySpeed ?? 0.09) + 131);
+      out.bodyX = b;
+    }
     // 身振り: 腕の関節と手の差し替えを書く(表情・目線・口・首はそのまま動く。手で入れた値 set が勝つ)
     const gv = this.gest.step(dt);
     if (gv) for (const k in gv) {
@@ -1542,8 +1554,9 @@ export class Puppet {
         const dc = this._driveCfg[s.drive] || (this._driveCfg[s.drive] = this._roleCfg({ role: s.drive }));
         this._deformPoint(s.drivePoint[0], s.drivePoint[1], dc, S, tmp);
         o[name] = tmp[0] - s.drivePoint[0];
-        // bodyDrive: 体の向き(bodyWarp)で根元が動いた分も、揺らす入力に足す(体を動かした時に、紐が遅れて揺れる。値 = 掛ける倍率)
-        if (s.bodyDrive && this.bodyW) o[name] += s.bodyDrive * this._bodyShift(s.rootX, s.rootY, S)[0];
+        // bodyDrive: 体の向き(bodyWarp)で根元が動いた分も、揺らす入力に足す(体を動かした時に、紐が遅れて揺れる。値 = 掛ける倍率)。
+        // 体が回っている間は、頭の動きの分を弱める(体が回り切ったら 0)。体が首について来る時に、頭の分と体の分が重なって、紐が 3 倍揺れるのを防ぐ
+        if (s.bodyDrive && this.bodyW) o[name] = o[name] * (1 - Math.min(1, Math.abs(S.bx))) + s.bodyDrive * this._bodyShift(s.rootX, s.rootY, S)[0];
         continue;
       }
       if (s.chain) {

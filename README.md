@@ -161,6 +161,7 @@ uv run -q --with websockets python tools/view.py --tabs   # 開いているタ�
 
 - 仕組み(`runtime/puppet.js` の `_buildBody` / `_bodyShift`): 頭のデフォーマと同じ格子とキー(`forms["1,0"]` = 体が右を向いた時の、格子の点のずれ)。箱の外の点は、いちばん近い端と同じだけ動く
 - 体の向きは、首の向きとは別のパラメータ `bodyX`(−1〜+1。スライダー「体 左右」・`puppet.set('bodyX', v)`)。首を振っただけでは体は回らない(じゅん「常に体も動かすのはちがう / 分けたい」)。首を振った時の「体も少しだけ」は今までどおり `body.angleX`(bodyX が 0 なら、体のデフォーマを入れる前と 1 画素も変わらない)
+- 体を自分で動かす決まりは `rig.json` の `auto.body`(無ければ、スライダーか `set` だけ): `follow` { `from`, `gain` } = 首を `from` より大きく振り向いた時だけ体もついて来る / `sway`・`swaySpeed` = ふだんの揺れに体の向きを少し混ぜる
 - 体は `bodyX` の値へ、ばねで少し遅れて動く(`lag` の `hz`・`zeta`)。止めた姿(値を入れて描く時)は値そのまま
 - この形で動くのは、`roles` で `bodyWarp: true` の役(体・紐・首)だけ。髪は今までどおり `body.angleX`
 - 紐などの揺れもの: `springs.<名前>.bodyDrive`(倍率)を書くと、体の向きで根元が動いた分も揺らす入力になる(体を動かすと、紐が遅れて揺れる)。点検は `tools/kf_body.py sway`
