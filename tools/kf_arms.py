@@ -614,7 +614,7 @@ def warp_view(path, M):
     return np.float32(w[..., ::-1])
 
 
-def ref_masks(rgb, side):
+def ref_masks(rgb, side, pose=False):
     """見本の絵から、服(黒い布と水色の線。胴につながった所)と、上げた腕の手(肌)を拾う"""
     mx, mn = rgb.max(-1), rgb.min(-1)
     cloth = (mx < 125) | ((rgb[..., 2] > 140) & (rgb[..., 0] < 140) & (rgb[..., 2] - rgb[..., 0] > 60))
@@ -627,7 +627,7 @@ def ref_masks(rgb, side):
         m = lab == i; area = int(m.sum())
         if area < 600: continue
         cy, cx = ndi.center_of_mass(m); cx += VIEW[0]; cy += VIEW[1]
-        if np.hypot(cx - 482, cy - 330) < 230: continue                      # 顔・首
+        if (abs(cx - 482) < 150 if pose else np.hypot(cx - 482, cy - 330) < 230): continue   # 顔・首(お手本の姿は手が顔の横に来るので、横の離れだけで分ける)
         if (cx > 600 if side == "r" else cx < 360) and cy > 1000: continue      # 下ろしたままの反対の手
         if not ndi.binary_dilation(m, iterations=6)[cloth].any(): continue      # 袖口に付いていない肌は手ではない
         if area > best: best, hand = area, ndi.binary_fill_holes(m)
@@ -863,7 +863,7 @@ def refs(a):
     MX, MY = XX + VIEW[0], YY + VIEW[1]                                        # モデルの座標
 
     async def run():
-        rows, sheets = [], []
+        rows, sheets, prow = [], [], []
         async with Page() as pg:
             await pg.puppet("now", _rev(a))
 
@@ -875,9 +875,71 @@ def refs(a):
             for R in C.get("refs", []):
                 s = R["side"]; Pn = "arm" + s.upper() + "_"; J = rig["arms"][s]; sh = np.float32(J["shoulder"])
                 rgb = warp_view(R["file"], C["reg"]["refs"][R["file"]])
-                rc, rh = ref_masks(rgb, s)
+                rc, rh = ref_masks(rgb, s, pose=R.get("joint") == "pose")
                 if not rh.any():
                     rows.append((R["file"], None)); continue
+                if R.get("joint") == "pose":
+                    # 身振りの止めた姿のお手本: 今の型の止めた姿と比べる。さらに、リグの 肩・肘・手首・前腕の縮み・上腕の縮み を探して、
+                    # お手本にいちばん重なる姿も出す(型をどう直せばいいかがわかる)
+                    hl = [f"hand_{'open' if R['hand'] > 0 else 'peace'}-{s}"]
+                    side0 = ((MX < 470) if s == "r" else (MX > 490)) & (MY < 950)
+                    A = (rc | rh) & side0
+                    G = rig["gestures"][R["gesture"]]
+                    v = await pg.ev("(()=>{const p=window.__kfq.now;p.gest.list=[];p.gest.vals={};p.gest.play(%s);const v=p.gest.step(%f);p.gest.list=[];p.gest.vals={};return v})()" % (json.dumps(R["gesture"]), (G["up"] + G["release"]) / 2))
+                    hold = {k: round(float(x), 2) for k, x in v.items() if k.startswith(Pn)}
+                    for k in ("shoulder", "elbow", "wrist", "short", "lift"): hold.setdefault(Pn + k, 0.0)
+                    hold[Pn + "hand"] = R["hand"]
+                    cen = lambda m: np.float32(ndi.center_of_mass(m)[::-1]) + VIEW[:2]
+
+                    async def measure(Q):
+                        g = await cover(Q, cloth_layers); h = await cover(Q, hl)
+                        B = (g | h) & side0
+                        o = dict(iou=(A & B).sum() / max(1, (A | B).sum()), hand=(cen(h) - cen(rh)) if h.any() else np.float32([999, 999]),
+                                 size=float(np.sqrt(h.sum() / max(1, rh.sum()))), g=g, h=h)
+                        # 袖の外の端(行ごと。肩の点の 40・120・200・280px 下): リグ − 見本(+ = リグの方が外へ出ている)
+                        e = []
+                        for dy in (40, 120, 200, 280):
+                            y = int(sh[1] + dy - VIEW[1])
+                            xa, xb = np.where(rc[y] & side0[y])[0], np.where(g[y] & side0[y])[0]
+                            e.append(float((xa.min() - xb.min()) if s == "r" else (xb.max() - xa.max())) if len(xa) and len(xb) else float("nan"))
+                        o["edge"] = e
+                        return o
+
+                    async def iou_of(Q):
+                        g = await cover(Q, cloth_layers + hl)
+                        B = g & side0
+                        return (A & B).sum() / max(1, (A | B).sum())
+                    best, bv = dict(hold), await iou_of(hold)
+                    # まず粗い格子で全部の組を見る(1 つずつ動かすだけだと、肩と上腕の縮みのように一緒に動かさないと良くならない所で止まる)
+                    for sa in (0, 10, 20, 30, 40):
+                        for ea in (130, 145, 160, 175):
+                            for lf in (0, .15, .3, .45):
+                                for st in (0, .15, .3, .45):
+                                    Q = dict(hold); Q.update({Pn + "shoulder": sa, Pn + "elbow": ea, Pn + "lift": lf, Pn + "short": st})
+                                    val = await iou_of(Q)
+                                    if val > bv + 1e-4: best, bv = Q, val
+                    b0 = dict(best)
+                    grid = {"shoulder": [b0[Pn + "shoulder"] + d for d in (-6, -3, 3, 6)], "elbow": [min(175, b0[Pn + "elbow"] + d) for d in (-8, -4, 4, 8)],
+                            "wrist": range(-30, 31, 10), "short": [max(0, b0[Pn + "short"] + d) for d in (-.08, .08)], "lift": [max(0, min(.6, b0[Pn + "lift"] + d)) for d in (-.08, .08)]}
+                    for _ in range(2):
+                        for k, vals in grid.items():
+                            for x in vals:
+                                Q = dict(best); Q[Pn + k] = x
+                                val = await iou_of(Q)
+                                if val > bv + 1e-4: best, bv = Q, val
+                    m0, m1 = await measure(hold), await measure(best)
+                    fmt = lambda Q: "肩 %.0f°・肘 %.0f°・手首 %.0f°・前腕の縮み %.2f・上腕の縮み %.2f" % tuple(Q[Pn + k] for k in ("shoulder", "elbow", "wrist", "short", "lift"))
+                    prow.append((R["file"].split("/")[-1], fmt(hold), m0, fmt(best), m1))
+                    if a.out:
+                        tiles = [rgb]
+                        for Q, m in ((hold, m0), (best, m1)):
+                            await pg.pose("now", Q)
+                            im = np.asarray((await pg.shot_view("now", VIEW, bg=(1, 1, 1, 1))).convert("RGB"), np.float32).copy()
+                            edge = (rc | rh); im[ndi.binary_dilation(edge ^ ndi.binary_erosion(edge), iterations=1)] = (255, 0, 0)
+                            tiles.append(im)
+                        x0, x1 = (700, 1500) if s == "r" else (VIEW[2] - 1500 + 40, VIEW[2] - 700 + 40)
+                        sheets.append((np.hstack([t[720:1640, x0:x1] for t in tiles]), f"{R['gesture']}: 左=お手本 中=今の型の止めた姿 右=いちばん合う姿(赤=お手本の輪郭)"))
+                    continue
                 hands = [f"hand_rest-{s}"]
                 h0 = await cover({}, hands)
                 c0 = np.float32(ndi.center_of_mass(h0)[::-1]) + VIEW[:2]
@@ -940,8 +1002,14 @@ def refs(a):
                     im[ndi.binary_dilation(rc ^ ndi.binary_erosion(rc), iterations=1)] = (255, 0, 0)
                     x0, x1 = (0, 1300) if s == "r" else (VIEW[2] - 1300, VIEW[2])
                     sheets.append((np.hstack([rgb[:, x0:x1], im[:, x0:x1]]), f"{R['file'].split('/')[-1]}  {ang:.0f} 度"))
-        return rows, sheets
-    rows, sheets = asyncio.run(run())
+        return rows, sheets, prow
+    rows, sheets, prow = asyncio.run(run())
+    if prow:
+        print("| お手本 | 姿 | 服と手の重なり(IoU) | 手の位置のずれ(横, 縦)px | 手の大きさ リグ ÷ お手本 | 袖の外の端 リグ − お手本(肩の 40・120・200・280px 下。+ = 外へ出ている)px |")
+        print("|---|---|---|---|---|---|")
+        for f, t0, m0, t1, m1 in prow:
+            for t, m, lab in ((t0, m0, "今の型の止めた姿"), (t1, m1, "いちばん合う姿")):
+                print(f"| {f} | {lab}: {t} | {m['iou']:.3f} | ({m['hand'][0]:+.0f}, {m['hand'][1]:+.0f}) | {m['size']:.2f} | " + "・".join(f"{x:+.0f}" for x in m["edge"]) + " |")
     print("| 見本 | 腕の角度 | 服の重なり(IoU) | 見本の輪郭 → リグ 平均 / 95% / 最大 px | リグの輪郭 → 見本 95% px | 足りない px²(見本にあってリグに無い) | 余る px² | 脇の位置(肩の点から。見本 / リグ) | 腕の太さ 1/4・1/2・3/4 の所(見本 / リグ)px | 腕の長さ 見本 ÷ リグ |")
     print("|---|---|---|---|---|---|---|---|---|---|")
     for f, r in rows:
