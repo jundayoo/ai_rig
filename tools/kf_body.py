@@ -72,7 +72,7 @@ def depth_map(src):
     box = src["box"]
 
     def z(x, y):
-        return float(rbf([[abs(min(max(x, box[0]), box[2]) - cx), min(max(y, box[1]), box[3])]])[0])
+        return float(rbf([[abs(min(max(x, box[0]), box[2]) - cx), min(max(y, box[1]), src.get("dataBottom", box[3]))]])[0])
     return z, (L, P, D, Z)
 
 
@@ -91,16 +91,22 @@ def sink_map(src):
     val = [D[i, 1] - lift for i in idx] + [0.0] * len(src.get("still", []))
     rbf = RBFInterpolator(np.array(pts, float), np.array(val, float), kernel="thin_plate_spline", smoothing=src.get("smoothY", 5))
     box = src["box"]
-    return lambda x, y: float(rbf([[min(max(x, box[0]), box[2]), min(max(y, box[1]), box[3])]])[0])
+    return lambda x, y: float(rbf([[min(max(x, box[0]), box[2]), min(max(y, box[1]), src.get("dataBottom", box[3]))]])[0])
 
 
 def rotate(src, x, y, z, deg, sink=0.0):
-    """奥行き z の点 (x, y) を、体を deg 度回した時のずれ [dx, dy](右向き = +)。遠近は無し(見本の絵に遠近が無い)。
+    """奥行き z の点 (x, y) を、体を deg 度回した時のずれ [dx, dy](右向き = +)。
     縦 = 見本の縦の動き sink(見本の角度の時の値)を、sin の比で縮める"""
     t = math.radians(deg)
-    cx = src["center"]
-    dx = (x - cx) * (math.cos(t) - 1) + z * math.sin(t)
-    return dx, sink * abs(math.sin(t)) / math.sin(math.radians(src["refAngle"])) * src.get("vertical", 1)
+    cx, cam = src["center"], src.get("camera")
+    dy = sink * abs(math.sin(t)) / math.sin(math.radians(src["refAngle"])) * src.get("vertical", 1)
+    X = (x - cx) * math.cos(t) + z * math.sin(t)
+    if not cam:
+        return cx + X - x, dy
+    # 遠近(camera がある時だけ): 回って手前に来た側は大きく・下がり、奥へ行った側は小さく・上がる。正面(deg 0)では倍率 1
+    Zr = -(x - cx) * math.sin(t) + z * math.cos(t)
+    m = (cam["dist"] - z) / (cam["dist"] - Zr)
+    return cx + X * m - x, dy + (y - cam["y"]) * (m - 1)
 
 
 def shift_fn(src):
@@ -109,8 +115,13 @@ def shift_fn(src):
     sf = sink_map(src)
     cx = src["center"]
 
+    fade = src.get("bottomFade")          # [y0, y1]: 縦の動きを y0 から弱めて y1(絵の下の端)で 0 に。下の端が持ち上がって、絵の無い所が見えるのを防ぐ
+
     def f(x, y, deg):
-        return rotate(src, x, y, zf(x, y), deg, sf(x if deg >= 0 else 2 * cx - x, y))
+        dx, dy = rotate(src, x, min(y, src.get("dataBottom", y)), zf(x, y), deg, sf(x if deg >= 0 else 2 * cx - x, y))
+        if fade:
+            dy *= min(1, max(0, (fade[1] - y) / (fade[1] - fade[0])))
+        return dx, dy
     return f, zf, M
 
 
@@ -199,13 +210,15 @@ def cmd_check(a):
     bad += not ok
     print(f"→ 差の中央値 {med:.1f}px・最大 {max(errs):.1f}px(合格: 中央値 {tol}px まで){'' if ok else ' ← 外れ'}")
     # (2) 格子の誤差: 本物のパペットが動かした量 − 式(turnDeg)
-    ge = 0
+    ge, gname = 0, ""
     for i, l in enumerate(L):
         wx, wy = f(P[i, 0], P[i, 1], src["turnDeg"])
-        ge = max(ge, abs(turn[i][0] - front[i][0] - wx), abs(turn[i][1] - front[i][1] - wy))
+        e = max(abs(turn[i][0] - front[i][0] - wx), abs(turn[i][1] - front[i][1] - wy))
+        if e > ge:
+            ge, gname = e, l["name"]
     ok = ge <= 1.5
     bad += not ok
-    print(f"格子の誤差(パペットが動かした量 − 式。目印の所でいちばん大きい値): {ge:.2f}px(合格 1.5px まで){'' if ok else ' ← 外れ'}")
+    print(f"格子の誤差(パペットが動かした量 − 式。目印の所でいちばん大きい値): {ge:.2f}px({gname}。合格 1.5px まで){'' if ok else ' ← 外れ'}")
     fr = max(abs(front[i][0] - P[i, 0]) + abs(front[i][1] - P[i, 1]) for i in range(len(L)))
     ok = fr < 0.01
     bad += not ok
@@ -226,13 +239,16 @@ def cmd_check(a):
     y0 = src["box"][1]
     crack = {k: (ndi.binary_closing(m, iterations=4) & ~m)[y0:-6, 6:-6] for k, m in shots.items()}
     base = int(crack["front"].sum())
+    # 正面からある細いすき間(腕と胴の間など)は体と一緒に動くので、そのまわり(45px)は数えない。合否は「新しい所にできたひび」の点の数
+    near = ndi.binary_dilation(crack["front"], iterations=45)
     for name in ("turn", "other"):
-        n = int(crack[name].sum()) - base
+        new = crack[name] & ~near
+        n = int(new.sum())
         ok = n <= src.get("holeMax", 150)
         bad += not ok
-        ys, xs = np.nonzero(crack[name] & ~ndi.binary_dilation(crack["front"], iterations=25))
-        where = f"(新しい所: x {xs.min() + 6}〜{xs.max() + 6}・y {ys.min() + y0}〜{ys.max() + y0}・{len(xs)} 点)" if len(xs) else ""
-        print(f"すき間 {name}: 体の層の細いひび {n:+d} 点(正面 {base} 点から。合格 +{src.get('holeMax', 150)} 点まで){where}{'' if ok else ' ← 外れ'}")
+        ys, xs = np.nonzero(new)
+        where = f"(x {xs.min() + 6}〜{xs.max() + 6}・y {ys.min() + y0}〜{ys.max() + y0})" if n else ""
+        print(f"すき間 {name}: 体の層の、新しい所にできた細いひび {n} 点{where}(合格 {src.get('holeMax', 150)} 点まで。細いすき間の合計は 正面 {base} → {int(crack[name].sum())} 点){'' if ok else ' ← 外れ'}")
     sys.exit(1 if bad else 0)
 
 
