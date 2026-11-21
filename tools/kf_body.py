@@ -27,6 +27,7 @@
   R tools/kf_body.py build  [--model ai4]          # body.json を書く(測った奥行きの表も出す)
   R tools/kf_body.py check  [--model ai4]          # 見本との差(見本と同じ角度まで回した式 − 見本)・格子の誤差・網の折り返しと伸び縮み・正面が動かない・すき間。外れ = 終了コード 1
   R tools/kf_body.py sheet --out 絵 [--before 版]   # 見本 2 枚と、前 / 後の 正面・右・左 を並べる
+  R tools/kf_body.py depth --out 絵 [--model ai4]   # 奥行きの地図を絵で出す(青 = 奥・赤 = 手前・線 = 奥行き 20 ごと・マゼンタ = 奥行きが急に変わる所。数字だけでは、首の横の段に気づけなかった)
   R tools/kf_body.py sway   [--model ai4]          # 体を動かした時に、紐(springs の bodyDrive)が遅れて揺れるか。外れ = 終了コード 1
 """
 import argparse, asyncio, json, math, sys
@@ -467,6 +468,45 @@ def cmd_sheet(a):
     print("書いた:", a.out)
 
 
+def cmd_depth(a):
+    """奥行きの地図を絵で出す。服の絵を薄く敷いて、奥行きを色で重ね、目印(丸)と手で置いた印(四角)に奥行きの数字を書く"""
+    from PIL import Image, ImageDraw, ImageFont
+    d, src = load(a.model)
+    f, zf, (L, P, D, Z) = shift_fn(src)
+    model = json.loads((d / "model.json").read_text()); W, H = model["canvas"]["w"], model["canvas"]["h"]
+    box = src["box"]; step = 4
+    xs = np.arange(box[0], box[2] + 1, step); ys = np.arange(box[1], box[3] + 1, step)
+    G = np.array([[zf(float(x), float(y)) for x in xs] for y in ys])
+    # 色: 奥(−)= 青、軸 = 白、手前(+)= 赤
+    lo, hi = min(-1.0, float(G.min())), max(1.0, float(G.max()))
+    t = np.where(G < 0, G / -lo, G / hi)[..., None]
+    col = np.where(G[..., None] < 0, 255 + (np.array([40, 90, 255]) - 255) * t, 255 + (np.array([255, 60, 40]) - 255) * t)
+    # 奥行き 20 ごとの線と、急に変わる所(1px で 4 より大きく変わる = 隣り合う物の奥行きが大きく違う。格子がつぶれる・段ができる所)
+    q = np.floor(G / 20)
+    line = np.zeros(G.shape, bool); line[:-1] |= q[:-1] != q[1:]; line[:, :-1] |= q[:, :-1] != q[:, 1:]
+    gy, gx = np.gradient(G, step)
+    steep = np.hypot(gx, gy) > 4
+    col[line] = col[line] * 0.45
+    col[steep] = [255, 0, 255]
+    img = Image.new("RGB", (W, H), "white")
+    for l in model["layers"]:          # 体の絵を薄く敷く(どこの奥行きかが分かるように)
+        if l["name"] == src.get("checkLayer", "topwear"):
+            im = Image.open(d / l["file"]).convert("RGBA"); img.paste(im, (l["x"], l["y"]), im)
+    ov = Image.fromarray(col.clip(0, 255).astype("uint8")).resize((len(xs) * step, len(ys) * step), Image.NEAREST)
+    img.paste(Image.blend(img.crop((box[0], box[1], box[0] + ov.width, box[1] + ov.height)), ov, 0.72), (box[0], box[1]))
+    dr = ImageDraw.Draw(img); font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 13)
+    for i, l in enumerate(L):
+        x, y = P[i]; dr.ellipse([x - 4, y - 4, x + 4, y + 4], outline=(0, 0, 0), fill=(255, 255, 0) if not l.get("noDepth") else (190, 190, 190))
+        dr.text((x + 6, y - 7), f"{zf(float(x), float(y)):.0f}", fill=(0, 0, 0), font=font)
+    for x, y, z in src.get("depth", []):
+        dr.rectangle([x - 4, y - 4, x + 4, y + 4], outline=(0, 0, 0), fill=(0, 255, 120)); dr.text((x + 6, y - 7), f"{z:.0f}", fill=(0, 90, 0), font=font)
+    img.crop((box[0], max(0, box[1] - 10), box[2], box[3])).save(a.out)
+    sy, sx = np.nonzero(steep)
+    where = f"x {xs[sx].min()}〜{xs[sx].max()}・y {ys[sy].min()}〜{ys[sy].max()}" if len(sx) else "なし"
+    print(f"奥行きの地図: {a.out}(青 = 奥 {G.min():.0f}・赤 = 手前 {G.max():.0f}・軸 = {src.get('axisDepth', 0)}。線 = 20 ごと。黄色い丸 = 目印・灰色の丸 = 奥行きに使わない目印・緑の四角 = 手で置いた印)")
+    print(f"奥行きが急に変わる所(マゼンタ。1px で 4 より大きい): {int(steep.sum()) * step * step} px²・{where}・いちばん急な所 1px で {float(np.hypot(gx, gy).max()):.1f}")
+
+
 def cmd_sway(a):
     """体を動かした時に、揺れもの(rig.json の springs で bodyDrive がある物 = 紐)が遅れて揺れるか"""
     d, src = load(a.model)
@@ -509,15 +549,16 @@ def cmd_sway(a):
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("build", "check", "sheet", "sway"):
+    for n in ("build", "check", "sheet", "sway", "depth"):
         p = sub.add_parser(n)
         p.add_argument("--model", default="ai4")
+        if n == "depth": p.add_argument("--out", required=True)
         if n == "sheet":
             p.add_argument("--out", required=True)
             p.add_argument("--before")
             p.add_argument("--before-head", action="store_true", help="前の版は、首の向き(angleX)で体が回る作りだった(bodyX が無い版)")
     a = ap.parse_args()
-    {"build": cmd_build, "check": cmd_check, "sheet": cmd_sheet, "sway": cmd_sway}[a.cmd](a)
+    {"build": cmd_build, "check": cmd_check, "sheet": cmd_sheet, "sway": cmd_sway, "depth": cmd_depth}[a.cmd](a)
 
 
 if __name__ == "__main__":
