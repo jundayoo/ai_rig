@@ -2,18 +2,36 @@
 """絵の足りない所の地図: いろいろな姿に動かして、(1) 正面では隠れていて、動かすと見えてくる所 (2) 見えてくる切り口(線の無い、切りっぱなしの端)
 (3) 透け(絵の無い穴)を、部品ごとに数える。測るだけで、モデルは変えない。
 
+どこまで当てになるか(2026-11-22 にあい ai4 で確かめた):
+- map(動かすと見えてくる所の地図)は当てになる: 部品を 1 枚消すと、その下が新しく見える所として増える。「どこを目で見るべきか」の一覧として使う
+- judge の「中身」(正面に無い色・細かさ)は、わざと入れた汚れを 100% 拾う。部品分けの直後の、にじみ・塗りつぶしを見つけるのに使える
+- judge の「切り口」と「透け」は、良し悪しの判定には使えない(不合格):
+    挙げた 5 か所(頭頂の髪の縁の段・後ろ髪の切り口・顔の縁・袖と髪の間の透け)は、絵で見ると全部、直す必要が無かった
+    (髪の束の間のすき間は絵師が描いた自然なすき間・縁の段は目で見て分からない)。
+    逆に、じゅんが前に実際に指摘した欠け(F35。毛先のとがった先 30px が、白い照りごとスパッと終わる)は、直す前の絵に戻しても数字が変わらなかった(422 → 426px)。
+    人の目が拾うのは「描かれた形(照り・束)が途中で終わる所」で、縁の内と外の色の差の長さでは測れない
+  → 数字は「見る場所の候補」として読む。直す・直さないは、切り抜きの絵を見て決める
+
 考え方(キャラに依らない):
 - 元の 1 枚絵で描かれているのは「正面で見えている画素」だけ。正面で別の部品の下に隠れている画素は、部品分けの時に自動で埋められたか、後から描き足した物。
   動かすとそこが見えてくる = 絵の質を確かめる所(のっぺり・切れている・形が変)
 - 見えているか = その姿の描く順で、その部品より上に描く部品だけを描いた絵が、その場所で透明か(色では比べない。同じ色の髪どうしが重なる所を「見えていない」と数えてしまうため)
 - 部品の絵の点(texel)が、その姿で画面のどこへ行くかは、パペットに聞く(pointAt)。揺れもの(ばね)の分は入らない = 揺れで見える所は、まだ数えない
-- 切り口 = 部品の絵の縁で、内側 4px の中に暗い線が無く、外へ 3px でスパッと透明になる所(線のある縁は、絵の輪郭。なだらかに消える縁は、毛先などの処理済みの端。
-  線が無くてスパッと切れた縁は、別の部品の下に隠れる前提で切った所)
+- 切り口 = 部品の絵の縁で、輪郭の線が無く、外へ 3px でスパッと透明になる所(線のある縁は、絵の輪郭。なだらかに消える縁は、毛先などの処理済みの端。
+  線が無くてスパッと切れた縁は、別の部品の下に隠れる前提で切った所)。
+  線があるかは、その部品自身の「正面から見えている縁」を手本にして決める: 正面で見えている縁は、絵師が描いた本物の輪郭。縁の「線らしさ」(縁から 3px までの帯が、
+  5〜9px 入った所よりどれだけ暗いか)が、手本の中央値の半分より小さい縁だけを切り口にする(手本が 30 点より少ない部品は、線らしさ 12 より小さい縁)。暗い色(黒い服など)の縁は線として扱う。
+  切り口は長くつながった線なので、10px 以上つながった物だけを数える(線の薄い点がぽつぽつあるだけの所は外す)。
+  線の太さや暗さを決め打ちにすると、キャラや部品でぶれる(下の 3 つ)。前に試した決め方: 輪郭の線 = 暗い色(明るさ 110 より下)か、縁から 3px までの帯の平均が、縁から 5〜9px 入った所より 25 以上暗い所
+  (髪の束の輪郭は薄い茶色で、「暗い色」だけで見ると線を見落として、束の縁を全部切り口に数えてしまう。逆に「まわりより暗い」だけで見ると、髪の影のかかった肌の縁を線と見間違える。縁のいちばん外の 1px だけが暗いのは切り抜きのにじみで、点ごとに比べるとそれも線と見間違える。3 つともやって外した)
+- 透け = 絵の輪郭の中の、絵の無い穴のうち、見えている切り口に接している物。線のある縁だけに囲まれた穴は、絵の中の自然なすき間(髪の束の間など。正面では別の部品に隠れていて、動かすと見えるだけ)
 
 使い方(R = uv run -q --with websockets --with pillow --with numpy --with scipy python):
   R tools/kf_reveal.py map [--model ai4] [--out 絵を置く場所] [--hide レイヤー名]      # 表と、部品ごとの絵(見えてくる所を赤で)
     --hide = その部品を消して測る(道具の試し: 消した部品の下に、透けや新しく見える所が出るはず)
   R tools/kf_reveal.py judge [--model ai4] [--out 絵を置く場所] [--selftest]        # map に加えて、見つけた所の良し悪しを判定する
+    --json ファイル = 判定の結果を書き出す(埋める道具 kf_fill.py が読む): 部品ごとの、見えてくる切り口の点 [x, y, 種類, 外向き nx, ny](部品の絵の座標。種類 1 = 目立たない・2 = 色の段・3 = 外が背景)と、
+                 透けを埋める部品(いちばん下に描く部品)の絵の上での、透けの場所の点
     --selftest = 判定の試し: いちばん多く見えてくる部品の「見えてくる所」の 3 割に、緑の汚れを入れ(読んだ絵の上だけ。ファイルは変えない)、
                  残りをのっぺりした 1 色にして、判定 2 が拾うかを見る。拾えなければ終了コード 1
     切り口: 描いた絵で、縁の内側 3px と外側 3px の色を比べる。外が背景 = 線の無い輪郭 / 色が違う = 見える段 / 同じ色 = 目立たない(数えるだけ)
@@ -53,16 +71,23 @@ def edge_normal(rgba):
     return -gx / n, -gy / n
 
 
-def edge_cut(rgba):
-    """縁の点のうち、切り口(内側 4px に暗い線が無い)の印。返り: (縁の印, 切り口の印)"""
+def edge_profile(rgba):
+    """縁の点ごとの「線らしさ」= (縁から 5〜9px 入った所の明るさ) − (縁から 3px までの帯の明るさ)。輪郭の線があると大きい。
+    返り: (縁の印, 線らしさ, 暗い色の印, なだらかに消える縁の印)"""
     from scipy import ndimage as ndi
     a = rgba[:, :, 3] > 128
     edge = a & ~ndi.binary_erosion(a, iterations=2, border_value=0)
     lum = rgba[:, :, :3].astype(float).mean(axis=2)
-    dark = a & (lum < 110)          # 輪郭の線(暗い茶色・黒)
-    near_line = ndi.binary_dilation(dark, iterations=4)
+    dist = ndi.distance_transform_edt(a)
+    deep = a & (dist >= 5) & (dist <= 9)
+    cnt = ndi.uniform_filter(deep.astype(float), 19)
+    # 束が細くて 5px 入った所が無い時は、まわり 7px のいちばん明るい色と比べる
+    inner = np.where(cnt > 1e-6, ndi.uniform_filter(np.where(deep, lum, 0.0), 19) / np.maximum(cnt, 1e-9), ndi.maximum_filter(np.where(a, lum, 0), 15))
+    band = a & (dist <= 3)
+    bc = ndi.uniform_filter(band.astype(float), 5)
+    rim = np.where(bc > 1e-6, ndi.uniform_filter(np.where(band, lum, 0.0), 5) / np.maximum(bc, 1e-9), lum)
     soft = ndi.binary_dilation((rgba[:, :, 3] > 24) & ~ndi.binary_dilation(a, iterations=2), iterations=4)          # 縁の外 3px に、まだ薄く絵がある = なだらかに消える縁
-    return edge, edge & ~near_line & ~soft
+    return edge, inner - rim, ndi.binary_dilation(a & (lum < 110), iterations=4), soft
 
 
 async def cmd_map(a):
@@ -95,14 +120,12 @@ async def cmd_map(a):
         tex = {}
         for n in names:
             m = meta[n]; rgba = np.asarray(Image.open(d / m["file"]).convert("RGBA"))
-            edge, cut = edge_cut(rgba)
+            edge, prof, darkm, soft = edge_profile(rgba)
             ys, xs = np.nonzero(rgba[::STEP, ::STEP, 3] > 128)
             pts = np.stack([xs * STEP, ys * STEP], 1)
-            ey, ex = np.nonzero(cut)
-            cp = np.stack([ex, ey], 1)[::2]; nx, ny = edge_normal(rgba)
-            tex[n] = dict(rgba=rgba, pts=pts, cutpts=cp, seen=np.zeros(len(pts), int), cutseen=np.zeros(len(cp), int), best=("", 0), m=m,
-                          cutn=np.stack([nx[cp[:, 1], cp[:, 0]], ny[cp[:, 1], cp[:, 0]]], 1) if len(cp) else np.zeros((0, 2)),
-                          cutkind=np.zeros(len(cp), int), cutbest=("", 0, None), refrows=[])          # cutkind: 0 = 見えない / 1 = 目立たない / 2 = 色の段 / 3 = 外が背景
+            ey, ex = np.nonzero(edge & ~soft & ~darkm)
+            ep = np.stack([ex, ey], 1); nx, ny = edge_normal(rgba)
+            tex[n] = dict(rgba=rgba, pts=pts, edgepts=ep, edgeprof=prof[ep[:, 1], ep[:, 0]] if len(ep) else np.zeros(0), nxy=(nx, ny), seen=np.zeros(len(pts), int), best=("", 0), m=m, cutbest=("", 0, None), refrows=[])
 
         def visible(mask, P):
             x = np.round(P[:, 0]).astype(int); y = np.round(P[:, 1]).astype(int)
@@ -119,7 +142,20 @@ async def cmd_map(a):
         for n in names:
             t = tex[n]
             t["rest"] = visible(vis0[n], await where(n, t["pts"], {}))
-            t["cutrest"] = visible(vis0[n], await where(n, t["cutpts"], {})) if len(t["cutpts"]) else np.zeros(0, bool)
+            # 切り口: 正面から見えている縁(= 絵師が描いた輪郭)の線らしさを手本にして、それより線らしくない、正面で隠れている縁
+            ep = t["edgepts"]; er = visible(vis0[n], await where(n, ep, {})) if len(ep) else np.zeros(0, bool)
+            thr = float(np.median(t["edgeprof"][er])) * 0.5 if er.sum() >= 30 else 12.0
+            t["cutthr"] = (thr, int(er.sum()))
+            ic = (t["edgeprof"] < max(thr, 6.0)) & ~er if len(ep) else np.zeros(0, bool)
+            # 切り口は長くつながった線(部品分けで切った所)。線の薄い点がぽつぽつあるだけの所は外す: 10px 以上つながった物だけ
+            cm = np.zeros(t["rgba"].shape[:2], bool); cm[ep[ic, 1], ep[ic, 0]] = True
+            lab, k = ndi.label(ndi.binary_dilation(cm, iterations=1), structure=np.ones((3, 3)))
+            if k:
+                size = ndi.sum(cm, lab, range(1, k + 1)); cm &= np.isin(lab, [i + 1 for i in range(k) if size[i] >= 10])
+            ic = cm[ep[:, 1], ep[:, 0]] if len(ep) else ic
+            cp = ep[ic][::2]; nx, ny = t["nxy"]
+            t["cutpts"] = cp; t["cutrest"] = np.zeros(len(cp), bool); t["cutseen"] = np.zeros(len(cp), int); t["cutkind"] = np.zeros(len(cp), int)          # cutkind: 0 = 見えない / 1 = 目立たない / 2 = 色の段 / 3 = 外が背景
+            t["cutn"] = np.stack([nx[cp[:, 1], cp[:, 0]], ny[cp[:, 1], cp[:, 0]]], 1) if len(cp) else np.zeros((0, 2))
 
         def holes(full):
             M = full[:, :, 3] >= 128
@@ -136,8 +172,9 @@ async def cmd_map(a):
                 x = np.round(P[:, 0]).astype(int); y = np.round(P[:, 1]).astype(int); ok = (x >= 0) & (x < W) & (y >= 0) & (y < H)
                 M[y[ok], x[ok]] = True
             return ndi.binary_dilation(M, iterations=10)
-        hole_rows = []
+        hole_rows = []; natural_rows = []
         JUDGE = a.cmd == "judge"
+        hole_tex = set()          # 透けの場所を、いちばん下に描く部品(names[0])の絵の座標に戻した点
         for pname, vals in POSES:
             await pg.pose("rv", vals, pre=hide)
             full, vis = await shots(names)
@@ -163,10 +200,37 @@ async def cmd_map(a):
                         bad = int((kind >= 2).sum())
                         if bad > t["cutbest"][1]: t["cutbest"] = (pname, bad, (full.copy(), Pi[kind >= 2]))
             new = holes(full) & ~await moved_holes(vals)
+            # 見えている切り口(部品の絵の、線の無い縁)の点が、画面のどこにあるか。そこに接していない穴は、線のある縁だけに囲まれた自然なすき間
+            cutmask = np.zeros((H, W), bool)
+            for n in names:
+                t = tex[n]
+                if not len(t["cutpts"]): continue
+                Sc = await where(n, t["cutpts"], vals); vc = visible(vis[n], Sc)
+                x = np.clip(np.round(Sc[vc, 0]).astype(int), 0, W - 1); y = np.clip(np.round(Sc[vc, 1]).astype(int), 0, H - 1)
+                cutmask[y, x] = True
+            cutmask = ndi.binary_dilation(cutmask, iterations=5)
             lab, k = ndi.label(new)
+            if k:
+                touch = ndi.maximum(cutmask, lab, range(1, k + 1))
+                nat = np.isin(lab, [i + 1 for i in range(k) if not touch[i]])
+                natural_rows.append((pname, int(nat.sum()))) if nat.sum() >= 12 else None
+                new = new & ~nat
+                lab, k = ndi.label(new)
             sizes = ndi.sum(new, lab, range(1, k + 1)) if k else []
             objs = ndi.find_objects(lab)
             big = [(int(s), objs[i]) for i, s in enumerate(sizes) if s >= 12]
+            if big and JUDGE:
+                # 透けの画素が、いちばん下の部品の絵のどこに当たるか: 絵の上の格子の点が画面のどこへ行くかを聞いて、逆に引く
+                from scipy.interpolate import LinearNDInterpolator
+                m0 = tex[names[0]]["m"]
+                gx, gy = np.meshgrid(np.arange(0, m0["w"], 6), np.arange(0, m0["h"], 6)); G = np.stack([gx.ravel(), gy.ravel()], 1).astype(float)
+                Sg = await where(names[0], G, vals)
+                keep = np.zeros(new.shape, bool)
+                for i, sz in enumerate(sizes):
+                    if sz >= 12: keep |= lab == i + 1
+                hy_, hx_ = np.nonzero(keep)
+                T = LinearNDInterpolator(Sg, G)(np.stack([hx_, hy_], 1).astype(float))
+                for u, v in T[~np.isnan(T[:, 0])]: hole_tex.add((int(round(u)), int(round(v))))
             if big:
                 s, sl = max(big, key=lambda b: b[0])
                 hole_rows.append((pname, sum(b[0] for b in big), len(big), f"x {sl[1].start}〜{sl[1].stop}・y {sl[0].start}〜{sl[0].stop}({s} 画素)"))
@@ -232,8 +296,11 @@ async def cmd_map(a):
                 if s: img[max(0, y - 1):y + 2, max(0, x - 1):x + 2, :3] = [0, 90, 255]          # 見えてくる切り口 = 青
             Image.fromarray(img.astype("uint8")).save(out / f"reveal_{n.replace(' ', '_')}.png")
     print(f"\n動かすと新しく見える面積の合計: {total} px²")
-    print("\n透け(絵の輪郭の中の、絵の無い穴。正面からある穴が動いた先のまわり 10px は数えない。12 画素より大きい物):" + ("" if hole_rows else " なし"))
+    print("\n透け(絵の輪郭の中の、絵の無い穴のうち、見えている切り口に接している物。正面からある穴が動いた先のまわり 10px は数えない。12 画素より大きい物):" + ("" if hole_rows else " なし"))
     for r in hole_rows: print(f"- {r[0]}: {r[1]} 画素・{r[2]} か所・いちばん大きい所 {r[3]}")
+    if natural_rows:
+        w = max(natural_rows, key=lambda r: r[1])
+        print(f"自然なすき間(線のある縁だけに囲まれた穴。髪の束の間などが、動かすと見える。欠けではない): {len(natural_rows)} の姿で出る・いちばん多い姿 {w[0]}({w[1]} 画素)")
     if JUDGE:
         print("\n判定 1: 見えてくる切り口(縁の内と外の色を、描いた絵で比べた。px = 縁の長さ)\n\n| 部品 | 外が背景(線の無い輪郭) | 色の段が見える | 目立たない(同じ色) | いちばん多い姿 |\n|---|---|---|---|---|")
         for n in names:
@@ -257,6 +324,14 @@ async def cmd_map(a):
             ok = r["odd"] >= st["stained"] * 0.8 and r["ratio"] <= st["before"] * 0.7
             print(f"\n判定の試し({st['layer']}): 緑の汚れ {st['stained']} px² を入れた → 正面に無い色 {r['odd']} px²(8 割以上を拾うこと)・残りを 1 色にした → 細かさの比 {st['before']:.2f} → {r['ratio']:.2f}(7 割より小さくなること){'' if ok else ' ← 外れ'}")
             if not ok: sys.exit(1)
+    if JUDGE and a.json:
+        rep = {"model": a.model, "holeLayer": names[0], "holeTex": sorted(hole_tex), "layers": {}}
+        for n in names:
+            t = tex[n]; k = t["cutkind"]
+            rep["layers"][n] = {"file": t["m"]["file"], "role": rig["layers"][n]["role"], "restVisible": float(t["rest"].mean()),
+                                "cut": [[int(x), int(y), int(kk), round(float(nx), 3), round(float(ny), 3)] for (x, y), kk, (nx, ny) in zip(t["cutpts"], k, t["cutn"]) if kk >= 1]}
+        Path(a.json).write_text(json.dumps(rep, ensure_ascii=False))
+        print(f"\n書いた: {a.json}(切り口の点 {sum(1 for v in rep['layers'].values() for c in v['cut'] if c[2] >= 2)} 個・透けの点 {len(hole_tex)} 個 → {names[0]})")
     if out: print(f"\n絵: {out}/reveal_<部品>.png(元の色 = 正面で見えている・赤 = 動かすと見える・薄い色 = どの姿でも隠れたまま・青 = 見えてくる切り口)、hole_<姿>.png(マゼンタ = 透け)")
 
 
@@ -267,6 +342,7 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--hide")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--json")
     ap.add_argument("--rev", help="その版のパペットで測る(省くと作業ツリー。部品の絵は作業ツリーの物を読む)")
     a = ap.parse_args()
     asyncio.run(cmd_map(a))
