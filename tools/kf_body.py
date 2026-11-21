@@ -18,6 +18,10 @@
 - 回す軸は首の真ん中に置く(axisDepth = 首の付け根の前の奥行き − 首の幅の半分)。見本の絵は軸がもっと後ろ(背骨のあたり)で、そのまま使うと、襟も首の付け根もフードも
   ほぼ全部が同じ向きへ動いて、首が傾き、首のまわりに立体感が出ない(F40)。軸を首に置くと、首は動かず、襟は向く方へ、フードの後ろ側は逆へ = 首のまわりで輪が回る
 - 腕は丸い筒として奥行きを足す(arm)。体を回すと、袖の模様が筒の上を滑る
+- 体の前後(bodyY。反る +・かがむ −。body.src.json に pitchDeg がある時だけ作る): 同じ奥行きの地図を、首の付け根を通る横の軸のまわりに倒す。
+  縦: dy = (y − pitchY)(cos t − 1) − (奥行き − 軸の奥行き)·sin t(手前の襟・胸・鎖骨は反ると上へ、軸より後ろのフードは下へ。横は動かさない)
+  見本は「頭は同じまま、体だけ後ろへ反らせた絵」(pitchRef)。横の見本から測った奥行きの地図が、反った見本の縦の動きも説明できる事を check で見る(ai4 は差の中央値 1.8px)
+  軸より後ろの動きは控えめに(pitchBack)。前と後ろが逆へ動くので、そのままだとフードの輪が縦につぶれる
 
 使い方(R = uv run -q --with websockets --with pillow --with numpy --with scipy python):
   R tools/kf_body.py build  [--model ai4]          # body.json を書く(測った奥行きの表も出す)
@@ -143,6 +147,16 @@ def rotate(src, x, y, z, deg, sink=0.0):
     return cx + X * m - x, dy + (y - cam["y"]) * (m - 1)
 
 
+def pitch(src, x, y, z, deg):
+    """奥行き z の点を、体を前後に deg 度倒した時の縦のずれ(+ = 反る = 上を向く時の体。首の付け根の高さ pitchY を通る横の軸のまわり)。
+    手前の物(襟の先・胸)は反ると上へ、軸より後ろの物(フードの後ろ側)は下へ動く。横は動かない"""
+    t = math.radians(deg)
+    z = z - src.get("pitchDepth", src.get("axisDepth", 0))          # 倒す軸の奥行き(既定 = 横に回す軸と同じ = 首の真ん中)
+    if z < 0:
+        z *= src.get("pitchBack", 1)          # 軸より後ろ(フードの後ろ側)の縦の動きに掛ける倍率。前は上へ・後ろは下へと逆に動くので、そのままだとフードの輪が縦につぶれる
+    return (y - src["pitchY"]) * (math.cos(t) - 1) - z * math.sin(t)
+
+
 def shift_fn(src):
     """(x, y, deg) → ずれ [dx, dy]。左向き(deg < 0)の縦は、右向きの裏返し"""
     zf, M = depth_map(src)
@@ -156,6 +170,15 @@ def shift_fn(src):
         if fade:
             dy *= min(1, max(0, (fade[1] - y) / (fade[1] - fade[0])))
         return dx, dy
+
+    def fp(x, y, deg):
+        """体を前後に倒した時のずれ [0, dy]"""
+        yy = min(y, src.get("dataBottom", y))
+        dy = pitch(src, x, yy, zf(x, y), deg)
+        if fade:
+            dy *= min(1, max(0, (fade[1] - y) / (fade[1] - fade[0])))
+        return 0.0, dy
+    f.pitch = fp
     return f, zf, M
 
 
@@ -175,6 +198,17 @@ def cmd_build(a):
                 dx, dy = f(x, y, sign * deg)
                 F += [round(dx, 2), round(dy, 2)]
         forms[k] = F
+    # 体の前後(pitchDeg がある時): 縦のキー "0,1"(反る)・"0,-1"(かがむ)
+    if src.get("pitchDeg"):
+        for k, sign in (("0,1", 1), ("0,-1", -1)):
+            F = []
+            for j in range(rows + 1):
+                for i in range(cols + 1):
+                    x = box[0] + (box[2] - box[0]) * i / cols
+                    y = box[1] + (box[3] - box[1]) * j / rows
+                    dx, dy = f.pitch(x, y, sign * src["pitchDeg"])
+                    F += [round(dx, 2), round(dy, 2)]
+            forms[k] = F
     out = {
         "_doc": "体のデフォーマ。tools/kf_body.py build が body.src.json から書く(手で直さない)。forms のキー = 体の向き(パラメータ bodyX。首の向きとは別)が ±1 の時の、格子の点のずれ [dx, dy, …](行ごとに左から)。箱の外の点は、いちばん近い端と同じだけ動く",
         "box": box, "cols": cols, "rows": rows, "gain": 1, "lag": src.get("lag"),
@@ -191,10 +225,10 @@ def cmd_build(a):
         print(f"  {l['name']:<16} ({P[i, 0]:5.0f},{P[i, 1]:5.0f})  見本 {D[i, 0]:+7.1f}  奥行き {Z[i]:+7.1f} → {z:+7.1f}{'(使わない)' if l.get('noDepth') else ''}  動かす量 {dx:+6.1f},{dy:+5.1f}")
 
 
-def grid_stats(B, key):
-    """網の折り返し(升の面積の比の最小)と、横の伸び縮み(升の幅の比の最小・最大)、縦の伸び縮み(升の高さの比の最小・最大)"""
+def grid_stats(B, *keys):
+    """網の折り返し(升の面積の比の最小)と、横の伸び縮み(升の幅の比の最小・最大)、縦の伸び縮み(升の高さの比の最小・最大)。キーを 2 つ渡すと、その 2 つを足した形(斜め = 回す + 倒す)"""
     box, cols, rows = B["box"], B["cols"], B["rows"]
-    F = np.array(B["forms"][key]).reshape(rows + 1, cols + 1, 2) * B.get("gain", 1)
+    F = sum(np.array(B["forms"][k]).reshape(rows + 1, cols + 1, 2) for k in keys) * B.get("gain", 1)
     xs = np.linspace(box[0], box[2], cols + 1); ys = np.linspace(box[1], box[3], rows + 1)
     X = xs[None, :] + F[:, :, 0]; Y = ys[:, None] + F[:, :, 1]
     w = (X[:, 1:] - X[:, :-1]) / (xs[1] - xs[0])
@@ -251,8 +285,20 @@ def cmd_check(a):
                     off = np.asarray((await pg.shot("body", bg=(0, 0, 0, 0))).convert("RGBA"))[:, :, 3]
                     await pg.ev("(()=>{const p=" + pg._p("body") + ";p.rig.body.armTurn=p.__at})()")
                     over.append(int(((on > 40) & (off < 10))[src["box"][1]:y1].sum()))
-            return front, turn, other, shots, join, over
-    front, turn, other, shots, join, over = asyncio.run(run())
+            # 体の前後(pitchDeg がある時): 反る(bodyY +1)・かがむ(−1)の点の動き、体の層だけの絵、首のつなぎ目の縦のずれ
+            pit = None
+            if src.get("pitchDeg"):
+                pit = {"pts": [await pg.points("body", items, {"bodyY": v}) for v in (1, -1)], "join": []}
+                for name, v in [("back", 1), ("fwd", -1)]:
+                    await pg.pose("body", {"bodyY": v}, pre=only)
+                    shots[name] = np.asarray((await pg.shot("body", bg=(0, 0, 0, 0))).convert("RGBA"))[:, :, 3] >= 128
+                if src.get("neckJoin"):
+                    for v in (1, -1):
+                        n0, n1 = await pg.points("body", jn, {}), await pg.points("body", jn, {"bodyY": v})
+                        t0, t1 = await pg.points("body", jt, {}), await pg.points("body", jt, {"bodyY": v})
+                        pit["join"].append([(n1[i][1] - n0[i][1]) - (t1[i][1] - t0[i][1]) for i in range(len(jn))])
+            return front, turn, other, shots, join, over, pit
+    front, turn, other, shots, join, over, pit = asyncio.run(run())
     # (1) 見本との差: 式を見本と同じ角度(refAngle)まで回した時の横の動き − 見本の横の動き(奥行きの地図が見本を説明できているか)
     print(f"見本との差(体を {src['refAngle']} 度まで回した式の横の動き − 見本の横の動き。px。左右をならした地図なので、見本の左右の違いの分は残る):")
     # 回す軸の置き場所(axisDepth)は、体の全部を同じだけ横へずらすのと同じなので、差の中央値(全体のずれ)を引いてから比べる
@@ -290,9 +336,57 @@ def cmd_check(a):
         print("  ← 外れ(全部が同じ向きに動いている = 1 枚の紙がずれるだけ)")
     for k in B["forms"]:
         ar, w0, w1, h0, h1 = grid_stats(B, k)
-        ok = ar > 0.4 and w0 > 0.55 and w1 < 1.6 and h0 > 0.9 and h1 < 1.1
+        if k.startswith("0,"):          # 前後に倒す形: 横には動かさない。縦の伸び縮みは、横に回す形の幅と同じ幅まで
+            ok = ar > 0.4 and w0 > 0.99 and w1 < 1.01 and h0 > 0.55 and h1 < 1.6
+            print(f"網 {k}(前後): 升の面積の比の最小 {ar:.2f}(0.4 より上)・升の幅の比 {w0:.2f}〜{w1:.2f}(横には動かさない)・升の高さの比 {h0:.2f}〜{h1:.2f}(0.55〜1.6){'' if ok else ' ← 外れ'}")
+        else:
+            ok = ar > 0.4 and w0 > 0.55 and w1 < 1.6 and h0 > 0.9 and h1 < 1.1
+            print(f"網 {k}: 升の面積の比の最小 {ar:.2f}(0.4 より上)・升の幅の比 {w0:.2f}〜{w1:.2f}(0.55〜1.6)・升の高さの比 {h0:.2f}〜{h1:.2f}(0.9〜1.1。縦につぶさない){'' if ok else ' ← 外れ'}")
         bad += not ok
-        print(f"網 {k}: 升の面積の比の最小 {ar:.2f}(0.4 より上)・升の幅の比 {w0:.2f}〜{w1:.2f}(0.55〜1.6)・升の高さの比 {h0:.2f}〜{h1:.2f}(0.9〜1.1。縦につぶさない){'' if ok else ' ← 外れ'}")
+    if pit:
+        # 斜め(回す + 倒す を同時に): 網が折り返さない
+        ars = {f"{kx}+{ky}": grid_stats(B, kx, ky)[0] for kx in ("1,0", "-1,0") for ky in ("0,1", "0,-1")}
+        ok = min(ars.values()) > 0.4
+        bad += not ok
+        print("網 斜め(回す + 倒す): 升の面積の比の最小 " + "・".join(f"{k} {v:.2f}" for k, v in ars.items()) + f"(0.4 より上){'' if ok else ' ← 外れ'}")
+        # 見本との差(反った見本): 式を見本の角度まで倒した時の縦の動き − 見本の縦の動き。倒す軸の奥行きの違いは全部を同じだけ縦へずらすので、差の中央値を引く
+        R = src.get("pitchRef")
+        if R:
+            sx, sy, _, _ = src["map"]
+            PP = [to_model(src, l["a"]) for l in R["landmarks"]]
+            DY = [(l["b"][1] - l["a"][1]) * sy for l in R["landmarks"]]
+            keep = dict(src); keep["pitchBack"] = 1
+            MY = [pitch(keep, x, y, zf(x, y), R["angle"]) for x, y in PP]
+            off = float(np.median([m - v for m, v in zip(MY, DY)]))
+            print(f"見本との差・前後(体を {R['angle']} 度まで反らせた式の縦の動き − 反った見本の縦の動き。px):")
+            errs = []
+            for l, m, v in zip(R["landmarks"], MY, DY):
+                errs.append(abs(m - off - v))
+                print(f"  {l['name']:<16} 見本 {v:+7.1f}  式 {m - off:+7.1f}  差 {m - off - v:+6.1f}")
+            med, tol = float(np.median(errs)), src.get("tol", 15)
+            ok = med <= tol
+            bad += not ok
+            print(f"→ 差の中央値 {med:.1f}px・最大 {max(errs):.1f}px(合格: 中央値 {tol}px まで。全体のずれ {off:+.1f}px は引いた = 倒す軸の置き場所の分){'' if ok else ' ← 外れ'}")
+        ge, gname = 0, ""
+        for sign, pts in zip((1, -1), pit["pts"]):
+            for i, l in enumerate(L):
+                wx, wy = f.pitch(P[i, 0], P[i, 1], sign * src["pitchDeg"])
+                e = max(abs(pts[i][0] - front[i][0] - wx), abs(pts[i][1] - front[i][1] - wy))
+                if e > ge:
+                    ge, gname = e, l["name"]
+        ok = ge <= 1.5
+        bad += not ok
+        print(f"格子の誤差・前後(パペットが動かした量 − 式): {ge:.2f}px({gname}。合格 1.5px まで){'' if ok else ' ← 外れ'}")
+        G = np.array(B["forms"]["0,1"]).reshape(-1, 2)
+        up, down, side = float(G[:, 1].min()), float(G[:, 1].max()), float(np.abs(G[:, 0]).max())
+        ok = up < -1 and down > 1 and side < 0.01
+        bad += not ok
+        print(f"反った時の動き(格子の全部の点): 縦 {up:+.1f}〜{down:+.1f}px(手前は上 −、後ろは下 + の両方があること)・横 {side:.2f}px(0 のはず){'' if ok else ' ← 外れ(全部が同じ向き = 1 枚の紙がずれるだけ)'}")
+        if pit["join"]:
+            worst = max(abs(v) for row in pit["join"] for v in row)
+            ok = worst <= 2.5
+            bad += not ok
+            print(f"首のつなぎ目・前後(首の層の縁 − その下の体の肌 の縦のずれ。反る / かがむ): いちばん大きいずれ {worst:.1f}px(合格 2.5px まで){'' if ok else ' ← 外れ'}")
     if join:
         worst = max(abs(v) for row in join for v in row)
         ok = worst <= 2.5
@@ -309,7 +403,7 @@ def cmd_check(a):
     base = int(crack["front"].sum())
     # 正面からある細いすき間(腕と胴の間など)は体と一緒に動くので、そのまわり(45px)は数えない。合否は「新しい所にできたひび」の点の数
     near = ndi.binary_dilation(crack["front"], iterations=45)
-    for name in ("turn", "other"):
+    for name in [k for k in ("turn", "other", "back", "fwd") if k in crack]:
         new = crack[name] & ~near
         n = int(new.sum())
         ok = n <= src.get("holeMax", 150)

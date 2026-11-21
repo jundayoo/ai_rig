@@ -1,0 +1,9 @@
+Edit the attached image using ONLY your built-in image_gen tool. Make ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine, no transparency needed.
+
+EDIT: The girl's head is already tilted DOWN (she looks down), but her torso is drawn perfectly neutral and upright. Change ONLY her UPPER BODY (shoulders, chest, black hoodie, blue hood lining, the two blue drawstrings, sleeves) so that it follows the downward look the way a real person's body does: she leans forward and rounds her upper back clearly, about 25 degrees of forward lean, shoulders rolled forward and lowered, chest sinking. Draw it as a correctly posed 3D body, not a flat shift: show how the hood, the collar V, the drawstrings, the shoulders and the chest change shape when the torso leans forward.
+
+KEEP (identical): the head, face, expression, eyes, all hair on the head, the head's exact position and size in the frame; the art style, line weight, colors; the square framing and white background; the image is cropped at chest level exactly like the original. The long hair hanging over the shoulders should drape naturally.
+
+No text, no watermark. When finished, print done.

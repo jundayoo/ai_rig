@@ -13,6 +13,8 @@ export const PARAMS = {
   angleZ:   { min: -1, max: 1, def: 0 },
   // 体の向き(左右)。首の向き(angleX)とは別のパラメータ(rig.json の bodyWarp がある時だけ効く。首を振っても体は回らない)
   bodyX:    { min: -1, max: 1, def: 0 },
+  // 体の前後(反る +・かがむ −)。首の上下(angleY)とは別のパラメータ(bodyWarp に縦のキー "0,±1" がある時だけ効く)
+  bodyY:    { min: -1, max: 1, def: 0 },
   // 体の傾き(左右)。体ごと傾いて、頭の位置が横へ動く(rig.json の body.sway がある時だけ効く。ふだんの揺れ = auto.sway.bodyZ)
   bodyZ:    { min: -1, max: 1, def: 0 },
   // 1 より上 = ふだんより大きく開く(まばたきの後の跳ね。rig.json の auto.blink.bounce)
@@ -1051,6 +1053,14 @@ export class Puppet {
       if (AB.follow) b += Math.sign(hx) * clamp((Math.abs(hx) - AB.follow.from) / (1 - AB.follow.from), 0, 1) * (AB.follow.gain ?? 1);
       if (AB.sway && this.auto) b += AB.sway * this.noiseBody(t * (AB.swaySpeed ?? 0.09) + 131);
       out.bodyX = b;
+      // 体の前後(bodyY。反る +・かがむ −)も同じ考え方: followY = 首を大きく上下に向けた時だけ体もついて来る・swayY = ふだんの揺れに少し混ぜる
+      if (AB.followY || AB.swayY) {
+        const hy = 'angleY' in this.manual ? this.manual.angleY : out.angleY;
+        let c = 0;
+        if (AB.followY) c += Math.sign(hy) * clamp((Math.abs(hy) - AB.followY.from) / (1 - AB.followY.from), 0, 1) * (AB.followY.gain ?? 1);
+        if (AB.swayY && this.auto) c += AB.swayY * this.noiseBody(t * (AB.swayYSpeed ?? 0.09) + 211);
+        out.bodyY = c;
+      }
     }
     // 身振り: 腕の関節と手の差し替えを書く(表情・目線・口・首はそのまま動く。手で入れた値 set が勝つ)
     const gv = this.gest.step(dt);
@@ -1077,8 +1087,9 @@ export class Puppet {
     // 体の向き(bodyWarp.lag): 体はパラメータ bodyX の値へ、ばねで少し遅れて動く(スライダーや合図で値が跳んでも、体は跳ばない)
     const BL = this.bodyW && this.bodyW.lag;
     if (BL) {
-      const st = this._bodyS || (this._bodyS = { x: { x: this.values.bodyX, v: 0 } });
+      const st = this._bodyS || (this._bodyS = { x: { x: this.values.bodyX, v: 0 }, y: { x: this.values.bodyY, v: 0 } });
       follow(st.x, this.values.bodyX, BL.hz, BL.zeta, dt);
+      follow(st.y, this.values.bodyY, BL.hz, BL.zeta, dt);
     }
     // カメラ目線: 首がどこを向いても、目は見ている人(画面の正面)を見続ける。首の向きの分だけ、目線を逆へ打ち消す。
     // rig.json の auto.cameraGaze.px = 首 ±1 で打ち消すのに要る黒目の動き [横, 縦] px。目線の範囲(±1 = eyes.iris.px)で頭打ち。手で入れた目線(set)はそのまま
@@ -1102,7 +1113,7 @@ export class Puppet {
       // 体の傾き(body.sway): 頭の高さでの横の動き px
       swayPx: r.body?.sway ? (v.bodyZ || 0) * r.body.sway.px : 0,
       // 体の向き(bodyWarp): パラメータ bodyX。動いている間は、その値を少し遅れて追う(_bodyS)。止めた姿(値を直接入れて描く時)は値そのまま
-      bx: values === this.values && this._bodyS ? this._bodyS.x.x : (v.bodyX || 0), by: 0,
+      bx: values === this.values && this._bodyS ? this._bodyS.x.x : (v.bodyX || 0), by: values === this.values && this._bodyS ? this._bodyS.y.x : (v.bodyY || 0),
       cos: Math.cos(ang), sin: Math.sin(ang), ang,
       pivot: r.head.pivot,
       breathPx: r.breath.px * v.breath,
