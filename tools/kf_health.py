@@ -7,7 +7,7 @@
   python3 tools/kf_health.py --models ai4,ai4t            # 体の点検・紐の揺れ・絵の差を見るモデル(省くと models/ の下で body.src.json があるもの)
 
 - この道具自身は標準ライブラリだけで動く。中で、ほかの道具を `uv run ... python tools/kf_xxx.py` で 1 つずつ順に呼ぶ(同時には流さない)
-- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・絵の足りない所の判定の試し
+- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・腕の下ろした姿と袖の縁・絵の足りない所の判定の試し
 - 1 つ失敗しても、残りは最後まで流す。各コマンドは 10 分で時間切れ(外れ扱い)
 - 最後に表を出す。外れが 1 個でもあれば終了コード 1。外れた物は、その道具の出力の最後の 15 行を表の後に出す
 - 前の版との絵の差は「知らせ」だけで、合否にしない
@@ -122,6 +122,14 @@ def check_reveal():
     return ("OK" if rc == 0 else "外れ"), head60(row) if row else "(「判定の試し」の行なし)", out, False
 
 
+def check_arms():
+    """腕を下ろした姿が元の絵と同じか・袖の縁が荒れていないか(kf_arms.py rest。腕の部品のある既定のモデル)"""
+    rc, out, to = run(py("kf_arms.py", "rest"))
+    if to: return "外れ", "時間切れ", out, True
+    row = next((l.strip() for l in out.splitlines() if "袖の縁の荒れ" in l), None)
+    return ("OK" if rc == 0 else "外れ"), head60(row) if row else last_line(out)[:60], out, False
+
+
 def check_pixdiff(rev, model):
     rc, out, to = run(py("kf_pixdiff.py", rev, model))
     if to: return "外れ", "時間切れ", out, True
@@ -147,6 +155,8 @@ def main():
         for m in models:
             items.append((f"紐の揺れ {m}", lambda m=m: check_body("sway", m)))
     items.append(("親子の木", check_tree))
+    if not a.quick and (ROOT / "models/ai4/arms.src.json").exists():
+        items.append(("腕の下ろした姿と袖の縁", check_arms))
     if not a.quick:
         items.append(("絵の足りない所の判定の試し", check_reveal))
         if a.before:
