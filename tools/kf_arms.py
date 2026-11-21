@@ -106,13 +106,25 @@ def is_hair(rgb):
     return ((rgb[..., 1] - rgb[..., 2]) > 0.2 * rgb[..., 0]) & ((rgb.max(-1) - rgb.min(-1)) > 45)
 
 
-def matte(rgb, core):
-    """はっきり中の点(core)から、縁の 2px の濃さを白い地との明るさの比で決める。色はいちばん近い中の点の色(白や髪の色を混ぜない)"""
+def matte(rgb, core, local_bg=False):
+    """はっきり中の点(core)から、縁の 2px の濃さを決める。色はいちばん近い中の点の色(白や髪の色を混ぜない)。
+    濃さ = 白い地との明るさの比。local_bg = True の時は、その場所の本当のまわりの色(縁から 3px より外の、いちばん近い画素の色)との比で決める:
+      濃さ = (その画素の色 − まわりの色)が、(中の色 − まわりの色)の向きにどれだけ進んでいるか
+    袖の横が髪の時、白との比で決めると、髪の画素が「うすい袖」として余分に付き、濃さもがたがたになる(黒い袖の縁に、髪の色の 1px の点々が並んで見えた。F45)。
+    まわりの色が中の色とほとんど同じ所(袖のとなりが胴の黒い布など)は、白との比のまま"""
     L = lum(rgb)
     idx = ndi.distance_transform_edt(~core, return_distances=False, return_indices=True)
     near = rgb[idx[0], idx[1]]
     ring = ndi.binary_dilation(core, iterations=2) & ~core
     a = np.clip((255 - L) / np.maximum(255 - lum(near), 30), 0, 1)
+    if local_bg:
+        out = ~ndi.binary_dilation(core, iterations=3)
+        io = ndi.distance_transform_edt(~out, return_distances=False, return_indices=True)
+        bgc = rgb[io[0], io[1]].astype(np.float32)
+        fb = near.astype(np.float32) - bgc
+        den = (fb * fb).sum(-1)
+        a2 = np.clip(((rgb.astype(np.float32) - bgc) * fb).sum(-1) / np.maximum(den, 1.0), 0, 1)
+        a = np.where(den > 3 * 40.0 ** 2, a2, a)
     a[is_hair(rgb)] = 0                # 髪の色は縁にしない
     alpha = np.where(core, 1.0, np.where(ring, a, 0.0)).astype(np.float32)
     col = np.where(core[..., None], rgb, near)
@@ -206,6 +218,7 @@ def cut(a):
     torso_gen = warp(C["art"]["torso"], C["reg"]["torso"])
     sheet = np.asarray(Image.open(ROOT / C["art"]["hands"]).convert("RGBA"), np.float32)
     layers, arm_bin, dbg = {}, np.zeros((HX, W), bool), []
+    arm_side = np.zeros((HX, W), bool)          # 切る線より腕の側(左右の腕の合わせ)
     joints = {}
     for s in SIDES:
         S = C[s]
@@ -225,7 +238,7 @@ def cut(a):
         cloth = ((mx < 125) | ((ext[..., 2] > 140) & (ext[..., 0] < 140) & (ext[..., 2] - ext[..., 0] > 60))) & box & (side > 0.5) & (YY >= b0 - 4)
         cur_arm = (cur_a > 0.5) & (side > 0.5)
         cloth = ndi.binary_fill_holes(keep_cc(ndi.binary_opening(cloth, iterations=1), cur_arm & (YY >= b0 - 4) & (YY <= b1)))
-        ext_arm = matte(ext, cloth)
+        ext_arm = matte(ext, cloth, local_bg=True)
         ext_arm[..., 3] *= side
         cur_part = cur.copy(); cur_part[..., 3] *= side
         arm = np.where((wy <= 0)[..., None], cur_part, np.where((wy >= 1)[..., None], ext_arm, 0))
@@ -251,6 +264,7 @@ def cut(a):
         under = np.dstack([np.broadcast_to(col, (HX, W, 3)).copy(), ndi.gaussian_filter(root.astype(np.float32), 0.8) * 255])
         under[..., 3] *= ndi.binary_dilation(root, iterations=1)
         arm_bin |= arm[..., 3] > 127                                           # 胴から抜くのは袖の絵の所だけ(下敷きの所は胴に残す)
+        arm_side |= side > 0.5
         arm = over(under, arm)
         # --- 袖は 1 枚のまま(上腕と前腕に分けない。動かす側が肩と肘のまわりでなめらかに曲げる = 継ぎ目が無い)
         # 輪郭の半透明の点に残る明るい色(元の絵で髪や地と混ざった色)を、いちばん近い中の布の色にする。
@@ -328,6 +342,10 @@ def cut(a):
 
     # --- 胴: 今の絵から袖を抜く。切る線の近く 3px は残す(下ろした姿で袖の縁のぼかしの下が今の絵のままになる)
     non_arm = (cur_a > 0.5) & ~arm_bin
+    # 描き足した絵から袖を取る行(b0 より下)では、袖の外の縁が今の絵と 1px ほどずれる。そのままだと、今の絵の袖の外の縁が、細い帯になって胴に残り、
+    # 下でぼかされて半透明になる → 前腕の縁との間から後ろの髪がのぞいて、黒い袖の縁に 1px の点々が並ぶ(F45)。
+    # 腕の側(切る線から 4px より中)には、胴の絵を残さない
+    non_arm &= ~(arm_side & ~ndi.binary_dilation(~arm_side, iterations=4) & (YY >= b0))
     keep = non_arm | (ndi.binary_dilation(non_arm, iterations=3) & (cur_a > 0))
     # 胴の切り口は、腕を上げると見える輪郭になるので、1px ほどぼかす(切りっぱなしだとギザギザに見える)
     soft = np.clip(ndi.gaussian_filter(keep.astype(np.float32), 0.8) * 1.6 - 0.3, 0, 1)
@@ -351,8 +369,9 @@ def cut(a):
             new.append({"name": n, **e, "visible": True, "opacity": 1.0})
             print(f"{n}: {e['x']},{e['y']} {e['w']}x{e['h']}")
         m["layers"][at:at] = new
-    (MODEL / "model.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n")
-    rig = json.loads((MODEL / "rig.json").read_text())
+    if m != json.loads((MODEL / "model.json").read_text()):          # 中身が同じなら書き直さない
+        (MODEL / "model.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n")
+    rig = json.loads((MODEL / "rig.json").read_text()); rig_before = json.loads((MODEL / "rig.json").read_text())
     for s2 in SIDES:                                                            # 袖の形(shape。道具 shape が書く)は残す
         for kk in ("shape", "web", "bend"):
             if kk in rig.get("arms", {}).get(s2, {}): joints[s2][kk] = rig["arms"][s2][kk]
@@ -372,7 +391,8 @@ def cut(a):
     for n in list(rig["layers"]):
         if n.startswith("arm_sleeve-"): del rig["layers"][n]
     for f in (MODEL / "layers").glob("arm_sleeve_*.png"): f.unlink()
-    (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
+    if rig != rig_before:          # 中身が同じなら書き直さない(欄の並びだけが変わって差分になるのを防ぐ)
+        (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
     if a.debug:
         from PIL import ImageDraw
         bg = np.zeros((HX, W, 4), np.float32); bg[..., :3] = (255, 0, 255); bg[..., 3] = 255
@@ -432,8 +452,15 @@ def rest(a):
         async with Page() as pg:
             await pg.puppet("base", BASE); await pg.puppet("now", _rev(a))
             for k in ("base", "now"): await pg.pose(k, {})
-            return await pg.shot("base"), await pg.shot("now")
-    A, B = (np.asarray(x.convert("RGB"), np.float32) for x in asyncio.run(run()))
+            # 袖と胴だけを透明な地に描いた絵(袖の縁の内側のすきを見る)
+            import base64, io
+            names = ["topwear"] + [f"{n}-{s}" for s in SIDES for n in ("arm_upper", "arm_fore")]
+            u = await pg.ev("(()=>{const p=window.__kfq.now;const o=p.layers.map(L=>L.meta.opacity);p.layers.forEach(L=>{if(!%s.includes(L.name))L.meta.opacity=0});"
+                            "p.clearColor=[0,0,0,0];p.resize(p.H);p.render();const u=p.canvas.toDataURL('image/png');p.layers.forEach((L,i)=>{L.meta.opacity=o[i]});return u})()" % json.dumps(names))
+            cloth = np.asarray(Image.open(io.BytesIO(base64.b64decode(u.split(",")[1]))).convert("RGBA"))[..., 3]
+            return await pg.shot("base"), await pg.shot("now"), cloth
+    A, B, cloth_a = asyncio.run(run())
+    A, B = (np.asarray(x.convert("RGB"), np.float32) for x in (A, B))
     d = np.abs(A - B).max(-1)
     rig = json.loads((MODEL / "rig.json").read_text())
     discs = seam_discs(rig, d.shape)
@@ -448,9 +475,18 @@ def rest(a):
     n8 = int((main > 8).sum())
     print(f"rest: 平均 {mean:.3f}  99% {p99:.1f}  最大 {mx:.0f}  差が 8 より大きい点 {n8} 個(つなぎ目の円と描き足した所の外。合格: 平均 1 以下・99% が 8 以下・8 より大きい点 200 個以下)")
     print(f"      つなぎ目の円の中: 平均 {d[discs].mean():.3f} 最大 {d[discs].max():.0f} / 描き足した所: 平均 {d[ext].mean():.2f}")
+    # 袖の縁の荒れ: 袖と胴だけを描いて、描き足した所の輪郭のまわり 4px にある半透明の画素の数を、輪郭の画素の数で割る。
+    # きれいな縁は、半透明の画素がほぼ 1 列(ai4 で比 0.28)。前腕の縁と、胴に残った細い帯が二重になると、半透明の画素が 2〜3 列になり(比 0.54)、
+    # その間から後ろの髪がのぞいて、黒い袖の縁に 1px の点々が並ぶ(F45)。上の比べは「描き足した所」を対象から外すので、これを見つけられなかった
+    zone = ext | ndi.binary_dilation(ext, iterations=4)
+    sil = cloth_a > 128
+    edge = sil & ~ndi.binary_erosion(sil) & zone
+    semi = ndi.binary_dilation(edge, iterations=4) & zone & (cloth_a > 30) & (cloth_a < 230)
+    nt = float(semi.sum()) / max(1, int(edge.sum()))
+    print(f"      袖の縁の荒れ(描き足した所の、輪郭のまわりの半透明の画素 ÷ 輪郭の画素): {nt:.2f}(合格 0.40 まで。ai4 で、きれいな縁 0.28・縁が二重で点々が出ていた時 0.54){'' if nt <= 0.4 else ' ← 外れ'}")
     if a.out:
         Image.fromarray(np.uint8(np.hstack([A, B, np.repeat(np.clip(d * 8, 0, 255)[..., None], 3, -1)]))).save(a.out)
-    return 0 if mean <= 1 and p99 <= 8 and n8 <= 200 else 1
+    return 0 if mean <= 1 and p99 <= 8 and n8 <= 200 and nt <= 0.4 else 1
 
 
 def seams(a):
