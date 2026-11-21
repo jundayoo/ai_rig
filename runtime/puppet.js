@@ -5,7 +5,7 @@
 // - puppet.update(dt) は同じ dt の列なら同じ結果(乱数は種つき)
 import { armPoint, handAlpha, webShift } from './arms.js';
 import { GesturePlayer, follow } from './gestures.js';
-import { pchip3, lin3, kfTable, kfEval, buildTree, syncTree, treePoint } from './deformers.js';
+import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt } from './deformers.js';
 
 export const PARAMS = {
   breath:   { min: 0, max: 1, def: 0 },
@@ -264,7 +264,6 @@ export class Puppet {
     this._buildLayers(images);
     this._buildStickers(images);
     this._buildKf();
-    this._buildBody();
     for (const g of Object.keys(rig.color || {})) this.setColor(g);
     // 眉を表情ごとに動かす(rig.json の brows)。口パクの母音(rig.json の visemes)
     this._browCfg = rig.brows ? this.byName[rig.brows.layer]?.cfg : null;
@@ -781,16 +780,28 @@ export class Puppet {
   // parts: { レイヤー名: { deformer, alpha: { "ax,ay": 濃さ }, order: { "ax,ay": 描く順 }, body: true(頭について行かない所にもキーフォームを足す) } }
   //   order は数字(model.json の並びの番号。小数で間に入る)か "above:レイヤー名" / "below:レイヤー名"
   _buildKf() {
-    const C = this.rig.cubism;
-    this.kf = null;
-    if (!C) return;
-    // デフォーマの親子の木(runtime/deformers.js。組み合わせごとの伝わり方は公式の決まりどおり)
-    const tree = buildTree(C.deformers), defs = tree.byName;
+    const C = this.rig.cubism, X = this.rig.deformers;
+    this.kf = null; this.bodyW = null; this._live = [];
+    if (!C && !X) return;
+    // デフォーマの親子の木(runtime/deformers.js。組み合わせごとの伝わり方は公式の決まりどおり)。頭まわり = cubism.json、体まわり = rig.json の deformers
+    const all = { ...(C ? C.deformers : null) };
+    for (const [name, d] of Object.entries(X || {})) if (name[0] !== '_') all[name] = this._bodyDeformer(name, d);
+    const tree = buildTree(all), defs = tree.byName;
+    for (const m of this._live) m.node = defs[m.name];
+    // 体の格子(体の左右・前後)。腕・首・紐の揺れが、その場所の体の動きを読むのにも使う(_bodyShift)
+    const bn = Object.keys(X || {}).find((n) => X[n].from === 'bodyWarp');
+    if (bn) { this.bodyW = defs[bn]; this.bodyW.lag = this.rig.bodyWarp.lag || null; }
+    // 体の側のアートメッシュ: roles / layers の deformer = 親のデフォーマの名前(頭まわりは下の cubism.parts)
+    for (const L of this.layers) {
+      if (!L.cfg.deformer) continue;
+      if (!defs[L.cfg.deformer]) throw new Error('デフォーマが無い: ' + L.cfg.deformer + '(レイヤー ' + L.name + ')');
+      L.cfg._tree = defs[L.cfg.deformer];
+    }
     const baseOf = (n) => this.order.findIndex((o) => !o.under && o.L.name === n);
     const parts = [];
     let hasOrder = false;
     this.order.forEach((o, i) => { o.base = i; o.key = i; });
-    for (const [name, pc] of Object.entries(C.parts || {})) {
+    for (const [name, pc] of Object.entries((C && C.parts) || {})) {
       const L = this.byName[name];
       if (!L) { console.warn('cubism.parts に、model.json に無いレイヤー:', name); continue; }
       const part = { L, D: null, alphaT: null, orderT: null, alpha: 1, order: baseOf(name), one: new Float32Array(1) };
@@ -823,6 +834,7 @@ export class Puppet {
   _kfSync(S) {
     const K = this.kf;
     K.S = S;
+    for (const m of this._live) m.node.gain = m.src.px;
     syncTree(K.tree, this._kfRead);          // デフォーマごとに、自分のパラメータの値が変わった物だけ計算し直す
     if (K.ax === S.ax && K.ay === S.ay) return;
     K.ax = S.ax; K.ay = S.ay;
@@ -836,30 +848,35 @@ export class Puppet {
     }
   }
 
-  // ---------- 体のデフォーマ(rig.json の bodyWarp。道具 tools/kf_body.py が見本から作る)----------
-  // 頭のデフォーマと同じ格子とキー("ax,ay" = 体の向きが -1 / 0 / +1 の時の、格子の点のずれ)。
-  // 体の向き = パラメータ bodyX(S.bx)。首の向きとは別(首を振っても体は回らない。じゅん「常に体も動かすのはちがう / 分けたい」)。この形で動くのは、roles で bodyWarp: true の役(体・紐・首の付け根)だけ。髪は今までの動き(body.angleX)のまま
-  _buildBody() {
-    const B = this.rig.bodyWarp;
-    this.bodyW = null;
-    if (!B) return;
-    const n = (B.cols + 1) * (B.rows + 1) * 2;
-    this.bodyW = {
-      cols: B.cols, rows: B.rows, x0: B.box[0], y0: B.box[1], w: B.box[2] - B.box[0], h: B.box[3] - B.box[1],
-      T: kfTable(B.forms, new Float32Array(n)), cur: new Float32Array(n), bx: NaN, by: NaN, gain: B.gain ?? 1, lag: B.lag || null, out: [0, 0],
-    };
+  // ---------- 体まわりのデフォーマ(rig.json の deformers)----------
+  // 頭のデフォーマと同じ木に入る(親子は parent)。書き方:
+  //   { parent, params, from: "bodyWarp" } = 体の格子(rig.json の "bodyWarp": "body.json"。道具 tools/kf_body.py が見本から作る。体の左右 bodyX・前後 bodyY)
+  //   { parent, params, make: "sway" | "breath" | "follow" } = 値に比例する体の動き。形と強さは、前からの設定をそのまま読む:
+  //       sway   = 体の傾き(body.sway { px, headY, bottomY }: 絵の下の端を止めたまま、上へ行くほど横へ。headY で px)
+  //       breath = 呼吸(breath { px, topY, bottomY }: topY より上は px だけ上へ、bottomY で 0)
+  //       follow = 首振りにつられて体も少し同じ向きへ(body.angleX { px, topY, bottomY })
+  // 体の向きは首の向きとは別のパラメータ(首を振っても体は回らない。じゅん「常に体も動かすのはちがう / 分けたい」)
+  _bodyDeformer(name, d) {
+    const r = this.rig;
+    if (d.from === 'bodyWarp') {
+      const B = r.bodyWarp;
+      if (!B || typeof B !== 'object') throw new Error('deformers.' + name + ': rig.json に bodyWarp が無い');
+      return { type: 'warp', parent: d.parent, params: d.params, box: B.box, cols: B.cols, rows: B.rows, forms: B.forms, gain: B.gain ?? 1 };
+    }
+    const src = { sway: r.body && r.body.sway, breath: r.breath, follow: r.body && r.body.angleX }[d.make];
+    if (!src) throw new Error('deformers.' + name + ': make "' + d.make + '" の元の設定が無い');
+    // 1px の時の形を作り、強さ(px)は毎回設定から読む(_live。画面の調整で px を動かしても効く)。
+    // 形は高さだけで決まる折れ線なので、折れ目(y0)と下の端(y1)に格子の線を置く(箱の上の端は y0 より同じだけ上。そこから上は端と同じ)
+    const y1 = src.bottomY, y0 = d.make === 'sway' ? src.headY : src.topY, top = y0 - (y1 - y0);
+    const f = d.make === 'sway' ? [2, 1, 0] : [1, 1, 0], F = [];
+    for (const v of f) for (let i = 0; i < 2; i++) F.push(d.make === 'breath' ? 0 : v, d.make === 'breath' ? -v : 0);
+    this._live.push({ name, src });
+    return { type: 'warp', parent: d.parent, params: d.params, box: [0, top, this.W, y1], cols: 1, rows: 2, forms: { '1,0': F }, linear: true };
   }
-  // 体の格子が (x, y) の点を動かす量 [dx, dy]。箱の外の点は、いちばん近い箱の端と同じだけ動く
+  // 体の格子が (x, y) の点を動かす量 [dx, dy]。箱の外の点は、いちばん近い箱の端と同じだけ動く。入れ物は使い回す(呼んだ側が先に値を取っておく)
   _bodyShift(x, y, S) {
-    const d = this.bodyW, o = d.out;
-    if (d.bx !== S.bx || d.by !== S.by) { d.bx = S.bx; d.by = S.by; kfEval(d.T, S.bx, S.by, d.cur); }
-    const c = d.cur, u = clamp((x - d.x0) / d.w, 0, 1) * d.cols, v = clamp((y - d.y0) / d.h, 0, 1) * d.rows;
-    const i = Math.min(d.cols - 1, Math.floor(u)), j = Math.min(d.rows - 1, Math.floor(v));
-    const fu = u - i, fv = v - j, a = (j * (d.cols + 1) + i) * 2, b = a + (d.cols + 1) * 2;
-    const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
-    o[0] = (c[a] * w00 + c[a + 2] * w10 + c[b] * w01 + c[b + 2] * w11) * d.gain;
-    o[1] = (c[a + 1] * w00 + c[a + 3] * w10 + c[b + 1] * w01 + c[b + 3] * w11) * d.gain;
-    return o;
+    this._kfSync(S);
+    return warpAt(this.bodyW, x, y, this._bs || (this._bs = [0, 0]));
   }
 
   // 1 点を、デフォーマ D から親へ順に写す。out に [x, y]
@@ -1197,7 +1214,8 @@ export class Puppet {
   // 下の端は動かさない(回すと下の角が持ち上がって、絵の無い所が見える)。揺れもの(髪・紐)を振る元の動きにも入る
   _deformPoint(x, y, c, S, out) {
     this._deformPointBase(x, y, c, S, out);
-    if (S.swayPx) { const B = this.rig.body.sway; out[0] += S.swayPx * Math.max(0, (B.bottomY - out[1]) / (B.bottomY - B.headY)); }
+    // 体の側のアートメッシュ(腕を除く)は、木の根の「体の傾き」で動いているので、ここでは足さない
+    if (S.swayPx && !(c._tree && !c.arm)) { const B = this.rig.body.sway; out[0] += S.swayPx * Math.max(0, (B.bottomY - out[1]) / (B.bottomY - B.headY)); }
     return out;
   }
   _deformPointBase(x, y, c, S, out) {
@@ -1277,6 +1295,11 @@ export class Puppet {
         x += webShift(x, y, J, S.v[sd === 'r' ? 'armR_shoulder' : 'armL_shoulder']);
       }
     }
+    // 体の側のアートメッシュ(服・紐): 親のデフォーマの木だけで動く(体の左右・前後 → 首振りにつられる分 → 呼吸 → 体の傾き)
+    if (c._tree && !c.arm) {
+      this._kfSync(S);
+      return treePoint(x, y - (r.body?.liftY || 0), c._tree, out);
+    }
     // 腕(F39): 肩 → 肘 → 手首を回してから、肩の高さの体の動き(呼吸・angleX)に固いまま乗せる(腕の中で体の動きの量を変えない = 部品がゆがまない)
     if (c.arm && r.arms) {
       const sd = c.arm.side, J = r.arms[sd], V = S.v, P = sd === 'r' ? 'armR_' : 'armL_';
@@ -1285,7 +1308,7 @@ export class Puppet {
       const sy = J.shoulder[1];
       // 腕は肩の点の体の動きに固いまま乗る。ただし下ろしている時(肩と肘が 0 に近い時)は、腕も体の一部として体の格子の形で動く
       // (固いままだと、胴との境目で動く量が違って、すき間が開く)。上げていくと 25 度で固い動きに切り替わる
-      const bs = this.bodyW && c.bodyWarp ? this._bodyShift(J.shoulder[0], sy, S) : null;
+      const bs = this.bodyW && c._tree ? this._bodyShift(J.shoulder[0], sy, S) : null;
       if (BA) out[0] += S.ax * BA.px * clamp((BA.bottomY - sy) / (BA.bottomY - BA.topY), 0, 1);
       if (bs) {
         const sdx = bs[0], sdy = bs[1];          // 肩の点の動き(_bodyShift は同じ入れ物を使い回すので、先に取っておく)
@@ -1317,11 +1340,11 @@ export class Puppet {
     // 首(roles の bodyLean: [あごの下の高さ, 付け根の高さ]): 体の向きの分は、付け根の動きを、あごの下から付け根へまっすぐ配る(首全体がなだらかに傾く)。
     // 配らないと、頭について行く上の方は動かず、下の方だけが大きくずれて、首が根元で折れて見える(F40「体だけ動かすと首ら辺に違和感」)
     let leanX = 0, leanY = 0;
-    if (this.bodyW && c.bodyWarp) {
-      if (c.bodyLean) {
+    if (this.bodyW && c.bodyLean) {
+      {
         const bs = this._bodyShift(x, Math.max(y, c.bodyLean[1]), S), t = clamp((y - c.bodyLean[0]) / (c.bodyLean[1] - c.bodyLean[0]), 0, 1);
         leanX = bs[0] * t; leanY = bs[1] * t;
-      } else { const bs = this._bodyShift(x, y, S); bx += bs[0]; by += bs[1]; }
+      }
     }
     // cubism.parts の body: true(垂れた後ろ髪など): 頭について行かない所にも、キーフォームの動きをそのまま足す
     if (c._kfBody && !S.legacy) {

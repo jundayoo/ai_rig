@@ -102,3 +102,13 @@ test('はみ出し: 親がワープの子の箱が、親の箱から出ている
   const o = overflow(T);
   assert.deepEqual(o, [{ name: 'c', parent: 'p', left: 10, top: 0, right: 0, bottom: 30 }]);
 });
+
+test('linear: 値に比例して動く(±1 の外でも止まらない)。付けないと ±1 で止まる', () => {
+  const def = (linear) => ({ w: { type: 'warp', box: [0, 0, 100, 100], cols: 2, rows: 2, params: ['breath', null], linear, forms: { '1,0': moveForm(0, -6) } } });
+  const A = buildTree(def(true)), B = buildTree(def(false));
+  syncTree(A, read({ breath: 1.5 })); syncTree(B, read({ breath: 1.5 }));
+  near(treePoint(30, 40, A.byName.w, [0, 0]), [30, 31]);
+  near(treePoint(30, 40, B.byName.w, [0, 0]), [30, 34]);
+  syncTree(A, read({ breath: -0.5 }));
+  near(treePoint(30, 40, A.byName.w, [0, 0]), [30, 43]);
+});

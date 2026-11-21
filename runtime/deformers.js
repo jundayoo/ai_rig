@@ -14,6 +14,7 @@
 //   warp     { parent, params: [横のパラメータ, 縦のパラメータ], box: [x0, y0, x1, y1], cols, rows, forms: { "a,b": [格子の点ごとのずれ dx, dy, …] }, gain }
 //   rotation { parent, params, pivot: [x, y], forms: { "a,b": { angle(度。時計回りが +), dx, dy, scale } }, attach }
 //   params を省くと ["angleX", "angleY"](首の向き)。forms のキー "a,b" は、その 2 つのパラメータが -1 / 0 / +1 の時の形
+//   linear: true(ワープだけ)= キーの間を pchip でつながず、値 × 「+1 の時の形」で動かす(±1 の外でも止まらない。呼吸・体の傾きのような、値に比例する動き)
 //   attach: "deform" = 親がワープでも、点ごとに変形する(公式と違う。前からの見た目を変えないための逃げ道。使う所は道具 tree が一覧に出す)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -91,6 +92,7 @@ export function buildTree(defsJson) {
       byName[name] = {
         name, type: 'warp', params, cols: d.cols, rows: d.rows, x0: d.box[0], y0: d.box[1], w: d.box[2] - d.box[0], h: d.box[3] - d.box[1], gain: d.gain ?? 1,
         T: kfTable(d.forms, new Float32Array(n)), cur: new Float32Array(n), px: NaN, py: NaN, parent: null,
+        linear: d.linear ? [Float32Array.from((d.forms || {})['1,0'] || new Array(n).fill(0)), Float32Array.from((d.forms || {})['0,1'] || new Array(n).fill(0))] : null,
       };
     }
   }
@@ -111,6 +113,7 @@ export function syncTree(tree, read) {
     const a = read(d.params[0]) || 0, b = read(d.params[1]) || 0;
     if (d.px === a && d.py === b) continue;
     d.px = a; d.py = b;
+    if (d.linear) { const [X, Y] = d.linear, c = d.cur; for (let i = 0; i < c.length; i++) c[i] = a * X[i] + b * Y[i]; continue; }
     kfEval(d.T, a, b, d.cur);
     if (d.type === 'rotation') { const t = d.cur[0] * Math.PI / 180; d.cos = Math.cos(t); d.sin = Math.sin(t); }
   }
