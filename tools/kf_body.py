@@ -229,8 +229,18 @@ def cmd_check(a):
             for name, v in [("front", 0), ("turn", ax), ("other", -ax)]:
                 await pg.pose("body", {"bodyX": v}, pre=only)
                 shots[name] = np.asarray((await pg.shot("body", bg=(0, 0, 0, 0))).convert("RGBA"))[:, :, 3] >= 128
-            return front, turn, other, shots
-    front, turn, other, shots = asyncio.run(run())
+            # 首のつなぎ目: 首の層の縁と、その下の体の肌(首の横の影のあたり)が、同じだけ動くか
+            join = None
+            if src.get("neckJoin"):
+                jn = [["neck", x, y] for x, y in src["neckJoin"]]; jt = [[layer, x, y] for x, y in src["neckJoin"]]
+                vals = []
+                for v in (ax, -ax):
+                    n0, n1 = await pg.points("body", jn, {}), await pg.points("body", jn, {"bodyX": v})
+                    t0, t1 = await pg.points("body", jt, {}), await pg.points("body", jt, {"bodyX": v})
+                    vals.append([(n1[i][0] - n0[i][0]) - (t1[i][0] - t0[i][0]) for i in range(len(jn))])
+                join = vals
+            return front, turn, other, shots, join
+    front, turn, other, shots, join = asyncio.run(run())
     # (1) 見本との差: 式を見本と同じ角度(refAngle)まで回した時の横の動き − 見本の横の動き(奥行きの地図が見本を説明できているか)
     print(f"見本との差(体を {src['refAngle']} 度まで回した式の横の動き − 見本の横の動き。px。左右をならした地図なので、見本の左右の違いの分は残る):")
     # 回す軸の置き場所(axisDepth)は、体の全部を同じだけ横へずらすのと同じなので、差の中央値(全体のずれ)を引いてから比べる
@@ -271,6 +281,11 @@ def cmd_check(a):
         ok = ar > 0.4 and w0 > 0.55 and w1 < 1.6 and h0 > 0.9 and h1 < 1.1
         bad += not ok
         print(f"網 {k}: 升の面積の比の最小 {ar:.2f}(0.4 より上)・升の幅の比 {w0:.2f}〜{w1:.2f}(0.55〜1.6)・升の高さの比 {h0:.2f}〜{h1:.2f}(0.9〜1.1。縦につぶさない){'' if ok else ' ← 外れ'}")
+    if join:
+        worst = max(abs(v) for row in join for v in row)
+        ok = worst <= 2.5
+        bad += not ok
+        print(f"首のつなぎ目(首の層の縁 − その下の体の肌 の横のずれ。体を左右に振り切った時): いちばん大きいずれ {worst:.1f}px(合格 2.5px まで。大きいと、首の線と肩の肌の間に段ができる){'' if ok else ' ← 外れ'}")
     # すき間: 体の層だけを描いた絵で、細いひび(幅 8px までのすき間。絵の外へつながっていても数える)を数え、正面より増えた分を見る
     from scipy import ndimage as ndi
     y0 = src["box"][1]
