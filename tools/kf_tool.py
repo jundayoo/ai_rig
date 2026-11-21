@@ -896,9 +896,12 @@ async def build(args):
             mirror = lambda F: F[:, ::-1] * [-1, 1]
             S = (A + mirror(B)) / 2
             o["forms"]["1,0"] = [round(float(v), 2) for v in S.ravel()]; o["forms"]["-1,0"] = [round(float(v), 2) for v in mirror(S).ravel()]
-    # 斜めのキー: 目標の動画から取り出した「足し合わせとの差」を足す(goal_keys.json がある時)
+    # 斜めのキー: 斜めの見本(refs.diag)がある向きは、見本から直接解く。見本の無い向きは、目標の動画から取り出した「足し合わせとの差」を足す
+    # (goal_keys.json がある時だけ。どちらも無い向きは 2 軸の足し合わせのまま)。
+    # 前は、この段まるごとが goal_keys.json のある時だけ動いた = 動画の解析をしていないキャラでは、斜めの見本があっても黙って飛ばされていた
     diag_lms = []
-    if GOALF.exists() and src.get("goal", {}).get("use", True):
+    have_goal = GOALF.exists() and src.get("goal", {}).get("use", True)
+    if have_goal or any(key in refs for key in DIAG):
         axis_forms = {name: dict(o["forms"]) for name, o in out["deformers"].items()}
         for key in DIAG:
             lock_p = {l["name"]: l["p"] for l in lms if "房の内側の線(目の高さ)" in l["name"]}
@@ -909,6 +912,9 @@ async def build(args):
                 print(f"斜め {KEY_NAME[key]}: 頭の動く量 = 横のキー × {inf['rx']:.2f} + 縦のキー × {inf['ry']:.2f}(見本の目の真ん中の動き {inf['見本の目の真ん中の動き']}・横のキー {inf['横のキー']}・縦のキー {inf['縦のキー']})")
                 for name, f in forms.items(): out["deformers"][name]["forms"][key] = f
                 diag_lms += [{"name": i["name"], "layer": i["layer"], "p": i["p"], "key": key, "q": i["q"], "w": i["w"], "pin": i.get("pin", False), "fromRef": i["abs"] is not None} for i in items]
+                continue
+            if not have_goal:
+                print(f"斜め {KEY_NAME[key]}: 斜めの見本も、動画の差(goal_keys.json)も無い → 2 軸の足し合わせのまま")
                 continue
             items = diag_items(src, info, g, lms, key)
             for name, f in solve_diag(src, key, axis_forms, items, lock_p).items(): out["deformers"][name]["forms"][key] = f
