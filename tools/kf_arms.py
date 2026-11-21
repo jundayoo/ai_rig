@@ -13,7 +13,7 @@
   cut:      部品の絵を書く(layers/arm_*.png・hand_*.png・topwear.png)+ model.json にレイヤー・rig.json に arms(関節)と layers を足す
             --debug 絵.png で、切る線と関節を重ねた絵を出す
   rest --rev 版:  腕を下ろした姿が、腕を付ける前の版(BASE)と同じ絵か。つなぎ目の円と、描き足した所(腕の下の端)は外して測る。外れ = 終了コード 1
-  seams --rev 版 [--selftest]: 肩・肘をいろんな角度に回して、つなぎ目の太さ(2 つの部品がどれだけ太くつながっているか)とひび(細いすき間)を測る。外れ = 終了コード 1。
+  seams --rev 版 [--selftest]: 肩・肘をいろんな角度に回して、つなぎ目の太さ(2 つの部品がどれだけ太くつながっているか)と穴(布に囲まれた透明な点)を測る。外れ = 終了コード 1。
                  --selftest は片方の部品を消して、外れが出ることを確かめる
   shape: 袖の形(肩の角度ごとの 下の縁・上の縁)を見本から測って rig.json の arms.<側>.shape に書く
   refs --rev 版 [--out 絵]: 角度ごとの見本(arms.src.json の refs)と、同じ角度にした今の腕を比べる(服の輪郭の重なり・ずれ・足りない所・肩の線・手の位置)
@@ -230,39 +230,41 @@ def cut(a):
         ca, ea = cur_part[..., 3:4] * (1 - wy[..., None]), ext_arm[..., 3:4] * wy[..., None]
         mix = np.dstack([(cur_part[..., :3] * ca + ext_arm[..., :3] * ea) / np.maximum(ca + ea, 1e-6), (ca + ea)[..., 0]])
         arm = np.where(band[..., None], mix, arm)
-        # --- 肩: 肩の点を通って腕の向きに直角な線より先 + 肩のまわりの円だけを腕にする(円より外の肩の上は胴に残す)。
-        #     肘と同じ「円で重ねる」形。腕を回しても、付け根は円のまま = すき間も欠けも出ない。円の中は線の内側(胴の側)の点も腕に入れる
+        # --- 肩: 袖の付け根は、肩の点より blend + 12px 手前(付け根側)まで袖に入れる。そこは回らない所(動かす側の blend の外)なので、
+        #     袖の端が胴と同じ絵のまま重なり、腕を回しても端が見えない。肩のまわりの円の中は、切る線の内側(胴の側)の点も袖に入れる(回る時にすき間を作らない)。
+        #     円の中でも、フードの下の縁より上(hoodY より上で線の内側)は入れない(フードのかけらが腕と一緒に回らないように)
         us = (el - sh) / np.linalg.norm(el - sh)
         ts = (XX - sh[0]) * us[0] + (YY - sh[1]) * us[1]
         ds = np.hypot(XX - sh[0], YY - sh[1])
         rs = S["shoulderR"]
-        far = float(ds[(np.abs(ts) < 1) & (arm[..., 3] > 127)].max())
-        print(f"肩 {s}: 切る線の端まで {far:.0f}px / 円の半径 {rs}px" + ("" if far <= rs - 1 else "  ← 円が小さい(回すとすき間が開く)"))
-        if far > rs - 1: sys.exit(1)
-        # 円の中でも、フードの下の縁より上(切る線の最初の区間 = hoodY より上で、線の内側)は腕に入れない(フードのかけらが腕と一緒に回らないように)
-        disc = cur.copy(); disc[..., 3] *= np.clip((rs - ds) / 1.5 + 0.5, 0, 1) * (YY < b0) * np.maximum(side, YY > S["hoodY"])
-        arm[..., 3] *= np.clip(ts / 1.5 + 0.5, 0, 1)
-        arm = np.where((disc[..., 3] > arm[..., 3])[..., None], disc, arm)
-        arm_bin |= arm[..., 3] > 127
-        # --- 上腕・前腕に分ける: 肘を通って腕の向きに直角な線 + 肘のまわりの円(重なり)
-        u = (wr - sh) / np.linalg.norm(wr - sh)
-        t = (XX - el[0]) * u[0] + (YY - el[1]) * u[1]
-        d = np.hypot(XX - el[0], YY - el[1])
-        r = S["elbowR"]
-        far = float(d[(np.abs(t) < 1) & (arm[..., 3] > 127)].max())
-        print(f"肘 {s}: 切る線の端まで {far:.0f}px / 円の半径 {r}px" + ("" if far <= r - 1 else "  ← 円が小さい(曲げるとすき間が開く)"))
-        if far > r - 1: sys.exit(1)
-        up, fo = arm.copy(), arm.copy()
-        up[..., 3] *= np.clip(np.maximum(-t, r - d) / 1.5 + 0.5, 0, 1)
-        fo[..., 3] *= np.clip(np.maximum(t, r - d) / 1.5 + 0.5, 0, 1)
+        arm[..., 3] *= np.clip((ts + S["blend"]["shoulder"] + 12) / 1.5 + 0.5, 0, 1)
+        # 袖の付け根の下敷き: 肩の点のまわり(shoulderR + 15px)を、布の色 1 色で埋めて袖の絵の下に敷く。上腕側の袖は胴の後ろに描くので、
+        # 下ろした姿では胴とフードに隠れて見えない(今の絵の輪郭の内側だけに置く)。腕を上げた時に、フードと袖の間から地が細く見えるのを防ぐ
+        dark = (arm[..., 3] > 250) & (arm[..., :3].max(-1) < 110)
+        col = np.median(arm[..., :3][dark], axis=0)
+        # フードの側(肩の点より付け根側)は広く(shoulderR + 100px): 袖の絵の透明な所が、回した時にフードの下から出てくると穴になる
+        root = ((ds < rs + 15) | ((ds < rs + 100) & (ts < 55))) & ndi.binary_erosion(cur_a > 0.5, iterations=2) & (YY < b0)
+        under = np.dstack([np.broadcast_to(col, (HX, W, 3)).copy(), ndi.gaussian_filter(root.astype(np.float32), 0.8) * 255])
+        under[..., 3] *= ndi.binary_dilation(root, iterations=1)
+        arm_bin |= arm[..., 3] > 127                                           # 胴から抜くのは袖の絵の所だけ(下敷きの所は胴に残す)
+        arm = over(under, arm)
+        # --- 袖は 1 枚のまま(上腕と前腕に分けない。動かす側が肩と肘のまわりでなめらかに曲げる = 継ぎ目が無い)
         # 輪郭の半透明の点に残る明るい色(元の絵で髪や地と混ざった色)を、いちばん近い中の布の色にする。
         # 下ろした姿では髪の上なので目立たないが、腕を上げて黒い袖や胴に重なると、点々の明るい線に見える
         core = (arm[..., 3] > 250) & (lum(arm[..., :3]) < 110)
         idx = ndi.distance_transform_edt(~core, return_distances=False, return_indices=True)
         fringe = (arm[..., 3] > 0) & (arm[..., 3] <= 250) & (lum(arm[..., :3]) > 70) & (ndi.distance_transform_edt(~core) <= 3)
-        for part in (up, fo):
-            part[..., :3][fringe] = arm[..., :3][idx[0][fringe], idx[1][fringe]]
+        arm[..., :3][fringe] = arm[..., :3][idx[0][fringe], idx[1][fringe]]
+        # 描く順のために、肘の線で 2 枚に分ける(上腕側 → 手 → 前腕側の順に描く。深く曲げた時、前腕が上腕の上に重なる)。
+        # 動かす側は 2 枚とも同じ「1 枚の袖」の曲げ方(seg 'sleeve')なので、分け目はどの角度でもぴったり重なる = 継ぎ目にならない。
+        # 上腕側は分け目の 10px 先まで絵を持ち、前腕側は分け目から 6px でぼかして入る(下に同じ絵があるので透けない)
+        fx_, fy_ = wr - el; fl = float(np.hypot(fx_, fy_))
+        se = ((XX - el[0]) * fx_ + (YY - el[1]) * fy_) / fl
+        up, fo = arm.copy(), arm.copy()
+        up[..., 3] *= np.clip((10 - se) / 1.5 + 0.5, 0, 1)
+        fo[..., 3] *= np.clip(se / 6, 0, 1)
         layers[f"arm_upper-{s}"] = up; layers[f"arm_fore-{s}"] = fo
+        r = S["elbowR"]
         # --- 下ろした手: 描き足した絵の肌(白でも髪でもない所)。袖口の中へ手首を延ばす
         hb = np.zeros((HX, W), bool); x0, y0, x1, y1 = S["handBox"]; hb[y0:y1, x0:x1] = True
         hair = is_hair(ext)
@@ -304,20 +306,17 @@ def cut(a):
             w = cv2.warpAffine(pm, M, (W, HX), flags=cv2.INTER_AREA, borderValue=(0, 0, 0, 0))
             w[..., :3] = w[..., :3] / np.maximum(w[..., 3:4] / 255, 1e-6)
             layers[f"hand_{hname}-{s}"] = w
-        joints[s] = {"shoulder": S["shoulder"], "elbow": S["elbow"], "wrist": S["wrist"], "elbowR": r, "shoulderR": S["shoulderR"]}
+        joints[s] = {"shoulder": S["shoulder"], "elbow": S["elbow"], "wrist": S["wrist"], "elbowR": r, "shoulderR": S["shoulderR"], "blend": S["blend"]}
 
     # --- 胴: 今の絵から袖を抜く。切る線の近く 3px は残す(下ろした姿で袖の縁のぼかしの下が今の絵のままになる)
     non_arm = (cur_a > 0.5) & ~arm_bin
     keep = non_arm | (ndi.binary_dilation(non_arm, iterations=3) & (cur_a > 0))
-    torso = cur.copy(); torso[..., 3] *= keep
-    # 袖の下に隠れる肩: 腕を抜いた胴の絵の黒い布。今の絵の輪郭より 4px 内側だけ(下ろした姿の輪郭から透けない)
-    g = torso_gen[..., :3]
-    gdark = ndi.binary_opening(g.max(-1) < 125, iterations=2)
-    seed = np.zeros((HX, W), bool); seed[690:710, 470:490] = True
-    cap = keep_cc(gdark, seed) & arm_bin & ndi.binary_erosion(cur_a > 0.5, iterations=4) & ~keep & (YY < 960)
-    capimg = np.dstack([g, ndi.gaussian_filter(cap.astype(np.float32), 0.7) * 255])
-    capimg[..., 3] *= ndi.binary_dilation(cap, iterations=1)
-    torso = over(capimg, torso)
+    # 胴の切り口は、腕を上げると見える輪郭になるので、1px ほどぼかす(切りっぱなしだとギザギザに見える)
+    soft = np.clip(ndi.gaussian_filter(keep.astype(np.float32), 0.8) * 1.6 - 0.3, 0, 1)
+    cutzone = ndi.binary_dilation(arm_bin, iterations=4)                        # ぼかすのは袖との切り口だけ(胴のもともとの輪郭は変えない)
+    torso = cur.copy(); torso[..., 3] *= np.where(cutzone, soft, keep.astype(np.float32))
+    # 胴には、袖の下に隠れる肩を描き足さない: 上腕側の袖は胴の後ろに描くので、胴(フードと胴の縁)がそのまま袖の付け根を隠す。
+    # 腕を上げても、袖は胴の後ろから出てくる形になり、フードとの間にすき間ができない
 
     # --- 書く
     m = json.loads((MODEL / "model.json").read_text())
@@ -325,13 +324,15 @@ def cut(a):
     Image.fromarray(np.uint8(np.clip(torso[tw["y"]:tw["y"] + tw["h"], tw["x"]:tw["x"] + tw["w"]], 0, 255).round()), "RGBA").save(MODEL / tw["file"])
     m["layers"] = [l for l in m["layers"] if not l["name"].startswith(("arm_", "hand_"))]
     order = [f"arm_upper-{s}" for s in SIDES] + [f"hand_{h}-{s}" for s in SIDES for h in HANDS] + [f"arm_fore-{s}" for s in SIDES]
-    at = next(i for i, l in enumerate(m["layers"]) if l["name"] == C["after"]) + 1
-    new = []
-    for n in order:
-        e = crop_save(layers[n], "layers/" + n.replace("-", "_") + ".png")
-        new.append({"name": n, **e, "visible": True, "opacity": 1.0})
-        print(f"{n}: {e['x']},{e['y']} {e['w']}x{e['h']}")
-    m["layers"][at:at] = new
+    # 重ね順: 上腕側の袖は胴の後ろ(afterUpper のすぐ上)、手と前腕側の袖は胴と紐の前(after のすぐ上)
+    for names, key in ((order[:len(SIDES)], "afterUpper"), (order[len(SIDES):], "after")):
+        at = next(i for i, l in enumerate(m["layers"]) if l["name"] == C[key]) + 1
+        new = []
+        for n in names:
+            e = crop_save(layers[n], "layers/" + n.replace("-", "_") + ".png")
+            new.append({"name": n, **e, "visible": True, "opacity": 1.0})
+            print(f"{n}: {e['x']},{e['y']} {e['w']}x{e['h']}")
+        m["layers"][at:at] = new
     (MODEL / "model.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n")
     rig = json.loads((MODEL / "rig.json").read_text())
     for s2 in SIDES:                                                            # 袖の形(shape。道具 shape が書く)は残す
@@ -340,12 +341,18 @@ def cut(a):
     rig["arms"] = joints
     rig["_armsDoc"] = ("腕の関節(下ろした姿の位置。絵から測った。元は arms.src.json、道具 kf_arms.py cut が書く)。shoulder/elbow/wrist = 回す中心、"
                        "elbowR/shoulderR = つなぎ目の重なりの半径(点検 kf_arms.py seams が見る円)。"
-                       "重ね順: 上腕 → 手 → 前腕(袖口が手首を隠す)。全部 胴の上・紐の上(下ろした姿は今の絵と同じ)")
+                       "blend = 袖をなめらかに曲げる幅(関節から前後この px の間で、回る量を 0 → 全部)。"
+                       "袖は 1 枚の布として曲げる(layers の arm.seg = sleeve。継ぎ目が無い)。絵は描く順のために肘の線で 2 枚(arm_upper = 上腕側、arm_fore = 前腕側)に分けてあるが、"
+                       "2 枚とも同じ曲げ方なので分け目はいつも重なる。重ね順: 上腕側の袖(胴の後ろ = 胴とフードの縁が袖の付け根を隠す)→ 胴 → 紐 → 手 → 前腕側の袖(袖口が手首を隠す・曲げると前腕が胴と上腕の前)")
     for n in order:
-        seg = "hand" if n.startswith("hand_") else n.split("-")[0].split("_")[1]
+        seg = "hand" if n.startswith("hand_") else "sleeve"                    # 上腕側・前腕側とも、同じ 1 枚の袖として曲げる
         arm = {"side": n[-1], "seg": seg}
         if seg == "hand": arm["hand"] = n.split("-")[0].split("_")[1]
         rig["layers"][n] = {"role": "body", "arm": arm}
+        if seg == "sleeve": rig["layers"][n]["cell"] = 8                        # なめらかに曲げるので、格子を細かく
+    for n in list(rig["layers"]):
+        if n.startswith("arm_sleeve-"): del rig["layers"][n]
+    for f in (MODEL / "layers").glob("arm_sleeve_*.png"): f.unlink()
     (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
     if a.debug:
         from PIL import ImageDraw
@@ -432,7 +439,7 @@ def seams(a):
     (全部描くと、後ろ髪などに隠れたすき間を見逃す)。
       つなぎ目の太さ = 2 つの部品のそれぞれ奥の点(部品の真ん中)が、形を何 px 細らせるまでつながっているか × 2。
                        片方の部品が無い・すき間で切れている・細い首でしかつながっていない、のどれでも小さくなる
-      ひび           = 関節のまわり(重なりの円の 1.3 倍)で、形の細いすき間(幅 10px まで)を埋めた時に増える点の数
+      穴             = 関節のまわり(重なりの円の 1.3 倍)で、布に囲まれた透明な点の数(部品の間・折れた布の中に開いた穴)
     肘の中身は肘の角度だけ、肩の中身は肩の角度だけで決まるので、関節ごとにその角度だけ回す(呼吸・首振り・前腕の縮みありも)。
     --selftest: 片方の部品を消して流し、外れが出ることを確かめる(出なければ点検が壊れている)"""
     import asyncio
@@ -441,8 +448,9 @@ def seams(a):
     Page = _page()
     only = getattr(a, "only", None)
     body = ({}, {"breath": 1}, {"angleX": 1}, {"angleX": -1}, {"angleX": 1, "angleY": 1})
-    # ひびの線: 関節を横切るひび(幅 3px × 腕の太さ 100px)なら 300 点。部品が出会う角の小さなへこみ(10px 四方ほど)は 100 点まで許す
-    MIN_BRIDGE, MAX_CRACK, HALF = 60, 100, 280
+    # 穴 = 布に囲まれた透明な点(部品の間や、折れた布の中に開いた穴)。袖がフードや上腕と出会う角・曲げた肘の内側の折れ目は、
+    # 外へ開いた「形としてのへこみ」なので数えない(細いすき間を埋めて数える形は、浅い角の線まで数えてしまった)
+    MIN_BRIDGE, MAX_CRACK, HALF = 60, 10, 280
 
     async def run(drop=None):
         bad, info = [], []
@@ -471,7 +479,7 @@ def seams(a):
                 YY, XX = np.mgrid[0:2 * HALF, 0:2 * HALF]
                 near = np.hypot(XX - HALF, YY - HALF) <= R * 1.3
                 st = ndi.generate_binary_structure(2, 2)
-                crack = int((ndi.binary_closing(U, st, iterations=5) & ~U & near).sum())
+                crack = int((ndi.binary_fill_holes(U) & ~U & near).sum())
                 return bridge, crack
             for s in SIDES:
                 Pn = "arm" + s.upper() + "_"; J = rig["arms"][s]
@@ -487,7 +495,7 @@ def seams(a):
                             lo_b, hi_c = min(lo_b, bridge), max(hi_c, crack)
                             if bridge < MIN_BRIDGE or crack > MAX_CRACK:
                                 bad.append((f"{key}-{s} {P}", bridge, crack))
-                    info.append(f"{key}-{s} 太さ {lo_b}px〜・ひび 最大 {hi_c}")
+                    info.append(f"{key}-{s} 太さ {lo_b}px〜・穴 最大 {hi_c}")
             await pg.ev(RESTORE_JS)
         return bad, info
     rig = json.loads((MODEL / "rig.json").read_text())
@@ -500,8 +508,8 @@ def seams(a):
         return 0 if ok else 1
     bad, info = asyncio.run(run())
     print("seams: " + " / ".join(info))
-    print(f"seams: 外れ {len(bad)} 姿(合格の線: つなぎ目の太さ {MIN_BRIDGE}px 以上・ひび {MAX_CRACK} 点以下)")
-    for P, b, c in bad[:12]: print(f"   {P}: 太さ {b}px・ひび {c}")
+    print(f"seams: 外れ {len(bad)} 姿(合格の線: つなぎ目の太さ {MIN_BRIDGE}px 以上・穴 {MAX_CRACK} 点以下)")
+    for P, b, c in bad[:12]: print(f"   {P}: 太さ {b}px・穴 {c}")
     return 1 if bad else 0
 
 

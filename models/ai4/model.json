@@ -18,6 +18,26 @@
    "opacity": 1.0
   },
   {
+   "name": "arm_upper-r",
+   "file": "layers/arm_upper_r.png",
+   "x": 189,
+   "y": 418,
+   "w": 268,
+   "h": 458,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "arm_upper-l",
+   "file": "layers/arm_upper_l.png",
+   "x": 511,
+   "y": 418,
+   "w": 266,
+   "h": 459,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "topwear",
    "file": "layers/topwear.png",
    "x": 174,
@@ -44,26 +64,6 @@
    "y": 529,
    "w": 38,
    "h": 223,
-   "visible": true,
-   "opacity": 1.0
-  },
-  {
-   "name": "arm_upper-r",
-   "file": "layers/arm_upper_r.png",
-   "x": 191,
-   "y": 536,
-   "w": 152,
-   "h": 384,
-   "visible": true,
-   "opacity": 1.0
-  },
-  {
-   "name": "arm_upper-l",
-   "file": "layers/arm_upper_l.png",
-   "x": 625,
-   "y": 536,
-   "w": 149,
-   "h": 384,
    "visible": true,
    "opacity": 1.0
   },
@@ -131,19 +131,19 @@
    "name": "arm_fore-r",
    "file": "layers/arm_fore_r.png",
    "x": 137,
-   "y": 791,
-   "w": 185,
-   "h": 392,
+   "y": 844,
+   "w": 178,
+   "h": 339,
    "visible": true,
    "opacity": 1.0
   },
   {
    "name": "arm_fore-l",
    "file": "layers/arm_fore_l.png",
-   "x": 645,
-   "y": 791,
-   "w": 181,
-   "h": 392,
+   "x": 652,
+   "y": 844,
+   "w": 174,
+   "h": 339,
    "visible": true,
    "opacity": 1.0
   },

@@ -112,3 +112,46 @@ test('脇の布: 左腕は画面の右へ', () => {
   assert.equal(webShift(640, 600, L, 170), 20);
   assert.equal(webShift(620, 600, L, 170), 0);
 });
+
+// ---- 1 枚の袖(seg 'sleeve'): 上腕と前腕を分けず、肩と肘のまわりで回る量を少しずつ変えて、なめらかに曲げる(継ぎ目を作らない)
+const SL = { side: 'r', shoulder: [300, 400], elbow: [300, 700], wrist: [300, 1000], blend: { shoulder: 50, elbow: 60 } };
+const A0 = { shoulder: 0, elbow: 0, wrist: 0 };
+test('袖: 角度 0 なら動かない', () => near(armPoint(280, 650, 'sleeve', SL, A0, [0, 0]), [280, 650]));
+test('袖: 肘から blend より先(手首側)は、固い前腕と同じ所へ行く(手とつながる)', () => {
+  const ang = { shoulder: 30, elbow: 120, wrist: 0 };
+  for (const q of [[300, 770], [270, 900], [330, 1000]]) near(armPoint(q[0], q[1], 'sleeve', SL, ang, [0, 0]), armPoint(q[0], q[1], 'fore', SL, ang, [0, 0]));
+});
+test('袖: 肩と肘の間(どちらの blend にも入らない所)は、固い上腕と同じ', () => {
+  const ang = { shoulder: 70, elbow: 120, wrist: 0 };
+  for (const q of [[300, 500], [270, 600]]) near(armPoint(q[0], q[1], 'sleeve', SL, ang, [0, 0]), armPoint(q[0], q[1], 'upper', SL, ang, [0, 0]));
+});
+test('袖: 肩より付け根側(blend より手前)は動かない = 胴にくっついたまま', () => {
+  near(armPoint(300, 340, 'sleeve', SL, { shoulder: 150, elbow: 0, wrist: 0 }, [0, 0]), [300, 340]);
+  near(armPoint(260, 345, 'sleeve', SL, { shoulder: 150, elbow: 90, wrist: 0 }, [0, 0]), [260, 345]);
+});
+test('袖: 肘の点・肩の点そのものは、その関節を回しても動かない', () => {
+  near(armPoint(300, 700, 'sleeve', SL, { shoulder: 0, elbow: 140, wrist: 0 }, [0, 0]), [300, 700]);
+  near(armPoint(300, 400, 'sleeve', SL, { shoulder: 140, elbow: 0, wrist: 0 }, [0, 0]), [300, 400]);
+});
+test('袖: 肘を曲げても、肘からの距離は変わらない(布が縮まない)', () => {
+  for (const q of [[250, 680], [345, 725], [300, 755]]) {
+    const o = armPoint(q[0], q[1], 'sleeve', SL, { shoulder: 0, elbow: 130, wrist: 0 }, [0, 0]);
+    assert.ok(Math.abs(Math.hypot(o[0] - 300, o[1] - 700) - Math.hypot(q[0] - 300, q[1] - 700)) < 1e-6);
+  }
+});
+test('袖: 継ぎ目が無い(腕に沿って 1px 動いた点は、曲げた後も 6px より離れない。blend の縁でも)', () => {
+  const ang = { shoulder: 110, elbow: 140, wrist: 0, short: 0.5 };
+  for (const x of [250, 300, 350]) {
+    let prev = armPoint(x, 330, 'sleeve', SL, ang, [0, 0]).slice();
+    for (let y = 331; y <= 1000; y++) {
+      const o = armPoint(x, y, 'sleeve', SL, ang, [0, 0]);
+      assert.ok(Math.hypot(o[0] - prev[0], o[1] - prev[1]) < 6, `x=${x} y=${y} で ${Math.hypot(o[0] - prev[0], o[1] - prev[1]).toFixed(1)}px 跳んだ`);
+      prev = o.slice();
+    }
+  }
+});
+test('袖: 前腕の縮み(short)は肘から先だけ・手首の点は手と同じ所へ', () => {
+  const ang = { shoulder: 20, elbow: 100, wrist: 0, short: 0.5 };
+  near(armPoint(300, 1000, 'sleeve', SL, ang, [0, 0]), armPoint(300, 1000, 'hand', SL, ang, [0, 0]));
+  near(armPoint(300, 500, 'sleeve', SL, ang, [0, 0]), armPoint(300, 500, 'upper', SL, ang, [0, 0]));
+});

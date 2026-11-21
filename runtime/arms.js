@@ -53,22 +53,33 @@ export function webShift(x, y, J, angle) {
   return -sg * d * w + 0;       // + 0: −0 を 0 にそろえる
 }
 
-// seg: 'upper'(上腕)| 'fore'(前腕)| 'hand'(手)。J: { side: 'r' | 'l', shoulder, elbow, wrist }。ang: { shoulder, elbow, wrist, short }
+// seg: 'sleeve'(1 枚の袖)| 'hand'(手)| 'upper'(上腕)| 'fore'(前腕)。J: { side: 'r' | 'l', shoulder, elbow, wrist, blend }。ang: { shoulder, elbow, wrist, short }
+// 'sleeve' = 上腕と前腕を分けない 1 枚の袖。肩と肘のまわりで、回る量を少しずつ変える(J.blend.shoulder / elbow = 関節から前後この px の間で 0 → 全部)。
+//   関節からの距離は変えずに回る向きだけ変わるので、布は縮まずにしなる。別々の部品を重ねないので継ぎ目が無い。
+//   肩より付け根側は回らない = 袖の付け根は胴にくっついたまま。肘より先は固い前腕と同じ所へ行く = 手とつながる
+// 'upper' / 'fore' = 固い部品として回す(手・点検・古い形のため)
 export function armPoint(x, y, seg, J, ang, out) {
   // 画面の座標は y が下向き = rot の + は見た目で時計回り。右腕は +、左腕は −
   // 下ろした姿の座標のまま 手首 → 肘 → 肩 の順に回す(先の関節から回すと、親の回転に子がついて行く)
   const s = J.side === 'l' ? -1 : 1, p = [x, y];
   if (J.shape && seg !== 'hand') shapeWarp(x, y, J, ang.shoulder, p);     // 袖の形(回す前の座標で)
   if (seg === 'hand') rot(p, J.wrist, s * ang.wrist);
+  const fx = J.wrist[0] - J.elbow[0], fy = J.wrist[1] - J.elbow[1], f2 = fx * fx + fy * fy;      // 前腕の軸(肘 → 手首)
+  const af = ((p[0] - J.elbow[0]) * fx + (p[1] - J.elbow[1]) * fy) / f2;                          // 肘から手首へ何割か(回す前)
+  let we = 1, ws = 1;
+  if (seg === 'sleeve') {
+    const B = J.blend, ux = J.elbow[0] - J.shoulder[0], uy = J.elbow[1] - J.shoulder[1], ul = Math.hypot(ux, uy);
+    we = sstep(-B.elbow, B.elbow, af * Math.sqrt(f2));
+    ws = sstep(-B.shoulder, B.shoulder, ((p[0] - J.shoulder[0]) * ux + (p[1] - J.shoulder[1]) * uy) / ul);
+  }
   // short(0〜1): 前腕がこちら(見ている人の方)へ向いて短く見える分。前腕は肘 → 手首の向きにだけ縮め、手は形を変えずに手首について行く。
   // 腕を上げる途中で入れると、手が体の近くを通って上がる(入れないと、前腕が真横へ大きく振れて画面の外へ出る)
   if (ang.short && seg !== 'upper') {
-    const ux = J.wrist[0] - J.elbow[0], uy = J.wrist[1] - J.elbow[1], n2 = ux * ux + uy * uy;
-    const a = seg === 'hand' ? 1 : ((p[0] - J.elbow[0]) * ux + (p[1] - J.elbow[1]) * uy) / n2;
-    p[0] -= ang.short * a * ux; p[1] -= ang.short * a * uy;
+    const a = seg === 'hand' ? 1 : seg === 'sleeve' ? Math.max(0, af) : af;
+    p[0] -= ang.short * a * fx; p[1] -= ang.short * a * fy;
   }
-  if (seg !== 'upper') rot(p, J.elbow, s * ang.elbow);
-  rot(p, J.shoulder, s * ang.shoulder);
+  if (seg !== 'upper') rot(p, J.elbow, s * ang.elbow * we);
+  rot(p, J.shoulder, s * ang.shoulder * ws);
   out[0] = p[0]; out[1] = p[1];
   return out;
 }
