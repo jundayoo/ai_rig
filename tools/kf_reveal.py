@@ -29,6 +29,8 @@
 使い方(R = uv run -q --with websockets --with pillow --with numpy --with scipy python):
   R tools/kf_reveal.py map [--model ai4] [--out 絵を置く場所] [--hide レイヤー名]      # 表と、部品ごとの絵(見えてくる所を赤で)
     --hide = その部品を消して測る(道具の試し: 消した部品の下に、透けや新しく見える所が出るはず)
+    --crops フォルダ [--max 12] = 目で見る係に渡す切り抜きを作る: 姿ごとに「動かすと見えてくる所」がいちばん多い 180px の窓を選び、多い順に max 枚(同じ場所の重なりは除く)を
+            4 倍(720px)で c1.png, c2.png, … に書く。どの姿のどこかは index.json に(係には見せない)。係への頼み方は docs/look_prompt.md
   R tools/kf_reveal.py judge [--model ai4] [--out 絵を置く場所] [--selftest]        # map に加えて、見つけた所の良し悪しを判定する
     --json ファイル = 判定の結果を書き出す(埋める道具 kf_fill.py が読む): 部品ごとの、見えてくる切り口の点 [x, y, 種類, 外向き nx, ny](部品の絵の座標。種類 1 = 目立たない・2 = 色の段・3 = 外が背景)と、
                  透けを埋める部品(いちばん下に描く部品)の絵の上での、透けの場所の点
@@ -172,7 +174,7 @@ async def cmd_map(a):
                 x = np.round(P[:, 0]).astype(int); y = np.round(P[:, 1]).astype(int); ok = (x >= 0) & (x < W) & (y >= 0) & (y < H)
                 M[y[ok], x[ok]] = True
             return ndi.binary_dilation(M, iterations=10)
-        hole_rows = []; natural_rows = []
+        hole_rows = []; natural_rows = []; windows = []          # windows: 目で見る係に渡す切り抜きの候補 (見えてくる点の数, 姿, 値, 箱, 絵)
         JUDGE = a.cmd == "judge"
         hole_tex = set()          # 透けの場所を、いちばん下に描く部品(names[0])の絵の座標に戻した点
         for pname, vals in POSES:
@@ -199,6 +201,20 @@ async def cmd_map(a):
                         t["cutkind"][idx] = np.maximum(t["cutkind"][idx], kind)
                         bad = int((kind >= 2).sum())
                         if bad > t["cutbest"][1]: t["cutbest"] = (pname, bad, (full.copy(), Pi[kind >= 2]))
+            if a.crops:
+                # この姿で「見えてくる所」が画面のどこにあるかを数えて、いちばん多い 180px の窓を候補にする
+                dens = np.zeros((H, W))
+                for n in names:
+                    t = tex[n]; Sp = await where(n, t["pts"], vals); v = visible(vis[n], Sp) & ~t["rest"]
+                    x = np.clip(np.round(Sp[v, 0]).astype(int), 0, W - 1); y = np.clip(np.round(Sp[v, 1]).astype(int), 0, H - 1)
+                    np.add.at(dens, (y, x), 1)
+                win = ndi.uniform_filter(dens, 180, mode="constant") * 180 * 180
+                for _ in range(2):          # 1 つの姿から 2 か所まで
+                    cy, cx = np.unravel_index(np.argmax(win), win.shape)
+                    if win[cy, cx] < 40: break
+                    x0 = int(np.clip(cx - 90, 0, W - 180)); y0 = int(np.clip(cy - 90, 0, H - 180))
+                    windows.append((float(win[cy, cx]), pname, vals, (x0, y0, x0 + 180, y0 + 180), full))
+                    win[max(0, cy - 180):cy + 180, max(0, cx - 180):cx + 180] = 0
             new = holes(full) & ~await moved_holes(vals)
             # 見えている切り口(部品の絵の、線の無い縁)の点が、画面のどこにあるか。そこに接していない穴は、線のある縁だけに囲まれた自然なすき間
             cutmask = np.zeros((H, W), bool)
@@ -276,6 +292,21 @@ async def cmd_map(a):
                 for j, (x, y) in enumerate(t["pts"][idx]): arr[y:y + STEP, x:x + STEP, :3] = [60, 200, 90] if j < k else flat
                 st = dict(layer=n, stained=k * STEP * STEP, before=before); t["rgba"] = arr
             ref_rows = content(True)
+    if a.crops:
+        cd = Path(a.crops); cd.mkdir(parents=True, exist_ok=True)
+        picked = []
+        for w in sorted(windows, key=lambda w: -w[0]):
+            # 同じ場所(箱の真ん中が 90px より近い)で、首・体の向きが同じ側の物は 1 枚だけ
+            if any(abs(w[3][0] - q[3][0]) < 90 and abs(w[3][1] - q[3][1]) < 90 for q in picked): continue
+            picked.append(w)
+            if len(picked) >= a.max: break
+        index = {}
+        for i, (score, pname, vals, (x0, y0, x1, y1), full) in enumerate(picked, 1):
+            al = full[:, :, 3:4] / 255.0; img = (full[:, :, :3] * al + 255 * (1 - al)).clip(0, 255).astype("uint8")
+            Image.fromarray(img[y0:y1, x0:x1]).resize((720, 720), Image.LANCZOS).save(cd / f"c{i}.png")
+            index[f"c{i}"] = {"pose": pname, "values": vals, "box": [x0, y0, x1, y1], "revealed": int(score)}
+        (cd / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1))
+        print(f"目で見る係に渡す切り抜き: {cd}/c1.png 〜 c{len(picked)}.png(どの姿のどこかは index.json。係には c*.png だけを見せる)\n")
     print(f"絵の足りない所の地図({a.model}{'・' + a.hide + ' を消して' if a.hide else ''}。姿 {len(POSES)} 個・部品の絵を {STEP}px おきに見る)\n")
     print("| 部品 | 絵のある面積 px² | 正面で見えている割合 | 動かすと新しく見える面積 px² | いちばん多く見える姿 | 見えてくる切り口 px |")
     print("|---|---|---|---|---|---|")
@@ -343,6 +374,8 @@ def main():
     ap.add_argument("--hide")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--json")
+    ap.add_argument("--crops")
+    ap.add_argument("--max", type=int, default=12)
     ap.add_argument("--rev", help="その版のパペットで測る(省くと作業ツリー。部品の絵は作業ツリーの物を読む)")
     a = ap.parse_args()
     asyncio.run(cmd_map(a))
