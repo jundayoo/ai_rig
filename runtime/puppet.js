@@ -1351,14 +1351,22 @@ export class Puppet {
     // body.liftY: 首より下(頭について行かない所)を丸ごと上へ寄せる px。首の見える長さを詰める(首と髪は、頭について行く割合の坂の間で縮む)
     let bx = BA ? x + S.ax * BA.px * clamp((BA.bottomY - y) / (BA.bottomY - BA.topY), 0, 1) : x, by = y + this._breathDy(y, S) - (r.body?.liftY || 0);
     // 体のデフォーマ(bodyWarp): 体の向き(bodyX)の分を、体の格子の形で足す(胸・襟・肩が別々の量で動く)。首を振った時の「体も少しだけ」(上の body.angleX)はそのまま
-    if (this.bodyW && c.bodyWarp) { const bs = this._bodyShift(x, y, S); bx += bs[0]; by += bs[1]; }
+    // 首(roles の bodyLean: [あごの下の高さ, 付け根の高さ]): 体の向きの分は、付け根の動きを、あごの下から付け根へまっすぐ配る(首全体がなだらかに傾く)。
+    // 配らないと、頭について行く上の方は動かず、下の方だけが大きくずれて、首が根元で折れて見える(F40「体だけ動かすと首ら辺に違和感」)
+    let leanX = 0, leanY = 0;
+    if (this.bodyW && c.bodyWarp) {
+      if (c.bodyLean) {
+        const bs = this._bodyShift(x, Math.max(y, c.bodyLean[1]), S), t = clamp((y - c.bodyLean[0]) / (c.bodyLean[1] - c.bodyLean[0]), 0, 1);
+        leanX = bs[0] * t; leanY = bs[1] * t;
+      } else { const bs = this._bodyShift(x, y, S); bx += bs[0]; by += bs[1]; }
+    }
     // cubism.parts の body: true(垂れた後ろ髪など): 頭について行かない所にも、キーフォームの動きをそのまま足す
     if (c._kfBody && !S.legacy) {
       const tb = this._kfPoint(x, y, c._kf, S, this._tb || (this._tb = [0, 0]));
       bx += tb[0] - x; by += tb[1] - y;
     }
     const w = this._headWeight(c, y);
-    if (w <= 0) { out[0] = bx; out[1] = by; return; }
+    if (w <= 0) { out[0] = bx + leanX; out[1] = by + leanY; return; }
     // 頭: 垂れる部分は hangY の点と同じだけ平行移動
     const hy = c.hangY != null && y > c.hangY ? c.hangY : y;
     const H = r.head;
@@ -1392,8 +1400,8 @@ export class Puppet {
     const ry = S.pivot[1] + ox * sin + oy * cos;
     const headDy = this._breathDy(S.pivot[1], S);
     const hx = rx, hyy = ry + headDy + (y - hy);
-    out[0] = lerp(bx, hx, w);
-    out[1] = lerp(by, hyy, w);
+    out[0] = lerp(bx, hx, w) + leanX;
+    out[1] = lerp(by, hyy, w) + leanY;
   }
 
   // 首振りで 1 点がどこへ行くか(網ごと写す部品: 肌・髪・耳・首)。role の設定:

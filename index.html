@@ -43,6 +43,7 @@
     <input id="voicefileInput" type="file" accept="audio/*,video/*" hidden>
     <button id="release">手動の値を解除</button>
   </div>
+  <div class="btns" id="costumes"></div>
   <div class="btns" id="exprs"></div>
   <div class="btns" id="vowels"></div>
   <div class="group" id="sliders"></div>
@@ -160,6 +161,19 @@ const exprBtns = exprNames.map((n, i) => {
   exprBox.appendChild(b);
   return b;
 });
+// 衣装の切り替え(同じキャラの服違いのモデルへ、ページを開き直す)。じゅん「Tシャツに着替えるのはどこ？」(2026-11-21)
+const COSTUMES = [['ai4', 'パーカー'], ['ai4t', 'T シャツ']];
+{
+  const cur = q.get('model') || 'ai4', box = document.getElementById('costumes');
+  if (!COSTUMES.some(([m]) => m === cur)) box.remove();
+  else for (const [m, label] of COSTUMES) {
+    const b = document.createElement('button');
+    b.textContent = '衣装: ' + label;
+    b.classList.toggle('on', m === cur);
+    b.onclick = () => { if (m === cur) return; const u = new URL(location.href); u.searchParams.set('model', m); location.href = u; };
+    box.appendChild(b);
+  }
+}
 // 身振りのボタン(rig.json に gestures がある時だけ)。キーは Q = 手を振る、W = ピース(数字は表情、a i u e o は口の母音が使っている)
 const GESTURES = [['wave', '手を振る', 'q'], ['peace', 'ピース', 'w']].filter(([g]) => puppet.rig.gestures?.[g]);
 for (const [g, label, key] of GESTURES) {

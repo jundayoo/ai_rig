@@ -2,7 +2,7 @@
  "_doc": "あい(腰から上・960x960)。パーツは See-through 960 → fix_bottom → to_anime25 → make_expr の ai-st960-expr.psd を tools/export_model.py で書き出した物。座標は ai3 の設定を 960 に直した(x/1.367, (y+56)/1.367)。首振りは小さい視差のまま(2026-11-20 じゅん: 大きく振る擬似 3D は不採用で戻した。その版は 08dbe91)",
  "cubism": "cubism.json",
  "bodyWarp": "body.json",
- "_bodyWarpDoc": "体のデフォーマ(tools/kf_body.py が body.src.json から書く)。体の向き(パラメータ bodyX。首の向きとは別)を動かすと、服・紐・腕の付け根・首の付け根が、体ごと回って見える形で動く(胸の真ん中がいちばん動き、フードの後ろ側は逆へ動く)。首を振っただけでは体は回らない(じゅん「常に体も動かすのはちがう / 分けたい」)。首を振った時の「体も少しだけ」は今までどおり body.angleX。この形で動くのは roles で bodyWarp: true の役だけ。この行を消すと体は回らなくなる",
+ "_bodyWarpDoc": "体のデフォーマ(tools/kf_body.py が body.src.json から書く)。体の向き(パラメータ bodyX。首の向きとは別)を動かすと、服・紐・腕の付け根・首の付け根が、体ごと回って見える形で動く(胸の真ん中がいちばん動き、フードの後ろ側は逆へ動く)。首を振っただけでは体は回らない(じゅん「常に体も動かすのはちがう / 分けたい」)。首を振った時の「体も少しだけ」は今までどおり body.angleX。この形で動くのは roles で bodyWarp: true の役だけ。この行を消すと体は回らなくなる。roles.neck の bodyLean [あごの下の高さ, 付け根の高さ]: 体だけ回した時、首は付け根の動きを、あごの下から付け根へまっすぐ配って傾ける(下の方だけが大きくずれて、根元で折れて見えるのを防ぐ)",
  "_cubismDoc": "首振り(angleX / angleY)は、パーツごとのデフォーマとキーフォーム(cubism.json)で動かす。cubism.json は tools/kf_tool.py build が keyforms.src.json と見本 4 枚(source/angle_refs)から解いて書く(手で直さない)。この行を消すと前の小さい視差の首振りに戻る。auto.sway の angleX / angleY は、首振りの振れ幅が大きくなった分だけ小さくした(待機のゆらぎの見た目の大きさを前と同じくらいに。前は 0.22 / 0.14)",
  "defaults": {
   "mouthOpen": 0
@@ -93,7 +93,11 @@
     "angleX": 0.3,
     "angleZ": 0.5
    },
-   "bodyWarp": true
+   "bodyWarp": true,
+   "bodyLean": [
+    392,
+    485
+   ]
   },
   "backHair": {
    "head": [
