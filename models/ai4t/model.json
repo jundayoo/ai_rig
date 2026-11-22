@@ -228,6 +228,26 @@
    "opacity": 1.0
   },
   {
+   "name": "cry_eyewhite",
+   "file": "layers/cry_eyewhite.png",
+   "x": 378,
+   "y": 263,
+   "w": 209,
+   "h": 56,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "doya_eyewhite",
+   "file": "layers/doya_eyewhite.png",
+   "x": 380,
+   "y": 285,
+   "w": 205,
+   "h": 31,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "surprise2_eyewhite",
    "file": "layers/surprise2_eyewhite.png",
    "x": 385,
@@ -348,6 +368,26 @@
    "opacity": 1.0
   },
   {
+   "name": "cry_eyelash",
+   "file": "layers/cry_eyelash.png",
+   "x": 366,
+   "y": 256,
+   "w": 232,
+   "h": 63,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "doya_eyelash",
+   "file": "layers/doya_eyelash.png",
+   "x": 368,
+   "y": 276,
+   "w": 230,
+   "h": 42,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "smile_eyelash",
    "file": "layers/smile_eyelash.png",
    "x": 374,
@@ -458,6 +498,56 @@
    "opacity": 1.0
   },
   {
+   "name": "m_eyes_cry",
+   "file": "layers/m_eyes_cry.png",
+   "x": 356,
+   "y": 191,
+   "w": 250,
+   "h": 161,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_brow_cry",
+   "file": "layers/m_brow_cry.png",
+   "x": 377,
+   "y": 227,
+   "w": 194,
+   "h": 37,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "cry_tears",
+   "file": "layers/cry_tears.png",
+   "x": 389,
+   "y": 304,
+   "w": 185,
+   "h": 21,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_eyes_doya",
+   "file": "layers/m_eyes_doya.png",
+   "x": 356,
+   "y": 191,
+   "w": 250,
+   "h": 147,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_brow_doya",
+   "file": "layers/m_brow_doya.png",
+   "x": 368,
+   "y": 231,
+   "w": 228,
+   "h": 24,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
    "name": "m_eyes_sad",
    "file": "layers/m_eyes_sad.png",
    "x": 367,
@@ -504,6 +594,26 @@
    "y": 228,
    "w": 228,
    "h": 23,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "cry_eyebrow",
+   "file": "layers/cry_eyebrow.png",
+   "x": 378,
+   "y": 229,
+   "w": 203,
+   "h": 33,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "doya_eyebrow",
+   "file": "layers/doya_eyebrow.png",
+   "x": 371,
+   "y": 232,
+   "w": 224,
+   "h": 21,
    "visible": true,
    "opacity": 1.0
   },
@@ -814,6 +924,26 @@
    "y": 364,
    "w": 36,
    "h": 10,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_cry",
+   "file": "layers/m_mouth_cry.png",
+   "x": 461,
+   "y": 363,
+   "w": 43,
+   "h": 9,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_mouth_doya",
+   "file": "layers/m_mouth_doya.png",
+   "x": 450,
+   "y": 359,
+   "w": 64,
+   "h": 14,
    "visible": true,
    "opacity": 1.0
   },

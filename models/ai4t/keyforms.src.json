@@ -235,6 +235,12 @@
   "eyewhite": {
    "deformer": "eyes"
   },
+  "cry_eyewhite": {
+   "deformer": "eyes"
+  },
+  "doya_eyewhite": {
+   "deformer": "eyes"
+  },
   "surprise2_eyewhite": {
    "deformer": "eyes"
   },
@@ -266,6 +272,12 @@
    "deformer": "eyes"
   },
   "eyelash": {
+   "deformer": "eyes"
+  },
+  "cry_eyelash": {
+   "deformer": "eyes"
+  },
+  "doya_eyelash": {
    "deformer": "eyes"
   },
   "smile_eyelash": {
@@ -304,6 +316,21 @@
   "m_eyes_angry": {
    "deformer": "eyes"
   },
+  "m_eyes_cry": {
+   "deformer": "eyes"
+  },
+  "m_brow_cry": {
+   "deformer": "eyes"
+  },
+  "cry_tears": {
+   "deformer": "eyes"
+  },
+  "m_eyes_doya": {
+   "deformer": "eyes"
+  },
+  "m_brow_doya": {
+   "deformer": "eyes"
+  },
   "m_eyes_sad": {
    "deformer": "eyes"
   },
@@ -317,6 +344,12 @@
    "deformer": "eyes"
   },
   "eyebrow": {
+   "deformer": "eyes"
+  },
+  "cry_eyebrow": {
+   "deformer": "eyes"
+  },
+  "doya_eyebrow": {
    "deformer": "eyes"
   },
   "surprise2_eyebrow": {
@@ -413,6 +446,12 @@
    "deformer": "mouth"
   },
   "m_mouth_angry": {
+   "deformer": "mouth"
+  },
+  "m_mouth_cry": {
+   "deformer": "mouth"
+  },
+  "m_mouth_doya": {
    "deformer": "mouth"
   },
   "m_mouth_sad": {

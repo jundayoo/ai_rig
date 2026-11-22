@@ -1,0 +1,16 @@
+Edit the FIRST attached image using ONLY your built-in image_gen tool. Make ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+Two images are attached. The FIRST is a 1024x1024 crop of an anime girl's face (her hair is hidden on purpose so the forehead and eyebrows are visible). The SECOND is a mask of the same size: WHITE = the only areas you may change (her eyes, eyebrows and mouth), BLACK = must stay pixel-identical to the first image.
+
+EDIT: make her look like she is about to cry: big watery, teary puppy eyes ("uru-uru"), sad and cute.
+- Eyebrows: sad, worried brows: the inner ends (near the nose) raised high, the outer ends sloping down.
+- Eyes: wide open and glistening, the same size as now or slightly taller. The upper lash line keeps its arch; the lower eyelid line is a little raised and slightly wavy, as if trembling. The whites and the irises stay clearly visible.
+- Tears: ONE large round teardrop welling up at the OUTER lower corner of EACH eye, sitting on the lower eyelid line and bulging a little below it (clear pale-blue water, a small white highlight, a thin blue outline). The tears have not fallen yet: no streams down the cheeks.
+- Mouth: a small closed, wobbly mouth: ONE thin slightly wavy line with both ends turned DOWN, about the same width as her current mouth. No teeth, no opening.
+No blush marks, no sweat, no anger marks.
+
+KEEP: she must remain the very same girl - same face, same eye color and eye drawing style, only the expression changes. Keep exactly the same iris design as now: the same blue gradient, dark vertical pupil, the white round highlight, the same dark-brown lash line style and thickness, the same thin brown eyebrow color. Keep each eye centered where it is now. Everything outside the white mask stays pixel-identical: the exact same square framing, scale and position, face outline, skin color, nose, cheeks, ears, neck, clothes, background. Same art style, same thin brown line art, same flat colors. No shading on the face, no hair, no bangs, no text.
+
+When finished, print done.

@@ -1,0 +1,9 @@
+Create ONE image using ONLY your built-in image_gen tool (image edit of the attached image).
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+The attached image is a crop of an anime girl's teary face with one round teardrop at the outer lower corner of each eye.
+
+TASK: produce a rig part for a Live2D-style puppet: a PNG of the same size and framing with a TRANSPARENT background that contains ONLY the two teardrops. Each teardrop must be a COMPLETE closed drop (also the part that overlaps the eye), with its pale-blue water, small white highlight and thin blue outline, at EXACTLY the same pixel position, size and shape as in the attached image - if the output is laid over the input, the drops must coincide. Everything else (face, eyes, skin, lines, clothes, background) must be fully transparent. This is a tracing/segmentation job, not a redesign. No text, no borders.
+
+When finished, print done.

@@ -1,0 +1,15 @@
+Edit the FIRST attached image using ONLY your built-in image_gen tool. Make ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+Two images are attached. The FIRST is a 1024x1024 crop of an anime girl's face (her hair is hidden on purpose so the forehead and eyebrows are visible). The SECOND is a mask of the same size: WHITE = the only areas you may change (her eyes, eyebrows and mouth), BLACK = must stay pixel-identical to the first image.
+
+EDIT: give her a SMUG, proud, self-satisfied look ("doya-gao": she just showed off and is very pleased with herself). Cute and cheeky, not angry, not sleepy.
+- Eyebrows: confident brows. Both eyebrows raised a little higher than now, the outer ends lifted up and the inner ends slightly lower (a gentle, relaxed slant - NOT a sharp angry V, not pulled together).
+- Eyes: smugly narrowed. The upper eyelid line comes down and becomes flatter so it covers about the top third of each iris; the lower eyelid line rises a little and curves upward like in a smile. The eyes are still clearly open (about 60% of the normal height): the whites and the irises with pupil and highlight stay clearly visible. Looking straight at the viewer.
+- Mouth: a closed, smug grin: ONE thin line, clearly curved upward at both ends (a wide shallow U shape), a little wider than her current mouth. No teeth, no opening, no tongue.
+No sparkles, no sweat, no blush marks, no anger marks.
+
+KEEP: she must remain the very same girl - same face, same eye color and eye drawing style, only the expression changes. Keep exactly the same iris design as now: the same blue gradient, dark vertical pupil, the white round highlight, the same dark-brown lash line style and thickness, the same thin brown eyebrow color. Keep each eye centered where it is now. Everything outside the white mask stays pixel-identical: the exact same square framing, scale and position, face outline, skin color, nose, cheeks, ears, neck, clothes, background. Same art style, same thin brown line art, same flat colors. No shading on the face, no hair, no bangs, no text.
+
+When finished, print done.

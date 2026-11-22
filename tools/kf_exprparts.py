@@ -281,6 +281,8 @@ def prep(args):
     miss = [n for n in names if n not in T]
     if miss: print(f"知らない名前: {miss}。あるのは {list(T)}"); return 1
     hide = "for(const L of p.layers)if(" + "||".join(f"L.cfg.role==='{r}'" for r in HAIR_ROLES) + ")L.meta.opacity=0;"
+    extra = sorted({x for n in names for x in rig["expressions"].get(T[n]["expr"], {}).get("deform", {}).get("show", []) if "eye" not in x and "brow" not in x and "mouth" not in x})
+    hide += f"for(const n of {json.dumps(extra)})if(p.byName[n])p.byName[n].meta.opacity=0;"      # 目の上に乗る飾り(涙の粒・ほお紅)は、下敷きに写さない
 
     async def shots():
         async with Page() as pg:
@@ -368,6 +370,9 @@ def _hair(a):
 def _register(rig, D, expr, want=PARTS):
     """生成の 3 段を、的の絵に合わせる。want = 使う段(閉じ目・笑い目は、まつ毛の段だけ)。返り: 部品ごとの台の上の絵(RGBA 0〜255)と、合わせの数字"""
     tb = _tbox(rig); tr = _tribox(rig); TG = _target(rig, D, expr); shape = TG["shape"]
+    bl = next((x for x in _src(rig, expr) if "brow" in x), None) if expr in rig["expressions"] else None
+    if bl:      # 眉の線だけの手本の層(m_brow_<表情>)があれば、的の眉はそれ(色で拾うと、濃い茶色の眉はまぶたの線と見分けられない)
+        TG["brow"] = _part_on_grid(_cfg()[0], bl, (tb[0] - PAD, tb[1] - PAD), shape)[..., 3] > 128
     im = Image.open(D / f"gen_{expr}.png").convert("RGBA"); W, H = im.size; h = H // 3
     G = {p: np.asarray(im.crop((0, i * h, W, (i + 1) * h))).astype(float) for i, p in enumerate(PARTS)}
     blur = lambda m, sg=3: ndi.gaussian_filter(m.astype(float), sg)

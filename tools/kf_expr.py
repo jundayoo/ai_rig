@@ -5,6 +5,7 @@
            素からの差 = その表情のパラメータの値(眉の高さ px・角度 度・山 px、目の開きの比・目尻の傾き 度・下まぶたの上がり px、口の両端の上がり px)を表にする
   morph:   素の目と表情の目の絵の両方から同じ目印を拾い、その間を結ぶ格子の場(行き・帰り)を解いて表にする。--write で rig.json の exprMorph に書く(設計の追記「目はモーフにする」)
   apply:   測った値を rig.json に書く(exprParams = パラメータ ±1 の量、expressions.<名前>.params = その表情の値 −1〜+1)。手で形をいじらない
+           --only 表情,表情 = その表情の値だけ書く(±1 の量は今のまま。後から足した表情用: ほかの表情の値を動かさない)。morph --write --only も同じ(その表情の場だけ書く)
 
 拾い方(色と不透明な所。キャラに依らない):
   眉 = 茶色の細い線(明るさ 110〜190・赤 − 青 50〜140)。左右それぞれ、列ごとの線の真ん中の高さを 2 次式に当てて 高さ・傾き・山 を出す
@@ -135,10 +136,10 @@ def run():
     return base, bm, rows, rig
 
 
-def to_params(rows):
-    """パラメータ ±1 の量(絵の中でいちばん大きい値)と、表情ごとの値"""
+def to_params(rows, scale=None):
+    """パラメータ ±1 の量(絵の中でいちばん大きい値)と、表情ごとの値。scale を渡すと、その量のまま(後から足した表情だけ書く時。±1 を越えた分は切る)"""
     mx = lambda k: max([abs(r[k]) for r in rows.values() if k in r] + [1e-6])
-    scale = {"browY": round(mx("browY"), 2), "browTilt": round(mx("browTilt"), 2), "browArch": round(mx("browArch"), 2), "eyeTilt": round(mx("eyeTilt"), 2),
+    scale = scale or {"browY": round(mx("browY"), 2), "browTilt": round(mx("browTilt"), 2), "browArch": round(mx("browArch"), 2), "eyeTilt": round(mx("eyeTilt"), 2),
              "eyeSmile": round(max([-r["bottom"] for r in rows.values() if "bottom" in r] + [1e-6]), 2), "mouthForm": round(mx("mouthCorner"), 2)}
     P = {}
     for n, r in rows.items():
@@ -199,7 +200,7 @@ def solve_field(P, Q):
     return w, res
 
 
-def cmd_morph(write):
+def cmd_morph(write, only=None):
     L, rig = load(); split = rig["eyes"]["sideSplitX"]; ey = (L["eyelash"]["y"] - 55, L["eyelash"]["y"] + L["eyelash"]["h"] + 25)
     ba = canvas(L, ["eyebrow"])[..., 3] > 128
     N = eye_landmarks(canvas(L, ["eyewhite", "irides", "eyelash", "eyebrow"]), split, ey, brow_alpha=ba)
@@ -217,14 +218,18 @@ def cmd_morph(write):
         a = np.array(P, float) + 0.5 * (F.apply(np.array(P, float)) - np.array(P, float)); b = np.array(Q, float) + 0.5 * (I.apply(np.array(Q, float)) - np.array(Q, float)); mid = np.hypot(*(a - b).T)
         print(f"| {n} | {'・'.join(s['eyes'])} | {len(keys)}({sum('眉' in k for k in keys)}) | {rf.mean():.2f} / {rf.max():.2f} | {ri.mean():.2f} / {ri.max():.2f} | {mid.mean():.2f} / {mid.max():.2f} |")
         out[n] = {"layers": s["parts"], "fwd": csv(F), "inv": csv(I)}
-    if write:
+    if write and only:      # 後から足した表情だけ書く(今ある表情の場・base は動かさない)
+        rig["exprMorph"]["exprs"].update({n: out[n] for n in only})
+        (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n"); print(f"\n書いた: models/{kf_model.NAME}/rig.json(exprMorph の {only} だけ)")
+    elif write:
         rig["exprMorph"] = {"on": True, "swap": 0.5, "box": MORPH_BOX, "cols": MORPH_COLS, "rows": MORPH_ROWS, "base": BASE_LAYERS, "exprs": out}
         (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n"); print(f"\n書いた: models/{kf_model.NAME}/rig.json(exprMorph)")
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["measure", "apply", "morph"]); ap.add_argument("--write", action="store_true"); args = ap.parse_args()
-    if args.cmd == "morph": return cmd_morph(args.write)
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["measure", "apply", "morph"]); ap.add_argument("--write", action="store_true")
+    ap.add_argument("--only", help="apply・morph --write: この表情だけ書く(, 区切り)。ほかの表情の値・場、パラメータ ±1 の量 exprParams、exprMorph.base は今のまま(後から表情を足した時)"); args = ap.parse_args()
+    if args.cmd == "morph": return cmd_morph(args.write, args.only.split(",") if args.only else None)
     base, bm, rows, rig = run()
     o0 = np.mean([base[s]["eye"]["open"] for s in "LR"])
     for r in rows.values():
@@ -235,13 +240,15 @@ def main():
     f = lambda r, k, s="+.1f": format(r[k], s) if k in r else "—"
     for n, r in rows.items():
         print(f"| {n} | {f(r, 'browY')} | {f(r, 'browTilt')} | {f(r, 'browArch')} | {f(r, 'open', '.2f')} | {f(r, 'top')} | {f(r, 'bottom')} | {f(r, 'eyeTilt')} | {f(r, 'mouthCorner')} |")
-    scale, P = to_params(rows)
-    print("\nパラメータ ±1 の量(絵の中でいちばん大きい値):", json.dumps(scale, ensure_ascii=False))
+    only = args.only.split(",") if args.only else None
+    scale, P = to_params(rows, {k: rig["exprParams"][k] for k in ("browY", "browTilt", "browArch", "eyeTilt", "eyeSmile", "mouthForm")} if only else None)
+    print("\nパラメータ ±1 の量(" + ("今の rig.json のまま" if only else "絵の中でいちばん大きい値") + "):", json.dumps(scale, ensure_ascii=False))
     print("表情ごとの値:"); [print(f"  {n}: {json.dumps(p, ensure_ascii=False)}") for n, p in P.items()]
     if args.cmd == "apply":
         hw = float(np.mean([base[s_]["brow"]["w"] for s_ in "LR"]) / 2)
-        rig["exprParams"] = {**scale, "browHalfW": round(hw, 1), "eyeBottom": round(float(np.mean([base[s_]["eye"]["bottom"] for s_ in "LR"])), 1), "mouthHalfW": round(bm["w"] / 2, 1)}
-        for n, p in P.items(): rig["expressions"][n]["params"] = p
+        if not only: rig["exprParams"] = {**scale, "browHalfW": round(hw, 1), "eyeBottom": round(float(np.mean([base[s_]["eye"]["bottom"] for s_ in "LR"])), 1), "mouthHalfW": round(bm["w"] / 2, 1)}
+        for n, p in P.items():
+            if not only or n in only: rig["expressions"][n]["params"] = p
         (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n"); print(f"書いた: models/{kf_model.NAME}/rig.json(exprParams・expressions.<名前>.params)")
 
 
