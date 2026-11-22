@@ -1799,6 +1799,35 @@
     "subject": "作業ツリー(commit していない今のファイル)",
     "date": "2026-11-22"
    }
+  },
+  {
+   "id": "F46-eye-sway-look",
+   "finding": "F46",
+   "basis": "じゅんが比べる動画 choice_eye_look から「B 向きでも揺れる」を選んだ(2026-11-22。量の選択。入れた実物を見ての OK はまだ)",
+   "what": "ほかの方を向いた時の瞳孔の揺れ(rig.json irisFx.sway.pupil.in: 目線 横・縦、首 横・縦 の重み)。じゅんが 4 案から B を選んだ",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "irisFx.sway.pupil.in.eyeX",
+     "irisFx.sway.pupil.in.eyeY",
+     "irisFx.sway.pupil.in.angleX",
+     "irisFx.sway.pupil.in.angleY"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.6,
+    0.6,
+    0.5,
+    0.5
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-22"
+   }
   }
  ]
 }

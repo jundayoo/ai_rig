@@ -451,6 +451,7 @@ export class Puppet {
   // Live2D の「ゆれる瞳」の作り(目の開閉を入力にした 2 段の振り子。ゆれ 1 = 縦の伸び縮み・ゆれ 2 = 横の伸び縮み)を、そのまま式にした物。
   // 組(まつげ・瞳孔・虹彩・ハイライト)ごと・目ごとに、ばねを 2 段: q1 がまぶたの開きを追い、q2 が q1 を追う。
   //   d1 = q1 − 開き(1 段目のずれ)・d2 = q2 − q1(2 段目のずれ。1 段目より遅れて振れる)。どちらも、止まれば 0
+  //   in { eyeX, eyeY, angleX, angleY } = 入力に足す物(目線・首の向きの値 × 重み)。書くと、ほかの方を向いた時にも揺れる(向きを変えると 小さく → 大きく、戻すと逆)
   //   瞳孔・虹彩・ハイライト { hz, zeta, hz2, zeta2, size, v, h, min, max } = 縦の倍率 1 + (size + v) × d1・横の倍率 1 + size × d1 + h × d2(min より小さくしない)
   //   まつげ { hz, zeta, hz2, zeta2, mid, ends, inner, halfW } = 真ん中を mid × d1 px 上へ・両端を ends × d2 px 上へ(目頭側は × inner。目じりを大きく)
   _swayStep(dt) {
@@ -462,15 +463,17 @@ export class Puppet {
     for (const key of ['lash', 'pupil', 'iris', 'hl']) {
       const c = W[key];
       if (!c) { Z[key] = null; continue; }
-      const G = Z[key] || (Z[key] = [0, 1].map((i) => ({ q1: op[i], v1: 0, q2: op[i], v2: 0, d1: 0, d2: 0, kx: 1, ky: 1 })));
+      const G = Z[key] || (Z[key] = [0, 1].map((i) => ({ q1: null, v1: 0, q2: null, v2: 0, d1: 0, d2: 0, kx: 1, ky: 1 })));
       const w1 = 2 * Math.PI * c.hz, z1 = c.zeta, w2 = 2 * Math.PI * (c.hz2 ?? c.hz), z2 = c.zeta2 ?? c.zeta, m = c.max ?? 1;
+      const I = c.in, look = I ? (I.eyeX || 0) * v.eyeX + (I.eyeY || 0) * v.eyeY + (I.angleX || 0) * v.angleX + (I.angleY || 0) * v.angleY : 0;
       for (let side = 0; side < 2; side++) {
-        const st = G[side];
+        const st = G[side], u = op[side] + look;
+        if (st.q1 == null) st.q1 = st.q2 = u;      // 作った直後: 入力の値から始める(揺れない)
         for (let i = 0; i < n; i++) {
-          st.v1 += h * (w1 * w1 * (op[side] - st.q1) - 2 * z1 * w1 * st.v1); st.q1 += h * st.v1;
+          st.v1 += h * (w1 * w1 * (u - st.q1) - 2 * z1 * w1 * st.v1); st.q1 += h * st.v1;
           st.v2 += h * (w2 * w2 * (st.q1 - st.q2) - 2 * z2 * w2 * st.v2); st.q2 += h * st.v2;
         }
-        st.d1 = clamp(st.q1 - op[side], -m, m); st.d2 = clamp(st.q2 - st.q1, -m, m);
+        st.d1 = clamp(st.q1 - u, -m, m); st.d2 = clamp(st.q2 - st.q1, -m, m);
         const lo = c.min ?? 0.85, sz = (c.size || 0) * st.d1;
         st.kx = Math.max(lo, 1 + sz + (c.h || 0) * st.d2); st.ky = Math.max(lo, 1 + sz + (c.v || 0) * st.d1);
       }
