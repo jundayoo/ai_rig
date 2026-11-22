@@ -1,0 +1,128 @@
+{
+ "size": 520,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "顔",
+   "rev": "dc1c7e8",
+   "js": "p.view=[330,120,300,300];"
+  },
+  {
+   "label": "目のアップ",
+   "rev": "dc1c7e8",
+   "js": "p.view=[367,185,230,230];"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "ふつうの顔",
+   "auto": true
+  },
+  {
+   "t": 2.0,
+   "say": "ドヤ顔: 切り替わる",
+   "once": "p.setExpression('doya');",
+   "auto": true
+  },
+  {
+   "t": 3.5,
+   "say": "ドヤ顔: 目線をぐるっと",
+   "set": {
+    "eyeX": "sin((t-3.5)*2*pi/2.5)",
+    "eyeY": "0.7*cos((t-3.5)*2*pi/2.5)"
+   }
+  },
+  {
+   "t": 6.0,
+   "say": "ドヤ顔: まばたき",
+   "once": "p.blink.next=0;",
+   "auto": true
+  },
+  {
+   "t": 8.0,
+   "say": "ドヤ顔: しゃべる",
+   "set": {
+    "mouthOpen": "0.5+0.5*sin((t-8.0)*2*pi/0.45)",
+    "eyeX": 0,
+    "eyeY": 0
+   }
+  },
+  {
+   "t": 9.8,
+   "say": "ドヤ顔: 首を振る",
+   "set": {
+    "angleX": "sin((t-9.8)*2*pi/3)",
+    "angleY": "0.4*sin((t-9.8)*2*pi/1.5)",
+    "mouthOpen": 0
+   }
+  },
+  {
+   "t": 12.8,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "angleX": 0,
+    "angleY": 0,
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 14.3,
+   "say": "うるうる: 切り替わる",
+   "once": "p.setExpression('cry');",
+   "auto": true
+  },
+  {
+   "t": 15.8,
+   "say": "うるうる: 目線をぐるっと",
+   "set": {
+    "eyeX": "sin((t-15.8)*2*pi/2.5)",
+    "eyeY": "0.7*cos((t-15.8)*2*pi/2.5)"
+   }
+  },
+  {
+   "t": 18.3,
+   "say": "うるうる: まばたき",
+   "once": "p.blink.next=0;",
+   "auto": true
+  },
+  {
+   "t": 20.3,
+   "say": "うるうる: しゃべる",
+   "set": {
+    "mouthOpen": "0.5+0.5*sin((t-20.3)*2*pi/0.45)",
+    "eyeX": 0,
+    "eyeY": 0
+   }
+  },
+  {
+   "t": 22.1,
+   "say": "うるうる: 首を振る",
+   "set": {
+    "angleX": "sin((t-22.1)*2*pi/3)",
+    "angleY": "0.4*sin((t-22.1)*2*pi/1.5)",
+    "mouthOpen": 0
+   }
+  },
+  {
+   "t": 25.1,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "angleX": 0,
+    "angleY": 0,
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 26.6,
+   "say": null,
+   "end": true
+  }
+ ],
+ "stillsAt": []
+}
