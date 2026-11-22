@@ -7,6 +7,7 @@
   python3 tools/kf_ledger.py add --area <字> --jun <字> [--date YYYY-MM-DD] [--json <欄の辞書のファイル>]
   python3 tools/kf_ledger.py set F44 --field status --text <字>      # 欄を置き換える
   python3 tools/kf_ledger.py append F44 --field note --text <字>     # 欄の後ろに足す(jun は ' → ' でつなぐ)
+  python3 tools/kf_ledger.py evidence F44 --path <docs/findings/ からの相対の場所> --what <何の証拠か>   # 証拠を 1 個足す(同じ場所なら説明を置き換える)
   python3 tools/kf_ledger.py ok F44 --words <じゅんの言葉> [--replace]   # jun_ok を入れる
   python3 tools/kf_ledger.py check                         # 書式の点検だけ
 どのコマンドも --file <台帳> で別の台帳を指せる(省くと docs/findings/findings.json)。
@@ -227,6 +228,20 @@ def cmd_append(a):
     print(f'{a.id} の {a.field} の後ろに足した({len(a.text)} 字)')
 
 
+def cmd_evidence(a):
+    """証拠を 1 個足す(evidence = [{file, what}] の並び。file は docs/findings/ からの相対)。同じ file があれば what を置き換える"""
+    d, nl = load(a.file)
+    it = find(d, a.id)
+    ev = it.setdefault('evidence', [])
+    old = next((e for e in ev if isinstance(e, dict) and e.get('file') == a.path), None)
+    if old:
+        old['what'] = a.what
+    else:
+        ev.append({'file': a.path, 'what': a.what})
+    save(a.file, d, nl)
+    print(f'{a.id} の証拠{"を直した" if old else "に足した"}: {a.path}')
+
+
 def cmd_ok(a):
     if not a.words or not a.words.strip():
         die('--words は空にできない')
@@ -284,6 +299,9 @@ def main():
         s = mk(name, fn, True)
         s.add_argument('--field', required=True)
         s.add_argument('--text', required=True)
+    s = mk('evidence', cmd_evidence, True)
+    s.add_argument('--path', required=True)
+    s.add_argument('--what', required=True)
     s = mk('ok', cmd_ok, True)
     s.add_argument('--words', required=True)
     s.add_argument('--replace', action='store_true')
