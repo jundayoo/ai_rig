@@ -3991,7 +3991,7 @@
  },
  "_dropsDoc": "drops: しずく(涙の粒)のプルプル(F48。じゅん「涙もなんかもっといい感じにプルプルしたりできる?」→ 比べ動画 choice_tears から「B ぷるん」)。tools/kf_exprnew.py が書く(値は道具の DROPS)。<層> = { pivots = 粒ごとの [真ん中 x, y, 半径 横, 縦](px)、anchor = 付け根(真ん中から上へ 半径 × anchor。ここを止めて伸び縮み)、idle { hz, amp, hz2, amp2, phase } = ふだんのふるえ(横 1 + w・縦 1 − w)、jiggle { hz, zeta, in, shear, stretch, max } = 首・体・まばたきの値をばねが追い、遅れの横で粒の下を流し・縦で伸び縮み、drip { every, offset, grow, fall, drop, swell } = ふくらんで落ちてまた湧く(今は入れていない。比べ動画の C) }。無ければ動かない",
  "mouthParts": {
-  "on": false,
+  "on": true,
   "layers": {
    "line": "mouth_line",
    "inner": "mouth_inner",
