@@ -10,7 +10,7 @@
   },
   {
    "label": "B 今(生成した部品 + 黒目が動く)",
-   "rev": "09df2be",
+   "rev": "9c9d5b7",
    "js": "p.view=[367,185,230,230];"
   }
  ],
@@ -25,8 +25,8 @@
   },
   {
    "t": 2.5,
-   "say": "びっくり: 目線をぐるっと(途中でまばたきも)",
-   "once": "p.setExpression('surprised');",
+   "say": "ほほえみ: 目線をぐるっと",
+   "once": "p.setExpression('smile');",
    "set": {
     "eyeX": "sin((t-2.5)*2*pi/2.5)",
     "eyeY": "0.7*cos((t-2.5)*2*pi/2.5)"
@@ -34,14 +34,14 @@
   },
   {
    "t": 5.0,
-   "say": "びっくり: まばたき",
+   "say": "ほほえみ: まばたき",
    "once": "p.blink.next=0;",
    "auto": true
   },
   {
    "t": 6.5,
-   "say": "しょんぼり: 目線をぐるっと(途中でまばたきも)",
-   "once": "p.setExpression('sad');",
+   "say": "びっくり: 目線をぐるっと",
+   "once": "p.setExpression('surprised');",
    "set": {
     "eyeX": "sin((t-6.5)*2*pi/2.5)",
     "eyeY": "0.7*cos((t-6.5)*2*pi/2.5)"
@@ -49,14 +49,14 @@
   },
   {
    "t": 9.0,
-   "say": "しょんぼり: まばたき",
+   "say": "びっくり: まばたき",
    "once": "p.blink.next=0;",
    "auto": true
   },
   {
    "t": 10.5,
-   "say": "ジト目: 目線をぐるっと(途中でまばたきも)",
-   "once": "p.setExpression('half');",
+   "say": "しょんぼり: 目線をぐるっと",
+   "once": "p.setExpression('sad');",
    "set": {
     "eyeX": "sin((t-10.5)*2*pi/2.5)",
     "eyeY": "0.7*cos((t-10.5)*2*pi/2.5)"
@@ -64,14 +64,14 @@
   },
   {
    "t": 13.0,
-   "say": "ジト目: まばたき",
+   "say": "しょんぼり: まばたき",
    "once": "p.blink.next=0;",
    "auto": true
   },
   {
    "t": 14.5,
-   "say": "てれ: 目線をぐるっと(途中でまばたきも)",
-   "once": "p.setExpression('shy');",
+   "say": "ジト目: 目線をぐるっと",
+   "once": "p.setExpression('half');",
    "set": {
     "eyeX": "sin((t-14.5)*2*pi/2.5)",
     "eyeY": "0.7*cos((t-14.5)*2*pi/2.5)"
@@ -79,14 +79,14 @@
   },
   {
    "t": 17.0,
-   "say": "てれ: まばたき",
+   "say": "ジト目: まばたき",
    "once": "p.blink.next=0;",
    "auto": true
   },
   {
    "t": 18.5,
-   "say": "おこ: 目線をぐるっと(途中でまばたきも)",
-   "once": "p.setExpression('angry');",
+   "say": "てれ: 目線をぐるっと",
+   "once": "p.setExpression('shy');",
    "set": {
     "eyeX": "sin((t-18.5)*2*pi/2.5)",
     "eyeY": "0.7*cos((t-18.5)*2*pi/2.5)"
@@ -94,14 +94,14 @@
   },
   {
    "t": 21.0,
-   "say": "おこ: まばたき",
+   "say": "てれ: まばたき",
    "once": "p.blink.next=0;",
    "auto": true
   },
   {
    "t": 22.5,
-   "say": "しょんぼり2: 目線をぐるっと(途中でまばたきも)",
-   "once": "p.setExpression('sad2');",
+   "say": "おこ: 目線をぐるっと",
+   "once": "p.setExpression('angry');",
    "set": {
     "eyeX": "sin((t-22.5)*2*pi/2.5)",
     "eyeY": "0.7*cos((t-22.5)*2*pi/2.5)"
@@ -109,14 +109,14 @@
   },
   {
    "t": 25.0,
-   "say": "しょんぼり2: まばたき",
+   "say": "おこ: まばたき",
    "once": "p.blink.next=0;",
    "auto": true
   },
   {
    "t": 26.5,
-   "say": "びっくり2: 目線をぐるっと(途中でまばたきも)",
-   "once": "p.setExpression('surprise2');",
+   "say": "しょんぼり2: 目線をぐるっと",
+   "once": "p.setExpression('sad2');",
    "set": {
     "eyeX": "sin((t-26.5)*2*pi/2.5)",
     "eyeY": "0.7*cos((t-26.5)*2*pi/2.5)"
@@ -124,37 +124,30 @@
   },
   {
    "t": 29.0,
-   "say": "びっくり2: まばたき",
+   "say": "しょんぼり2: まばたき",
    "once": "p.blink.next=0;",
    "auto": true
   },
   {
    "t": 30.5,
+   "say": "びっくり2: 目線をぐるっと",
+   "once": "p.setExpression('surprise2');",
+   "set": {
+    "eyeX": "sin((t-30.5)*2*pi/2.5)",
+    "eyeY": "0.7*cos((t-30.5)*2*pi/2.5)"
+   }
+  },
+  {
+   "t": 33.0,
+   "say": "びっくり2: まばたき",
+   "once": "p.blink.next=0;",
+   "auto": true
+  },
+  {
+   "t": 34.5,
    "say": null,
    "end": true
   }
  ],
- "stillsAt": [
-  3.6,
-  4.4,
-  5.1,
-  7.6,
-  8.4,
-  9.1,
-  11.6,
-  12.4,
-  13.1,
-  15.6,
-  16.4,
-  17.1,
-  19.6,
-  20.4,
-  21.1,
-  23.6,
-  24.4,
-  25.1,
-  27.6,
-  28.4,
-  29.1
- ]
+ "stillsAt": []
 }
