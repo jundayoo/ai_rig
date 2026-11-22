@@ -235,6 +235,27 @@
   "eyewhite": {
    "deformer": "eyes"
   },
+  "surprise2_eyewhite": {
+   "deformer": "eyes"
+  },
+  "sad2_eyewhite": {
+   "deformer": "eyes"
+  },
+  "angry_eyewhite": {
+   "deformer": "eyes"
+  },
+  "shy_eyewhite": {
+   "deformer": "eyes"
+  },
+  "half_eyewhite": {
+   "deformer": "eyes"
+  },
+  "sad_eyewhite": {
+   "deformer": "eyes"
+  },
+  "surprised_eyewhite": {
+   "deformer": "eyes"
+  },
   "irides": {
    "deformer": "eyes"
   },
@@ -245,6 +266,27 @@
    "deformer": "eyes"
   },
   "eyelash": {
+   "deformer": "eyes"
+  },
+  "surprise2_eyelash": {
+   "deformer": "eyes"
+  },
+  "sad2_eyelash": {
+   "deformer": "eyes"
+  },
+  "angry_eyelash": {
+   "deformer": "eyes"
+  },
+  "shy_eyelash": {
+   "deformer": "eyes"
+  },
+  "half_eyelash": {
+   "deformer": "eyes"
+  },
+  "sad_eyelash": {
+   "deformer": "eyes"
+  },
+  "surprised_eyelash": {
    "deformer": "eyes"
   },
   "eyelash_lower": {
@@ -259,19 +301,10 @@
   "m_eyes_angry": {
    "deformer": "eyes"
   },
-  "m_eyes_angry_w": {
-   "deformer": "eyes"
-  },
   "m_eyes_sad": {
    "deformer": "eyes"
   },
-  "m_eyes_sad_w": {
-   "deformer": "eyes"
-  },
   "m_eyes_surprise": {
-   "deformer": "eyes"
-  },
-  "m_eyes_surprise_w": {
    "deformer": "eyes"
   },
   "m_eyes_closed": {
@@ -280,10 +313,28 @@
   "eyebrow": {
    "deformer": "eyes"
   },
-  "eyes_shy": {
+  "surprise2_eyebrow": {
    "deformer": "eyes"
   },
-  "eyes_shy_w": {
+  "sad2_eyebrow": {
+   "deformer": "eyes"
+  },
+  "angry_eyebrow": {
+   "deformer": "eyes"
+  },
+  "shy_eyebrow": {
+   "deformer": "eyes"
+  },
+  "half_eyebrow": {
+   "deformer": "eyes"
+  },
+  "sad_eyebrow": {
+   "deformer": "eyes"
+  },
+  "surprised_eyebrow": {
+   "deformer": "eyes"
+  },
+  "eyes_shy": {
    "deformer": "eyes"
   },
   "closed_shy": {
@@ -292,25 +343,16 @@
   "eyes_surprised": {
    "deformer": "eyes"
   },
-  "eyes_surprised_w": {
-   "deformer": "eyes"
-  },
   "closed_surprised": {
    "deformer": "eyes"
   },
   "eyes_half": {
    "deformer": "eyes"
   },
-  "eyes_half_w": {
-   "deformer": "eyes"
-  },
   "closed_half": {
    "deformer": "eyes"
   },
   "eyes_sad": {
-   "deformer": "eyes"
-  },
-  "eyes_sad_w": {
    "deformer": "eyes"
   },
   "closed_sad": {

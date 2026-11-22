@@ -1,0 +1,24 @@
+Create ONE image using ONLY your built-in image_gen tool (image edit of the SECOND attached image).
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+FIRST ATTACHED IMAGE = an EXAMPLE pair, left and right halves separated by a magenta line:
+ - LEFT half: a close-up of an anime girl's eyes (hair removed), repeated 3 times in three equal horizontal bands.
+ - RIGHT half: the result of decomposing it into rig parts, band by band, each part at EXACTLY the same position as on the left:
+     top band = only the two eyebrows
+     middle band = only the eyelash / eyelid line art (upper lash with its dark-red outer corner, lower-lash marks; no eye white, no iris, no skin)
+     bottom band = only the two eye whites (the COMPLETE white shape, including what is hidden behind the iris and under the upper lash, with the soft gray-violet shadow along the top; no iris, no pupil, no outline)
+   (In the example the removed areas are shown as gray; in your output they must be TRANSPARENT.)
+
+SECOND ATTACHED IMAGE = the image to process: the same girl with a different expression, again repeated 3 times in three equal bands (1024x1536, each band 1024x512).
+
+TASK: edit the SECOND image the same way, producing "exploded" rig parts for a Live2D-style puppet. Output: 1024x1536 PNG with a TRANSPARENT background:
+ - TOP band: keep ONLY the two eyebrows.
+ - MIDDLE band: keep ONLY the eyelash and eyelid line art of both eyes (thick dark upper lash with its dark-red outer corner and lash tips, the thin eyelid crease line above it, the thin lower-eyelid line). Where the iris or hair fragments cover part of a line, complete the line cleanly.
+ - BOTTOM band: ONLY the two eye whites: complete filled white shapes that exactly fill the eye openings (extend slightly under the upper lash), iris and pupil removed and replaced by white, soft gray-violet shadow along the top like the example.
+Everything else (skin, face, ears, hair fragments, irises, blush, nose) must be removed to full transparency.
+
+MOST IMPORTANT: this is a tracing/segmentation job, not a redesign. Every kept part must stay at EXACTLY the same pixel position, size and shape as in the second image — if the output band is laid over the corresponding input band, the lines must coincide. Do not move, resize, straighten, round or restyle anything. Same colors, same line weight, crisp clean anime edges.
+No text, no labels, no borders, no watermark.
+
+When finished, print done.

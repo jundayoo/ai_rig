@@ -100,8 +100,11 @@ def art_sets(L, rig):
     out = {}
     for n, e in rig["expressions"].items():
         show = e.get("show", [])
-        eyes = [s for s in show if "eye" in s or "brow" in s]; mouth = [s for s in show if "mouth" in s]
-        if eyes or mouth: out[n] = {"eyes": eyes, "mouth": mouth, "keeps_brow": "eyebrow" not in e.get("hide", [])}
+        eyes = [s for s in show if "eye" in s or "brow" in s]; mouth = [s for s in show if "mouth" in s]; keeps = "eyebrow" not in e.get("hide", [])
+        # 目を部品に分けた表情(exprParts。tools/kf_exprparts.py)は、元の 1 枚絵(src。黒目がある)から測る。出す層(parts)は今の部品
+        P = rig.get("exprParts", {}).get(n); parts = eyes
+        if P: eyes = P["src"]; keeps = P["keeps_brow"]
+        if eyes or mouth: out[n] = {"eyes": eyes, "parts": parts, "mouth": mouth, "keeps_brow": keeps}
     return out
 
 
@@ -213,7 +216,7 @@ def cmd_morph(write):
         F, rf = solve_field(P, Q); I, ri = solve_field(Q, P)
         a = np.array(P, float) + 0.5 * (F.apply(np.array(P, float)) - np.array(P, float)); b = np.array(Q, float) + 0.5 * (I.apply(np.array(Q, float)) - np.array(Q, float)); mid = np.hypot(*(a - b).T)
         print(f"| {n} | {'・'.join(s['eyes'])} | {len(keys)}({sum('眉' in k for k in keys)}) | {rf.mean():.2f} / {rf.max():.2f} | {ri.mean():.2f} / {ri.max():.2f} | {mid.mean():.2f} / {mid.max():.2f} |")
-        out[n] = {"layers": s["eyes"], "fwd": csv(F), "inv": csv(I)}
+        out[n] = {"layers": s["parts"], "fwd": csv(F), "inv": csv(I)}
     if write:
         rig["exprMorph"] = {"on": True, "swap": 0.5, "box": MORPH_BOX, "cols": MORPH_COLS, "rows": MORPH_ROWS, "base": BASE_LAYERS, "exprs": out}
         (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n"); print(f"\n書いた: models/{kf_model.NAME}/rig.json(exprMorph)")

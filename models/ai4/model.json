@@ -228,72 +228,72 @@
    "opacity": 1.0
   },
   {
-   "name": "eyes_surprised_w",
-   "file": "layers/eyes_surprised_w.png",
-   "x": 364,
-   "y": 211,
-   "w": 235,
-   "h": 115,
+   "name": "surprise2_eyewhite",
+   "file": "layers/surprise2_eyewhite.png",
+   "x": 385,
+   "y": 261,
+   "w": 195,
+   "h": 60,
    "visible": true,
    "opacity": 1.0
   },
   {
-   "name": "eyes_sad_w",
-   "file": "layers/eyes_sad_w.png",
-   "x": 368,
-   "y": 215,
-   "w": 227,
-   "h": 110,
+   "name": "angry_eyewhite",
+   "file": "layers/angry_eyewhite.png",
+   "x": 385,
+   "y": 278,
+   "w": 195,
+   "h": 43,
    "visible": true,
    "opacity": 1.0
   },
   {
-   "name": "eyes_half_w",
-   "file": "layers/eyes_half_w.png",
-   "x": 370,
-   "y": 215,
-   "w": 232,
-   "h": 104,
+   "name": "shy_eyewhite",
+   "file": "layers/shy_eyewhite.png",
+   "x": 385,
+   "y": 282,
+   "w": 195,
+   "h": 36,
    "visible": true,
    "opacity": 1.0
   },
   {
-   "name": "eyes_shy_w",
-   "file": "layers/eyes_shy_w.png",
-   "x": 364,
-   "y": 215,
-   "w": 238,
-   "h": 104,
+   "name": "half_eyewhite",
+   "file": "layers/half_eyewhite.png",
+   "x": 381,
+   "y": 287,
+   "w": 204,
+   "h": 30,
    "visible": true,
    "opacity": 1.0
   },
   {
-   "name": "m_eyes_angry_w",
-   "file": "layers/m_eyes_angry_w.png",
-   "x": 368,
-   "y": 254,
-   "w": 229,
-   "h": 66,
+   "name": "sad_eyewhite",
+   "file": "layers/sad_eyewhite.png",
+   "x": 381,
+   "y": 277,
+   "w": 201,
+   "h": 40,
    "visible": true,
    "opacity": 1.0
   },
   {
-   "name": "m_eyes_sad_w",
-   "file": "layers/m_eyes_sad_w.png",
-   "x": 367,
-   "y": 253,
-   "w": 231,
-   "h": 77,
+   "name": "surprised_eyewhite",
+   "file": "layers/surprised_eyewhite.png",
+   "x": 381,
+   "y": 257,
+   "w": 202,
+   "h": 67,
    "visible": true,
    "opacity": 1.0
   },
   {
-   "name": "m_eyes_surprise_w",
-   "file": "layers/m_eyes_surprise_w.png",
-   "x": 367,
-   "y": 253,
-   "w": 231,
-   "h": 77,
+   "name": "sad2_eyewhite",
+   "file": "layers/sad2_eyewhite.png",
+   "x": 383,
+   "y": 279,
+   "w": 198,
+   "h": 42,
    "visible": true,
    "opacity": 1.0
   },
@@ -348,6 +348,76 @@
    "opacity": 1.0
   },
   {
+   "name": "surprise2_eyelash",
+   "file": "layers/surprise2_eyelash.png",
+   "x": 371,
+   "y": 253,
+   "w": 222,
+   "h": 68,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "angry_eyelash",
+   "file": "layers/angry_eyelash.png",
+   "x": 367,
+   "y": 247,
+   "w": 231,
+   "h": 74,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "shy_eyelash",
+   "file": "layers/shy_eyelash.png",
+   "x": 371,
+   "y": 271,
+   "w": 223,
+   "h": 49,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "half_eyelash",
+   "file": "layers/half_eyelash.png",
+   "x": 369,
+   "y": 259,
+   "w": 227,
+   "h": 59,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sad_eyelash",
+   "file": "layers/sad_eyelash.png",
+   "x": 369,
+   "y": 266,
+   "w": 225,
+   "h": 51,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "surprised_eyelash",
+   "file": "layers/surprised_eyelash.png",
+   "x": 367,
+   "y": 250,
+   "w": 230,
+   "h": 75,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sad2_eyelash",
+   "file": "layers/sad2_eyelash.png",
+   "x": 372,
+   "y": 263,
+   "w": 220,
+   "h": 59,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "eye_close-r",
    "file": "layers/eye_close-r.png",
    "x": 363,
@@ -374,7 +444,7 @@
    "y": 254,
    "w": 229,
    "h": 66,
-   "visible": true,
+   "visible": false,
    "opacity": 1.0
   },
   {
@@ -384,7 +454,7 @@
    "y": 253,
    "w": 231,
    "h": 77,
-   "visible": true,
+   "visible": false,
    "opacity": 1.0
   },
   {
@@ -394,7 +464,7 @@
    "y": 253,
    "w": 231,
    "h": 77,
-   "visible": true,
+   "visible": false,
    "opacity": 1.0
   },
   {
@@ -418,13 +488,83 @@
    "opacity": 1.0
   },
   {
+   "name": "surprise2_eyebrow",
+   "file": "layers/surprise2_eyebrow.png",
+   "x": 373,
+   "y": 225,
+   "w": 216,
+   "h": 18,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "angry_eyebrow",
+   "file": "layers/angry_eyebrow.png",
+   "x": 382,
+   "y": 247,
+   "w": 201,
+   "h": 48,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "shy_eyebrow",
+   "file": "layers/shy_eyebrow.png",
+   "x": 379,
+   "y": 240,
+   "w": 205,
+   "h": 21,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "half_eyebrow",
+   "file": "layers/half_eyebrow.png",
+   "x": 377,
+   "y": 259,
+   "w": 211,
+   "h": 7,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sad_eyebrow",
+   "file": "layers/sad_eyebrow.png",
+   "x": 378,
+   "y": 237,
+   "w": 207,
+   "h": 33,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "surprised_eyebrow",
+   "file": "layers/surprised_eyebrow.png",
+   "x": 372,
+   "y": 214,
+   "w": 216,
+   "h": 31,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sad2_eyebrow",
+   "file": "layers/sad2_eyebrow.png",
+   "x": 375,
+   "y": 236,
+   "w": 216,
+   "h": 28,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "eyes_shy",
    "file": "layers/eyes_shy.png",
    "x": 364,
    "y": 215,
    "w": 238,
    "h": 104,
-   "visible": true,
+   "visible": false,
    "opacity": 1.0
   },
   {
@@ -444,7 +584,7 @@
    "y": 211,
    "w": 235,
    "h": 115,
-   "visible": true,
+   "visible": false,
    "opacity": 1.0
   },
   {
@@ -464,7 +604,7 @@
    "y": 215,
    "w": 232,
    "h": 104,
-   "visible": true,
+   "visible": false,
    "opacity": 1.0
   },
   {
@@ -484,7 +624,7 @@
    "y": 215,
    "w": 227,
    "h": 110,
-   "visible": true,
+   "visible": false,
    "opacity": 1.0
   },
   {
@@ -654,7 +794,7 @@
    "y": 247,
    "w": 202,
    "h": 49,
-   "visible": true,
+   "visible": false,
    "opacity": 1.0
   }
  ]

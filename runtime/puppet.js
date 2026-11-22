@@ -1159,11 +1159,11 @@ export class Puppet {
     // モーフ: 表情ごとの「目」の重み
     S.morphW = null;
     if (this.morph && this.exprW) { S.morphW = {}; for (const n in this.morph.ex) { const w = this._ew(n, 'eye'); if (w > 1e-4) S.morphW[n] = w; } }
-    // 表情の目の絵でも、ふつうの顔の黒目 3 層を使う(rig.json の exprEyes。tools/kf_expreyes.py が書く): その表情の目の絵が出ている間、
+    // 表情の目でも、ふつうの顔の黒目 3 層を使う(rig.json の exprEyes。tools/kf_exprparts.py が書く): その表情の目の絵が出ている間、
     // 黒目を絵の中の位置・大きさ(iris = [dx, dy, sx, sy])に置き、絵の白目(white)で切り抜く。目線・瞳孔・ハイライト・奥行き・ゆれは irisFx のまま効く
     S.xe = null;
     const XE = r.exprEyes;
-    if (XE && this.morph && this.exprW) for (const n in XE) if (this._morphShown(n)) { S.xe = { n, c: XE[n], w: S.morphW[n] || 0 }; break; }
+    if (XE && this.morph && this.exprW) for (const n in XE) if (this._morphShown(n)) { S.xe = { n, c: XE[n], w: S.morphW[n] || 0, sq: !!this.byName[XE[n].white]?.cfg.eye }; break; }      // sq = その表情の白目がまばたきで縮む層(eye: true)か
     if (S.xe && S.xe.c.gaze) {
       // 目線の幅(gaze = [左, 右, 上, 下] px): まつ毛・まぶたの線が無い側は、黒目が目の縁からはみ出さない幅に縮める
       const g = S.xe.c.gaze, px = E.iris.px;
@@ -1351,8 +1351,8 @@ export class Puppet {
       const E = r.eyes;
       const s = x >= E.sideSplitX ? S.eyeScaleL : S.eyeScaleR;
       if (c.iris) { this._irisLocal(x, y, S, out, c); x = out[0]; y = out[1]; }
-      // 表情の目の中の黒目(exprEyes)は縮めない: 表情の目の絵はまばたきで縮まず、閉じ目の絵に入れ替わる(exprBlink)
-      if (!(c.iris && S.xe)) y = E.lineY + (y - E.lineY) * s;
+      // 表情の目の中の黒目(exprEyes)は、その表情の白目と同じに: 白目が縮む層(eye: true)なら一緒に縮み、縮まない絵なら縮めない
+      if (!(c.iris && S.xe && !S.xe.sq)) y = E.lineY + (y - E.lineY) * s;
       // まつげのゆれ(irisFx.sway.lash): 黒目の層より外(まつげ・白目)の、目の線より上を、真ん中 / 両端でずらす。目じりを大きく
       const LW = S.sw?.lash;
       if (LW && !c.iris) {
