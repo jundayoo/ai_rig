@@ -451,6 +451,7 @@ export class Puppet {
   // Live2D の「ゆれる瞳」の作り(目の開閉を入力にした 2 段の振り子。ゆれ 1 = 縦の伸び縮み・ゆれ 2 = 横の伸び縮み)を、そのまま式にした物。
   // 組(まつげ・瞳孔・虹彩・ハイライト)ごと・目ごとに、ばねを 2 段: q1 がまぶたの開きを追い、q2 が q1 を追う。
   //   d1 = q1 − 開き(1 段目のずれ)・d2 = q2 − q1(2 段目のずれ。1 段目より遅れて振れる)。どちらも、止まれば 0
+  //   hl だけ: py・px = 場所の揺れ(px)。縦 = −py × d1(開いた直後は下 → 上へ行き過ぎて → 戻る)・横 = px × d2
   //   in { eyeX, eyeY, angleX, angleY } = 入力に足す物(目線・首の向きの値 × 重み)。書くと、ほかの方を向いた時にも揺れる(向きを変えると 小さく → 大きく、戻すと逆)
   //   瞳孔・虹彩・ハイライト { hz, zeta, hz2, zeta2, size, v, h, min, max } = 縦の倍率 1 + (size + v) × d1・横の倍率 1 + size × d1 + h × d2(min より小さくしない)
   //   まつげ { hz, zeta, hz2, zeta2, mid, ends, inner, halfW } = 真ん中を mid × d1 px 上へ・両端を ends × d2 px 上へ(目頭側は × inner。目じりを大きく)
@@ -1260,6 +1261,7 @@ export class Puppet {
           const inn = (F.hl && F.hl.inner) || F.lag.inner, k = 1 - smooth(inn[0], inn[1], Math.hypot((x - cx) / rx, (y - cy) / ry));
           // ハイライトのゆれ: 大きい点の真ん中(irisFx.hl.centers)から伸び縮み(まばたきで大きさが「ぷるん」)
           if (jh && F.hl.centers) { const [hx, hy] = F.hl.centers[side]; x = hx + (x - hx) * lerp(1, jh.kx, k); y = hy + (y - hy) * lerp(1, jh.ky, k); }
+          if (jh) { const HW = F.sway.hl; x += (HW.px || 0) * jh.d2 * k; y -= (HW.py || 0) * jh.d1 * k; }
           const o = this._lagOff(side, S, S.hlX, S.hlY, S.hlTX, S.hlTY); x += o[0] * k; y += (o[1] + (S.hlLid ? S.hlLid[side] : 0)) * k;
         }
       } else if (!split && I.pupil !== 1) {
