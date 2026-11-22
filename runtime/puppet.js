@@ -445,6 +445,28 @@ export class Puppet {
     // ハイライトの層は瞳孔とは別のばね(irisFx.hl { on, follow, hz, zeta })。目標 = 瞳孔の目標 × follow(数 か [横, 縦]。− = 瞳孔と逆 = 首を向けた方へ寄る)
     const H = this._hlCfg();
     if (H) step(Q, H.follow ?? 1, H.hz ?? L.hz, H.zeta ?? L.zeta); else { Q.x = Q.y = Q.vx = Q.vy = 0; }
+    this._jellyStep(dt);
+  }
+  // ---- ゼリー(irisFx.jelly { pupil: { a, hz, zeta, min, tall }, iris: { a, hz, zeta, min, tall } }。F46。無ければ大きさは変わらない) ----
+  // まぶたの開き(目ごと)を、ばねで遅れて追いかけた値 q。大きさ = 1 + a × (q − 1)(min より小さくはしない)。tall = 伸び縮みを縦に寄せる割合(0 = 縦横同じ・0.5 = 縦 1.5 倍 / 横 0.5 倍 = 縦に伸びるゼリー)。
+  // まばたきで開いた直後は q がまだ小さい(少し小さい)→ 開きを追い越して 1 より上へ(大きくなる)→ 戻る = 「ぷるん」。瞳孔は遅く大きく・黒目は速く小さく
+  _jellyStep(dt) {
+    const J = this.rig.irisFx?.jelly;
+    if (!J) { this._jelly = null; return; }
+    const v = this.values, op = [Math.min(v.eyeOpenR, 1.25), Math.min(v.eyeOpenL, 1.25)];      // side 0 = 画面の左の目(eyeOpenR)
+    const Z = this._jelly || (this._jelly = { pupil: [{ q: op[0], v: 0 }, { q: op[1], v: 0 }], iris: [{ q: op[0], v: 0 }, { q: op[1], v: 0 }] });
+    const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+    for (const key of ['pupil', 'iris']) {
+      const c = J[key];
+      if (!c) continue;
+      const w = 2 * Math.PI * c.hz;
+      for (let side = 0; side < 2; side++) {
+        const st = Z[key][side];
+        for (let i = 0; i < n; i++) { st.v += h * (w * w * (op[side] - st.q) - 2 * c.zeta * w * st.v); st.q += h * st.v; }
+        const d = Math.max(c.min ?? 0.6, 1 + c.a * (st.q - 1)) - 1, tl = c.tall || 0;
+        st.kx = 1 + d * (1 - tl); st.ky = 1 + d * (1 + tl);
+      }
+    }
   }
   // ハイライトを瞳孔とは別に動かす設定(層が分かれていて、irisFx.hl.on が false でない時だけ)
   _hlCfg() { const H = this.rig.irisFx?.hl; return this.irisSplit && H && H.on !== false ? H : null; }
@@ -1166,7 +1188,11 @@ export class Puppet {
       const beat = g(0.05, 0.06) + 0.6 * g(0.3, 0.06);
       I.pupil *= 1 + Math.min(pulse, 1) * PU.amp * beat; I.size *= 1 + Math.min(pulse, 1) * PU.size * beat;
     }
+    // うるうる(irisFx.wet { wobble, hl: { px, speed } }。無ければ無し): ふだんから、黒目の中を少しだけ水面のように揺らし、ハイライトをゆっくり漂わせる
+    const WT = r.irisFx?.wet;
+    if (WT?.wobble) I.wobble += WT.wobble;
     S.iris = I;
+    S.jel = this._jelly;
     // 瞳孔・ハイライトのずれ = その首の向きでのずれ + ばねの差
     const PT = this._pupilTarget(v), PL = this.pupilLag || ZERO2;
     S.lagX = PT[0] + (PL.x || 0); S.lagY = PT[1] + (PL.y || 0);
@@ -1178,6 +1204,7 @@ export class Puppet {
     // 奥行き(irisFx.depth。F46。無ければ今までどおり 3 層とも同じ量): 目の中の層は、手前の物ほど大きく動く(遅れは付けない。見本 2 本とも、層は元の動きと同時に動いていた)
     //   gaze.hl / gaze.pupil [横, 縦] = 目線で黒目が動いた量に対して、その層が余分に動く割合(+ = 手前 = 目線の向きへ余分に / − = 奥 = 少し残る)
     //   lid = まぶたの開き(ふだん 1)に対する、ハイライトの縦の動き(黒目の幅の比)。開く時の跳ねで上へ行き過ぎて戻る・閉じる時は下がる。lidMax = 下がる量の上限(黒目の幅の比)
+    if (WT?.hl) { const t = this.time * (WT.hl.speed || 0.4); S.hlX += WT.hl.px * this.noiseX(t + 31); S.hlY += WT.hl.px * this.noiseY(t + 47); }
     const DP = r.irisFx?.depth;
     S.hlLid = null;
     if (DP) {
@@ -1216,7 +1243,8 @@ export class Puppet {
       const [cx, cy] = F.centers[side], [rx, ry] = F.r;
       if (part === 'pupil') {
         const [px, py] = F.pupil.centers[side];
-        if (I.pupil !== 1) { x = px + (x - px) * I.pupil; y = py + (y - py) * I.pupil; }
+        const jp = S.jel?.pupil[side], pkx = I.pupil * (jp?.kx ?? 1), pky = I.pupil * (jp?.ky ?? 1);
+        if (pkx !== 1 || pky !== 1) { x = px + (x - px) * pkx; y = py + (y - py) * pky; }
         if (F.lag && (S.lagX || S.lagY)) { const o = this._lagOff(side, S, S.lagX, S.lagY, S.lagTX, S.lagTY); x += o[0]; y += o[1]; }
       } else if (part === 'hl') {
         if (F.lag && (S.hlX || S.hlY || S.hlLid)) {
@@ -1243,7 +1271,8 @@ export class Puppet {
           x = cx + (u * co - w * si) * rx; y = cy + (u * si + w * co) * ry;
         }
       }
-      if (I.size !== 1) { x = cx + (x - cx) * I.size; y = cy + (y - cy) * I.size; }
+      const ji = S.jel?.iris[side], skx = I.size * (ji?.kx ?? 1), sky = I.size * (ji?.ky ?? 1);
+      if (skx !== 1 || sky !== 1) { x = cx + (x - cx) * skx; y = cy + (y - cy) * sky; }
       // 横向き: 黒目を横に細く(向いた先の奥の目ほど細い)
       if (F.turn && S.ax) {
         const far = S.ax > 0 ? side === 1 : side === 0;
