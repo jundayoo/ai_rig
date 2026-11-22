@@ -277,6 +277,8 @@ export class Puppet {
         this.visNat[l.name] = h ? [h[0] * sx, h[1] * sy] : [rig.visemes.area[2] * 2, rig.visemes.area[3] * 2];
       });
     }
+    // 口の部品(rig.json の mouthParts。tools/kf_mouthparts.py add が書く): 部品の層に印を付ける(on: false の間は出さない)
+    for (const [part, name] of Object.entries(rig.mouthParts?.layers || {})) if (this.byName[name]) this.byName[name].cfg.mouthPart = part;
     // 表情のモーフ(rig.json の exprMorph。tools/kf_expr.py morph が書く): 素の目・眉と表情の目の絵を、途中で同じ形にそろえる格子の場
     this.morph = null;
     const MO = rig.exprMorph;
@@ -395,6 +397,50 @@ export class Puppet {
     }
     for (const n in this.exprW) this.exprW[n] = this.exprP.other.w2[n];
     this._exprShadow = { ...this.exprW };
+  }
+
+  // ---- 口の部品(rig.json の mouthParts。F49。じゅん「口のデフォーマはまだだっけ?」) ----
+  // 口を、母音ごとの 1 枚絵の入れ替えでなく、部品(閉じた口の線 line・口の中 inner・舌 tongue・上の歯 teeth・線の下の光 gloss)を曲げて作る。絵は 開いた口(あ)と 閉じた口 の 2 つだけ。
+  //   cx = 口の真ん中 x、hinge = 付け根の高さ(閉じた口の線の、真ん中の高さ。ここから上は上へ・下は下へ開く)
+  //   line  { hw, curve[] } = 閉じた口の線: 半分の幅・線の高さ(u = −1〜1 を等分した点)
+  //   inner { cx, hw, up, down, top[], bottom[] } = 開いた口(あ)の形: 半分の幅・付け根から上の端 / 下の端まで・上の縁と下の縁の高さ(付け根から。u ごと)
+  //   geom.<母音> = [[開き, 半分の幅, 上へ, 下へ], …](px。今の口パクの絵から測った口の穴の大きさ)。開き 0 = [線の半分の幅, 0, 0](閉じた口)。間は線でつなぐ
+  //   teeth.<母音> = 歯を出すか(う・お の口は歯が見えない)、bendOpen = 開ききった時に、付け根の線の反りをどれだけ残すか
+  // 動かし方: 横は 口の真ん中から 半分の幅 に合わせて伸び縮み。口の中は、付け根の線(閉じた口の線の形)の上に、上半分 × 上へ / 元・下半分 × 下へ / 元 で開く(0 で線に畳まれて消える)。
+  //   線は上の縁に乗る(口の中の下に描く = 開くと口の中の縁に隠れ、口の端だけ見える)。線の下の光は下の縁の真ん中について行く。
+  //   歯は上の縁に沿って動く(列ごとに、上の縁の動いた分)。舌は下の縁の真ん中に付けて、口の開き(縦)に合わせて縦に縮む。歯と舌は口の中の形で切り抜く(切り抜く座標 = 口の中の元の絵の上の位置)
+  get mp() { const M = this.rig.mouthParts; return M && M.on !== false ? M : null; }
+  _mpCurve(arr, u) { const n = arr.length - 1, t = clamp((u + 1) / 2, 0, 1) * n, i = Math.min(n - 1, Math.floor(t)); return arr[i] + (arr[i + 1] - arr[i]) * (t - i); }
+  _mpGeom(key, open) {
+    const P = this.mp, k = key === 'aHalf' ? 'a' : key, R = P.geom[k] || P.geom.a, o = Math.max(open, 0);
+    let a = [0, P.line.hw, 0, 0], b = R[0];
+    for (const r of R) { b = r; if (o <= r[0]) break; a = r; }
+    const t = b[0] > a[0] ? clamp((o - a[0]) / (b[0] - a[0]), 0, 1) : 1;
+    return [lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t), P.teeth?.[k] ?? 1];
+  }
+  _mpBase(u, m) { const P = this.mp; return P.hinge + (this._mpCurve(P.line.curve, u) - P.hinge) * m.kb; }      // 付け根の線(閉じた口の線の形。開くほど平らに)
+  _mpPoint(x, y, part, m, out) {
+    const P = this.mp, I = P.inner, Ln = P.line;
+    if (part === 'inner') {
+      const u = (x - I.cx) / I.hw;
+      out[0] = P.cx + u * m.hw; out[1] = this._mpBase(u, m) + (y - P.hinge) * (y < P.hinge ? m.uf : m.df);
+    } else if (part === 'line') {
+      const u = (x - P.cx) / Ln.hw;
+      out[0] = P.cx + u * m.hw; out[1] = y - this._mpCurve(Ln.curve, u) + this._mpBase(u, m) + this._mpCurve(I.top, u) * m.uf;
+    } else if (part === 'gloss') {
+      out[0] = P.cx + (x - P.cx) * m.hw / Ln.hw; out[1] = y + I.down * m.df;
+    } else if (part === 'teeth') {
+      const u = (x - I.cx) / I.hw;      // 歯: 列ごとに、上の縁の動いた分だけ動く(上の縁に沿ったまま)
+      out[0] = P.cx + u * m.hw; out[1] = y + (this._mpBase(u, m) - P.hinge) + this._mpCurve(I.top, u) * (m.uf - 1);
+    } else {      // 舌: 下の縁の真ん中に付けて、縦は口の開きに合わせて縮む
+      const yb = P.hinge + I.down;
+      out[0] = P.cx + (x - I.cx) * m.hw / I.hw; out[1] = P.hinge + I.down * m.df - (yb - y) * m.kt;
+    }
+  }
+  // 口の中の形で切り抜く座標: 部品の点の行き先 (x, y) が、口の中の元の絵のどこに当たるか(口の中の動かし方の逆)
+  _mpMask(x, y, m, out) {
+    const P = this.mp, I = P.inner, u = (x - P.cx) / m.hw, b = this._mpBase(u, m);
+    out[0] = I.cx + u * I.hw; out[1] = P.hinge + (y - b) / Math.max(y < b ? m.uf : m.df, 1e-3);
   }
 
   // ---- 口の形の切り替えをなめらかに(rig.json の visemes.smooth { tau, swap }) ----
@@ -1207,6 +1253,18 @@ export class Puppet {
       const sh = V.shapes[key];
       S.vis = { layer: sh.layer, squash: clamp(v.mouthOpen / sh.ref, V.squash[0], V.squash[1]), width: sh.width };
     }
+    // 口の部品(mouthParts): 今の母音と開きから、口の穴の 半分の幅・上へ・下へ(母音が変わる間は、前の形と次の形の間)
+    S.mp = null;
+    if (this.mp) {
+      let g;
+      if (MS && MS.rawOpen === v.mouthOpen && MS.rawVowel === this.vowel) {
+        const a = this._mpGeom(MS.from, MS.o2), b = this._mpGeom(MS.to, MS.o2), t = MS.b2;
+        g = a.map((x, i) => lerp(x, b[i], t));
+      } else g = this._mpGeom(this.vowel, v.mouthOpen);
+      const I = this.mp.inner;
+      const op = clamp((g[1] + g[2]) / (I.up + I.down), 0, 1);      // 縦の開き(開いた口「あ」を 1 として)
+      S.mp = { hw: g[0], uf: g[1] / I.up, df: g[2] / I.down, teeth: g[3], kb: lerp(1, this.mp.bendOpen ?? 0.3, op), kt: op };
+    }
     // モーフ: 表情ごとの「目」の重み
     S.morphW = null;
     if (this.morph && this.exprW) { S.morphW = {}; for (const n in this.morph.ex) { const w = this._ew(n, 'eye'); if (w > 1e-4) S.morphW[n] = w; } }
@@ -1422,6 +1480,7 @@ export class Puppet {
         if (X.eyeSmile) y -= X.eyeSmile * clamp((y - ctr[1]) / ((r.exprParams.eyeBottom || E.lineY) - ctr[1]), 0, 1.2);
       }
     }
+    if (c.mouthPart && S.mp) { this._mpPoint(x, y, c.mouthPart, S.mp, out); x = out[0]; y = out[1]; }      // 口の部品
     if (c.drop && r.drops?.[c.drop]) { this._dropPoint(x, y, c.drop, out); x = out[0]; y = out[1]; }      // しずく(涙の粒)のプルプル
     // モーフ: 素の目・眉は 行きの場 × 重み、表情の絵は 帰りの場 × (1 − 重み)。場は元の位置で読む
     if (S.morphW && (c.morphBase || c.morphArt)) {
@@ -1757,6 +1816,16 @@ export class Puppet {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, L.bPos);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
+    // 口の部品の歯・舌: 口の中の形で切り抜く座標(口の中の元の絵の上の位置)
+    if (c.mouthPart && c.maskBy && S.mp) {
+      if (!L.mrest) { L.mrest = new Float32Array(rest.length); L.bMask = gl.createBuffer(); }
+      for (let k = 0; k < rest.length; k += 2) {
+        this._mpPoint(rest[k], rest[k + 1], c.mouthPart, S.mp, tmp); this._mpMask(tmp[0], tmp[1], S.mp, tmp);
+        L.mrest[k] = tmp[0]; L.mrest[k + 1] = tmp[1];
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.bMask);
+      gl.bufferData(gl.ARRAY_BUFFER, L.mrest, gl.DYNAMIC_DRAW);
+    }
     // 黒目: 白目で切り抜く座標 = 黒目の中だけ動かした位置(目を閉じる・頭の動きの前)
     if (c.iris && c.eye) {
       if (!L.mrest) { L.mrest = new Float32Array(rest.length); L.bMask = gl.createBuffer(); }
@@ -1800,6 +1869,16 @@ export class Puppet {
       if (isShow) return shut ? w : 0;
     }
     const V = this.rig.visemes;
+    if (L.cfg.mouthPart) {
+      // 口の部品(mouthParts): 線 = ふつうの閉じ口の代わり(喋っている間も出たまま、上の縁に乗る)。口の中・歯・舌 = 口パクの絵の代わり(開き 0 では畳まれて見えない)
+      if (!S.mp || !V) return 0;
+      if (L.cfg.mouthPart === 'line' || L.cfg.mouthPart === 'gloss') return (L.meta.opacity ?? 1) * this._exprMul(V.replace[0]);
+      return (1 - this._exprHide(V.gate)) * (L.cfg.mouthPart === 'teeth' ? S.mp.teeth : 1) * (S.mp.uf + S.mp.df > 1e-3 ? 1 : 0);
+    }
+    if (V && S.mp) {
+      if (L.cfg.viseme) return this._exprShow(L.name);      // 口パクの絵は使わない(表情が出す絵だけ)
+      if (V.replace.includes(L.name)) return 0;             // 元の閉じ口・開いた口も使わない
+    }
     if (V) {
       // 口パクの絵は重ねずに入れ替える(選ばれた 1 枚だけ。表情が出す絵はそのまま)
       if (L.cfg.viseme) {

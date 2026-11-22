@@ -421,6 +421,21 @@
   "mouth_close": {
    "deformer": "mouth"
   },
+  "mouth_gloss": {
+   "deformer": "mouth"
+  },
+  "mouth_line": {
+   "deformer": "mouth"
+  },
+  "mouth_teeth": {
+   "deformer": "mouth"
+  },
+  "mouth_tongue": {
+   "deformer": "mouth"
+  },
+  "mouth_inner": {
+   "deformer": "mouth"
+  },
   "mouth_open": {
    "deformer": "mouth"
   },

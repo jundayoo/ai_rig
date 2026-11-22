@@ -1,0 +1,227 @@
+{
+ "size": 440,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "A 今(絵の入れ替え)顔",
+   "rev": null,
+   "js": "p.rig.mouthParts.on=false;p.view=[380,250,205,140];"
+  },
+  {
+   "label": "B 部品の口 顔",
+   "rev": null,
+   "js": "p.rig.mouthParts.on=true;p.view=[380,250,205,140];"
+  },
+  {
+   "label": "A 今 口のアップ",
+   "rev": null,
+   "js": "p.rig.mouthParts.on=false;p.view=[437,339,90,61.5];"
+  },
+  {
+   "label": "B 部品 口のアップ",
+   "rev": null,
+   "js": "p.rig.mouthParts.on=true;p.view=[437,339,90,61.5];"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "閉じた口",
+   "auto": true
+  },
+  {
+   "t": 1.5,
+   "say": "あ: ゆっくり開けて閉じる",
+   "once": "p.setVowel('a');",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-1.5)*2*pi/3)"
+   }
+  },
+  {
+   "t": 4.5,
+   "say": "い: 開けて閉じる",
+   "once": "p.setVowel('i');",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-4.5)*2*pi/1.6)"
+   }
+  },
+  {
+   "t": 6.1,
+   "say": "う: 開けて閉じる",
+   "once": "p.setVowel('u');",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-6.1)*2*pi/1.6)"
+   }
+  },
+  {
+   "t": 7.7,
+   "say": "え: 開けて閉じる",
+   "once": "p.setVowel('e');",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-7.7)*2*pi/1.6)"
+   }
+  },
+  {
+   "t": 9.3,
+   "say": "お: 開けて閉じる",
+   "once": "p.setVowel('o');",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-9.3)*2*pi/1.6)"
+   }
+  },
+  {
+   "t": 10.9,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('a');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-10.9)*pi/0.2))"
+   }
+  },
+  {
+   "t": 11.1,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('i');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-11.1)*pi/0.2))"
+   }
+  },
+  {
+   "t": 11.3,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('u');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-11.3)*pi/0.2))"
+   }
+  },
+  {
+   "t": 11.5,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('e');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-11.5)*pi/0.2))"
+   }
+  },
+  {
+   "t": 11.7,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('o');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-11.7)*pi/0.2))"
+   }
+  },
+  {
+   "t": 11.9,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('a');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-11.9)*pi/0.2))"
+   }
+  },
+  {
+   "t": 12.1,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('o');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-12.1)*pi/0.2))"
+   }
+  },
+  {
+   "t": 12.3,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('i');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-12.3)*pi/0.2))"
+   }
+  },
+  {
+   "t": 12.5,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('e');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-12.5)*pi/0.2))"
+   }
+  },
+  {
+   "t": 12.7,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('u');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-12.7)*pi/0.2))"
+   }
+  },
+  {
+   "t": 12.9,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('a');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-12.9)*pi/0.2))"
+   }
+  },
+  {
+   "t": 13.1,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('i');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-13.1)*pi/0.2))"
+   }
+  },
+  {
+   "t": 13.3,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('u');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-13.3)*pi/0.2))"
+   }
+  },
+  {
+   "t": 13.5,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('e');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-13.5)*pi/0.2))"
+   }
+  },
+  {
+   "t": 13.7,
+   "say": "速くしゃべる(あいうえお…)",
+   "once": "p.setVowel('o');",
+   "set": {
+    "mouthOpen": "0.25+0.6*abs(sin((t-13.7)*pi/0.2))"
+   }
+  },
+  {
+   "t": 13.9,
+   "say": "首を振りながら しゃべる",
+   "once": "p.setVowel('a');",
+   "set": {
+    "mouthOpen": "0.5+0.45*sin((t-13.9)*2*pi/0.4)",
+    "angleX": "sin((t-13.9)*2*pi/3)"
+   }
+  },
+  {
+   "t": 16.9,
+   "say": "ドヤ顔で しゃべる",
+   "once": "p.setExpression('doya');",
+   "set": {
+    "angleX": 0,
+    "mouthOpen": "max(0,sin((t-16.9-0.6)*2*pi/0.5))*(t>16.9+0.6)"
+   }
+  },
+  {
+   "t": 19.3,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 20.5,
+   "say": null,
+   "end": true
+  }
+ ],
+ "stillsAt": []
+}

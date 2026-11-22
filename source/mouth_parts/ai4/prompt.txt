@@ -1,0 +1,19 @@
+Create ONE image using ONLY your built-in image_gen tool (image edit of the attached image).
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+The attached image (1536x1024) is a 2x2 grid of four equal cells (each 768x512). Each cell is a soft, low-resolution close-up of an anime girl's mouth on her skin:
+ - top-left, top-right and bottom-left cells: the SAME open mouth (saying "ah"): dark-red inside of the mouth, a white band of upper teeth at the top, a pink tongue at the bottom.
+ - bottom-right cell: the same girl's CLOSED mouth: one thin curved line (darker at both ends, fading to a light pink in the middle) with a small white lip highlight just below the middle.
+
+TASK: redraw it as crisp "exploded" rig parts for a Live2D-style puppet. Output: a 1536x1024 PNG with a TRANSPARENT background, same 2x2 layout:
+ - TOP-LEFT cell: ONLY the inside of the mouth: the COMPLETE dark-red mouth-opening shape, filling the whole opening, including the thin darker rim line around it. NO teeth and NO tongue: paint dark red where they were.
+ - TOP-RIGHT cell: ONLY the upper teeth: the white band, as a complete shape. Extend it a little upward beyond the upper edge of the mouth (it will be masked by the mouth opening later). Nothing else.
+ - BOTTOM-LEFT cell: ONLY the tongue: the complete pink tongue shape with its soft lighter top and its faint center line. Extend it a little below the lower edge of the mouth. Nothing else.
+ - BOTTOM-RIGHT cell: ONLY the closed-mouth line (thin, darker brown at both ends, fading to light pink in the middle) and the small white lip highlight below its middle. Nothing else.
+Everything else (skin, shading, background) must be fully transparent.
+
+MOST IMPORTANT: this is a tracing/segmentation job, not a redesign. Every part must be at EXACTLY the same pixel position, size and shape as in its input cell - if an output cell is laid over the corresponding input cell, the shapes must coincide. Do not move, resize, round or restyle anything. Same colors. The input is blurry; the output must have crisp, clean anime edges.
+No text, no labels, no borders, no grid lines, no watermark.
+
+When finished, print done.
