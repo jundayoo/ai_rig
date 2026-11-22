@@ -17,6 +17,7 @@ spec の書き方(JSON):
              auto: true     = 自動の動きにまかせる(手の値を全部放す)
              set: {名前: 値} = 書いた物だけを毎コマ入れる(書いていない物は前の行から持ち越さない)。値は数か、t(秒)の式(math の関数と pi が使える。例 "sin(t*2*pi/4)")
              look: [x, y]   = マウス追従(p.lookAt)。それ以外の行では p.lookAt(null)
+             once: "JS"     = その行に入った最初のコマだけ流す JS(p がパペット。例: まばたきを今すぐ "p.blink.next=0;")
              end: true      = 終わりの時刻(最後の行に付ける)
   stillsAt   video --stills 用の時刻(秒)の並び
   poses      sheet 用。{label: 見出し, set: {名前: 値}} の並び。止めた姿にしてから値を入れる
@@ -125,10 +126,14 @@ async def run_video(spec, out, stills, keep):
             for k in keys:
                 await pg.pose(k, {})
                 await pg.ev(f"(()=>{{const p=window.__kfq.{k};p.auto=true;p.releaseAll();return 1}})()")
+            last_row = None
             for i in range(total):
                 t = i / fps
                 r = row_at(tl, t)
                 act = row_js(r, t, fps)
+                if r.get("once") and r is not last_row:
+                    act = r["once"] + act
+                last_row = r
                 fr = Image.new('RGB', (fw, fh), 'white')
                 dr = ImageDraw.Draw(fr)
                 for j, k in enumerate(keys):

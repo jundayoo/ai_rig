@@ -434,7 +434,7 @@ export class Puppet {
     const dx = T[0] - prev[0], dy = T[1] - prev[1];
     this._pupilPrev = [T[0], T[1]];
     const step = (S, k, hz, zeta) => {
-      S.x -= dx * k; S.y -= dy * k;
+      S.x -= dx * (k[0] ?? k); S.y -= dy * (k[1] ?? k);
       const w = 2 * Math.PI * hz, n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
       for (let i = 0; i < n; i++) {
         S.vx += h * (-w * w * S.x - 2 * zeta * w * S.vx); S.x += h * S.vx;
@@ -442,7 +442,7 @@ export class Puppet {
       }
     };
     step(P, 1, L.hz, L.zeta);
-    // ハイライトの層は瞳孔とは別のばね(irisFx.hl { on, follow, hz, zeta })。目標 = 瞳孔の目標 × follow
+    // ハイライトの層は瞳孔とは別のばね(irisFx.hl { on, follow, hz, zeta })。目標 = 瞳孔の目標 × follow(数 か [横, 縦]。− = 瞳孔と逆 = 首を向けた方へ寄る)
     const H = this._hlCfg();
     if (H) step(Q, H.follow ?? 1, H.hz ?? L.hz, H.zeta ?? L.zeta); else { Q.x = Q.y = Q.vx = Q.vy = 0; }
   }
@@ -1173,8 +1173,22 @@ export class Puppet {
     S.lagTX = PT[0]; S.lagTY = PT[1];
     // ハイライトの層のずれ(irisFx.hl が無い・切ってある時は瞳孔と同じ)
     const HC = this._hlCfg(), HL = this.hlLag || ZERO2, hf = HC ? HC.follow ?? 1 : 1;
-    S.hlTX = PT[0] * hf; S.hlTY = PT[1] * hf;
+    S.hlTX = PT[0] * (hf[0] ?? hf); S.hlTY = PT[1] * (hf[1] ?? hf);
     S.hlX = HC ? S.hlTX + (HL.x || 0) : S.lagX; S.hlY = HC ? S.hlTY + (HL.y || 0) : S.lagY;
+    // 奥行き(irisFx.depth。F46。無ければ今までどおり 3 層とも同じ量): 目の中の層は、手前の物ほど大きく動く(遅れは付けない。見本 2 本とも、層は元の動きと同時に動いていた)
+    //   gaze.hl / gaze.pupil [横, 縦] = 目線で黒目が動いた量に対して、その層が余分に動く割合(+ = 手前 = 目線の向きへ余分に / − = 奥 = 少し残る)
+    //   lid = まぶたの開き(ふだん 1)に対する、ハイライトの縦の動き(黒目の幅の比)。開く時の跳ねで上へ行き過ぎて戻る・閉じる時は下がる。lidMax = 下がる量の上限(黒目の幅の比)
+    const DP = r.irisFx?.depth;
+    S.hlLid = null;
+    if (DP) {
+      const g = DP.gaze, W = r.irisFx.r[0] * 2;
+      if (g?.pupil) { S.lagX += S.irisX * g.pupil[0]; S.lagY += S.irisY * g.pupil[1]; }
+      if (g?.hl) { S.hlX += S.irisX * g.hl[0]; S.hlY += S.irisY * g.hl[1]; }
+      if (DP.lid) {
+        const f = (o) => Math.min(-DP.lid * W * (o - 1), (DP.lidMax ?? 0.2) * W);
+        S.hlLid = [f(v.eyeOpenR), f(v.eyeOpenL)];      // side 0 = 画面の左の目(eyeOpenR)・1 = 右の目(eyeOpenL)
+      }
+    }
     return S;
   }
 
@@ -1205,10 +1219,10 @@ export class Puppet {
         if (I.pupil !== 1) { x = px + (x - px) * I.pupil; y = py + (y - py) * I.pupil; }
         if (F.lag && (S.lagX || S.lagY)) { const o = this._lagOff(side, S, S.lagX, S.lagY, S.lagTX, S.lagTY); x += o[0]; y += o[1]; }
       } else if (part === 'hl') {
-        if (F.lag && (S.hlX || S.hlY)) {
+        if (F.lag && (S.hlX || S.hlY || S.hlLid)) {
           // 黒目の縁に乗っている小さい点は動かさない(inner より外へ向けて 0)
           const inn = (F.hl && F.hl.inner) || F.lag.inner, k = 1 - smooth(inn[0], inn[1], Math.hypot((x - cx) / rx, (y - cy) / ry));
-          const o = this._lagOff(side, S, S.hlX, S.hlY, S.hlTX, S.hlTY); x += o[0] * k; y += o[1] * k;
+          const o = this._lagOff(side, S, S.hlX, S.hlY, S.hlTX, S.hlTY); x += o[0] * k; y += (o[1] + (S.hlLid ? S.hlLid[side] : 0)) * k;
         }
       } else if (!split && I.pupil !== 1) {
         // 瞳孔のまわりを虫眼鏡のように: 瞳孔の楕円の中は pupil 倍、outer(瞳孔の半径の何倍か)で元に戻る
