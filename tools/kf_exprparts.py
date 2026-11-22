@@ -48,7 +48,7 @@ WHITE_WARM = 12    # 白目の色: 赤 − 青 がこれより下(明るい肌�
 TOP_DARK = 110     # 上まつ毛の線より上にある、明るさがこれより下の画素は、黒目ではなくまつ毛の側
 VERT = 0.4         # 白目を埋める時の縦の続きの強さ(横 = 1)
 OVER = 0.05        # まつ毛の線の無い縁から、黒目をどこまではみ出させるか(黒目の半径に対する比)
-HAIR_GB = 50       # 前髪の色: 緑 − 青 がこれより上(黄色)
+HAIR_GB = 22       # 眉・前髪の色(黄土色・黄色): 緑 − 青 がこれより上(まぶたの線の薄い赤茶は 11 前後、眉は 31 前後、前髪は 75 前後)
 ISLAND = 40        # 部品の絵の、これより小さい島(Z 倍の画素)は生成の汚れとして消す
 Q = {"lash": 0.80, "cover": 0.90, "blue": 0, "hair": 0, "island": 0}      # 合格の線: まつ毛の重なり・元の絵の目の開いている所を白目が覆う割合・白目に残った青・小さい島
 
@@ -359,9 +359,10 @@ def _target(rig, D, name):
 
 
 def _hair(a):
-    """前髪の色(明るい黄色)の画素。まつ毛・まぶたの線(黒・暗い赤・薄い赤茶)と見分ける"""
+    """眉・前髪の色(黄土色・黄色)の画素。まつ毛・まぶたの線(黒・暗い赤・薄い赤茶)と見分ける。
+    生成は、まつ毛の段に眉を描き足す事がある(おこ: 眉が 2 本になり、まばたきでまつ毛と一緒に縮む方が見えた)"""
     lum = 0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2]
-    return (a[..., 3] > 60) & (lum > 150) & (a[..., 1] - a[..., 2] > HAIR_GB)
+    return (a[..., 3] > 60) & (lum > 120) & (a[..., 1] - a[..., 2] > HAIR_GB)
 
 
 def _register(rig, D, expr, want=PARTS):
@@ -404,14 +405,14 @@ def _register(rig, D, expr, want=PARTS):
     for p in PARTS:
         if not has(p): continue
         a = np.clip(_warp(G[p], s, ltx + off[p][0], lty + off[p][1], shape), 0, 255)
-        lab, n = ndi.label(a[..., 3] > 20)      # 小さい島(生成の汚れ)を消す
-        if n:
-            sz = ndi.sum(np.ones(lab.shape), lab, range(1, n + 1)); small = np.isin(lab, np.nonzero(sz < ISLAND)[0] + 1); a[small] = 0
-        if p == "eyelash":      # まつ毛の段に混ざった前髪の切れ端(黄色)を消す。まぶたの線の薄い赤茶は 緑 − 青 が小さい
+        if p == "eyelash":      # まつ毛の段に混ざった眉・前髪の切れ端(黄土色・黄色)を消す。まぶたの線の薄い赤茶は 緑 − 青 が小さい
             hair = _hair(a)
             if hair.any(): a[ndi.binary_dilation(hair, iterations=2)] = 0
         # 薄いもや(濃い所から離れた、うっすら色の付いた画素。生成が時々付ける)を消す: 濃い所(濃さ 128 より上)から Z 画素より遠い所は透明に
         a[~ndi.binary_dilation(a[..., 3] > 128, iterations=Z)] = 0
+        lab, n = ndi.label(a[..., 3] > 20)      # 小さい島(生成の汚れ・上で消した物の切れ端)を消す
+        if n:
+            sz = ndi.sum(np.ones(lab.shape), lab, range(1, n + 1)); small = np.isin(lab, np.nonzero(sz < ISLAND)[0] + 1); a[small] = 0
         a[a[..., 3] < 6] = 0; out[p] = a
     tf = {"scale": round(float(s) / Z, 4), "lash": [round(float(ltx), 1), round(float(lty), 1)], "white": [wdx, wdy], "brow": [bdx, bdy], "score": round(-float(r.fun), 3), "brow_found": bool(TG["brow"].any())}
     return out, tf, TG
