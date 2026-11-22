@@ -10,12 +10,13 @@
   gen:   生成して gen.png に置く(codex exec -s read-only。有料の道に落ちていないかも見る)。数分
   parts: gen.png を 4 つに分け、的の絵に位置を合わせ(倍率と位置)、部品の絵 part_<名前>.png(的の絵と同じ大きさ = モデルの Z 倍)に書く。数字(重なり)も出す
   sheet --out 絵.png: 的の絵 / 部品 / 部品を重ねた絵 を並べる(リグに載せる前に、じゅんに見せる絵)
+  forms: 表情の口の形(への字・波打つ口・にっこり・丸い口)を、その表情の口の絵から測って rig.json の mouthParts.forms に書く(表情の口も、部品の口を曲げて作る。KEEP の表情は絵のまま)
   add:   part_<名前>.png を層 mouth_inner / mouth_teeth / mouth_tongue / mouth_line として layers・model.json・keyforms.src.json・cubism.json・rig.json に入れ、
          動かし方の数字(rig.json の mouthParts。runtime/puppet.js)を絵と今の口パクから測って書く: 閉じた口の線の形・開いた口の縁の形・母音ごとの口の穴の大きさ(今の口パクの絵を撮って測る)。
          今の口パクの絵と設定(visemes)は消さない(mouthParts.on: false で、今までの絵の入れ替えに戻る)
 
 使い方(ai_rig の中で。prep は Chrome 9477 と serve.py 8791 が要る):
-  uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_mouthparts.py prep|gen|parts|sheet|add [--dir 置き場] [--out 絵.png]
+  uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_mouthparts.py prep|gen|parts|sheet|add|forms [--dir 置き場] [--out 絵.png]
 """
 import argparse, json, re, subprocess, sys, time
 from pathlib import Path
@@ -40,6 +41,7 @@ NAMES = {"line": "mouth_line", "inner": "mouth_inner", "tongue": "mouth_tongue",
 NS = 17                    # 線・縁の形を持つ点の数(u = −1〜1 を等分)
 OPENS = (0.3, 0.6, 1.0)    # 母音ごとの口の穴の大きさを測る開き(今の口パク: 0.6 未満の「あ」は半開きの絵)
 MESH = 2                   # 部品の層の網目(px。口は小さく、付け根で折れるので細かく)
+KEEP = {"angry": "むっ の口は、右の端に縦のチョンがある(線を曲げるだけでは作れない。じゅん「Y みたいな口」「見本どおりに」2026-11-20)"}      # 口を絵のまま出す表情と、その理由
 
 PROMPT = """Create ONE image using ONLY your built-in image_gen tool (image edit of the attached image).
 
@@ -247,7 +249,8 @@ def add(args):
     rig["mouthParts"] = {"on": rig.get("mouthParts", {}).get("on", False), "layers": NAMES, "cx": round(float(cx), 2), "hinge": round(float(lc), 2), "bendOpen": 0.3,
                          "line": {"hw": round(float(hwL), 2), "curve": r1(curve)},
                          "inner": {"cx": round(float(icx), 2), "hw": round(float(ihw), 2), "up": round(float(up), 2), "down": round(float(down), 2), "top": r1(top), "bottom": r1(bot)},
-                         "geom": G, "teeth": T, "sheet": f"source/mouth_parts/{D.name}/gen.png", "fit": json.loads((D / "parts.json").read_text())}
+                         "geom": G, "teeth": T, "sheet": f"source/mouth_parts/{D.name}/gen.png", "fit": json.loads((D / "parts.json").read_text()),
+                         **{k: rig.get("mouthParts", {})[k] for k in ("forms", "formsKeep", "formsOn") if k in rig.get("mouthParts", {})}}
     rig["_mouthPartsDoc"] = ("mouthParts: 口の部品(F49。じゅん「口のデフォーマはまだだっけ?」。tools/kf_mouthparts.py add が書く。手で直さない)。口を、母音ごとの 1 枚絵の入れ替えでなく、部品を曲げて作る。"
                              "layers = 部品の層(line 閉じた口の線・inner 口の中・tongue 舌・teeth 上の歯・gloss 線の下の光。画像生成した「分解された口」)。cx = 口の真ん中、hinge = 付け根の高さ(閉じた口の線の真ん中)。"
                              "line { hw 半分の幅, curve 線の高さ(u = −1〜1 を等分) }、inner { cx, hw, up 付け根から上の端, down 下の端, top / bottom 縁の高さ(付け根から) }。"
@@ -260,9 +263,45 @@ def add(args):
     return 0
 
 
+def forms(args):
+    """表情の口の形を、その表情の口(今までの絵の入れ替えで画面に出した物)から測って rig.json の mouthParts.forms に書く(表情の口も、部品の口を曲げて作る)。
+    線の口 = 線の真ん中の高さ(u ごと)・半分の幅・真ん中 / 穴の口(丸い口)= 穴の 半分の幅・上へ・下へ。KEEP の表情は絵のまま(曲げて作れない形)。
+    絵の濃さでなく、画面の色(肌と違う所)で測る: 口パクの大きさの絵は、口のまわりに肌の当て布が付いている"""
+    import kf_cdp
+    from kf_cdp import Page
+    model, rig = _cfg(); P = rig["mouthParts"]; I = P["inner"]; U = np.linspace(-1, 1, NS); out = {}; D = _dir(args); B = json.loads((D / "box.json").read_text()); box = B["box"]; z = B["Z"]
+    todo = {n: [x for x in e.get("show", []) if "mouth" in x][0] for n, e in rig["expressions"].items() if [x for x in e.get("show", []) if "mouth" in x] and n not in KEEP}
+
+    async def shots():
+        async with Page() as pg:
+            await pg.puppet("mf"); await pg.ev("window.__kfq['mf'].rig.mouthParts.on=false"); R = {}
+            for n in todo:
+                await pg.pose("mf", {"mouthOpen": 0}, expr=n); R[n] = np.asarray((await pg.shot_view("mf", list(box), scale=z, bg=(1, 1, 1, 1))).convert("RGB"), np.float32) / 255
+            return R
+    R = kf_cdp.run(shots())
+    for n, O in R.items():
+        skin = np.median(O.reshape(-1, 3), axis=0); m = np.abs(O - skin).max(-1) > 0.09
+        yy, xx = np.mgrid[0:m.shape[0], 0:m.shape[1]]; m &= (np.abs(box[0] + xx / z - P["cx"]) < 36) & (np.abs(box[1] + yy / z - P["hinge"]) < 24)      # 口のまわりだけ(箱の隅に写る襟などは見ない)
+        lab, k = ndi.label(ndi.binary_dilation(m, iterations=2))
+        m &= np.isin(lab, np.nonzero(ndi.sum(m, lab, range(1, k + 1)) > 0.25 * z * z)[0] + 1)      # 小さい点は除く
+        ys, xs = np.nonzero(m); x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1; cx = box[0] + (x0 + x1) / 2 / z; hw = (x1 - x0) / 2 / z
+        if (y1 - y0) / z > 8 and ndi.binary_fill_holes(m).sum() / ((x1 - x0) * (y1 - y0)) > 0.5:      # 穴の口: 付け根の高さは、開いた口(あ)と同じ割合の所
+            top, bot = box[1] + y0 / z, box[1] + y1 / z; hy = top + (bot - top) * I["up"] / (I["up"] + I["down"])
+            out[n] = {"layer": todo[n], "cx": round(float(cx), 2), "hw": round(float(hw), 2), "curve": [round(float(hy), 2)] * NS, "hole": [round(float(hw), 2), round(float(hy - top), 2), round(float(bot - hy), 2)]}
+        else:
+            cols = np.nonzero(m.any(0))[0]; mid = np.array([(np.nonzero(m[:, c])[0].min() + np.nonzero(m[:, c])[0].max() + 1) / 2 for c in cols])
+            cur = [round(float(box[1] + np.interp((cx + u * hw * 0.985 - box[0]) * z, cols, mid) / z), 2) for u in U]
+            out[n] = {"layer": todo[n], "cx": round(float(cx), 2), "hw": round(float(hw), 2), "curve": cur}
+        print(f"{n}({todo[n]}): {'穴' if 'hole' in out[n] else '線'} 真ん中 x {out[n]['cx']}・半分の幅 {out[n]['hw']}" + (f"・穴 {out[n]['hole']}" if "hole" in out[n] else f"・高さ 端 {out[n]['curve'][0]} / 真ん中 {out[n]['curve'][NS // 2]} / 端 {out[n]['curve'][-1]}"))
+    P["forms"] = out; P["formsKeep"] = {k: v for k, v in KEEP.items() if k in rig["expressions"]}
+    P.setdefault("formsOn", False)      # 入れた直後は false(表情の口は絵のまま)。じゅんが比べて選んでから true にする
+    _dump(MODEL / "rig.json", rig, 1); print(f"書いた: rig.json(mouthParts.forms {list(out)}。絵のまま: {list(P['formsKeep'])})")
+    return 0
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["prep", "gen", "parts", "sheet", "add"]); ap.add_argument("--dir"); ap.add_argument("--out")
-    args = ap.parse_args(); return {"prep": prep, "gen": gen, "parts": parts, "sheet": sheet, "add": add}[args.cmd](args)
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["prep", "gen", "parts", "sheet", "add", "forms"]); ap.add_argument("--dir"); ap.add_argument("--out")
+    args = ap.parse_args(); return {"prep": prep, "gen": gen, "parts": parts, "sheet": sheet, "add": add, "forms": forms}[args.cmd](args)
 
 
 if __name__ == "__main__":

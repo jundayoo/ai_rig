@@ -1,0 +1,215 @@
+{
+ "size": 440,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "A 表情の口は絵 顔",
+   "rev": null,
+   "js": "p.rig.mouthParts.formsOn=false;p.view=[380,250,205,140];"
+  },
+  {
+   "label": "B 部品を曲げる 顔",
+   "rev": null,
+   "js": "p.rig.mouthParts.formsOn=true;p.view=[380,250,205,140];"
+  },
+  {
+   "label": "A 口のアップ",
+   "rev": null,
+   "js": "p.rig.mouthParts.formsOn=false;p.view=[437,339,90,61.5];"
+  },
+  {
+   "label": "B 口のアップ",
+   "rev": null,
+   "js": "p.rig.mouthParts.formsOn=true;p.view=[437,339,90,61.5];"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "ふつうの顔",
+   "auto": true
+  },
+  {
+   "t": 1.2,
+   "say": "しょんぼり: 切り替わる",
+   "once": "p.setExpression('sad');p.setVowel('a');",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 2.8,
+   "say": "しょんぼり: しゃべる",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-2.8)*2*pi/0.4)"
+   }
+  },
+  {
+   "t": 4.4,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 5.4,
+   "say": "しょんぼり2: 切り替わる",
+   "once": "p.setExpression('sad2');p.setVowel('a');",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 7.0,
+   "say": "しょんぼり2: しゃべる",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-7.0)*2*pi/0.4)"
+   }
+  },
+  {
+   "t": 8.6,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 9.6,
+   "say": "びっくり: 切り替わる",
+   "once": "p.setExpression('surprised');p.setVowel('a');",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 11.2,
+   "say": "びっくり: しゃべる",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-11.2)*2*pi/0.4)"
+   }
+  },
+  {
+   "t": 12.8,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 13.8,
+   "say": "びっくり2: 切り替わる",
+   "once": "p.setExpression('surprise2');p.setVowel('a');",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 15.4,
+   "say": "びっくり2: しゃべる",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-15.4)*2*pi/0.4)"
+   }
+  },
+  {
+   "t": 17.0,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 18.0,
+   "say": "ドヤ顔: 切り替わる",
+   "once": "p.setExpression('doya');p.setVowel('a');",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 19.6,
+   "say": "ドヤ顔: しゃべる",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-19.6)*2*pi/0.4)"
+   }
+  },
+  {
+   "t": 21.2,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 22.2,
+   "say": "うるうる: 切り替わる",
+   "once": "p.setExpression('cry');p.setVowel('a');",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 23.8,
+   "say": "うるうる: しゃべる",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-23.8)*2*pi/0.4)"
+   }
+  },
+  {
+   "t": 25.4,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 26.4,
+   "say": "おこ(絵のまま): 切り替わる",
+   "once": "p.setExpression('angry');p.setVowel('a');",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 28.0,
+   "say": "おこ(絵のまま): しゃべる",
+   "set": {
+    "mouthOpen": "0.5-0.5*cos((t-28.0)*2*pi/0.4)"
+   }
+  },
+  {
+   "t": 29.6,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "set": {
+    "mouthOpen": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 30.6,
+   "say": null,
+   "end": true
+  }
+ ],
+ "stillsAt": []
+}

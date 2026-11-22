@@ -406,40 +406,44 @@ export class Puppet {
   //   inner { cx, hw, up, down, top[], bottom[] } = 開いた口(あ)の形: 半分の幅・付け根から上の端 / 下の端まで・上の縁と下の縁の高さ(付け根から。u ごと)
   //   geom.<母音> = [[開き, 半分の幅, 上へ, 下へ], …](px。今の口パクの絵から測った口の穴の大きさ)。開き 0 = [線の半分の幅, 0, 0](閉じた口)。間は線でつなぐ
   //   teeth.<母音> = 歯を出すか(う・お の口は歯が見えない)、bendOpen = 開ききった時に、付け根の線の反りをどれだけ残すか
+  //   forms.<表情> { layer, cx, hw, curve[], hole? } = 表情の口(その表情の口の絵 layer から測った形)。線の口(への字・波打つ口・にっこり)= 閉じた口の線を、その形 curve・幅 hw に曲げる。
+  //     穴の口(丸い口)= hole [半分の幅, 上へ, 下へ] に開く。表情の重み(口の部品の重み)で、ふつうの形から混ぜる。forms のある表情は、口の絵 layer を出さず、その表情のまま喋れる(線の形の上に開く)。
+  //     formsOn: false の間は使わない(表情の口は絵のまま)
   // 動かし方: 横は 口の真ん中から 半分の幅 に合わせて伸び縮み。口の中は、付け根の線(閉じた口の線の形)の上に、上半分 × 上へ / 元・下半分 × 下へ / 元 で開く(0 で線に畳まれて消える)。
   //   線は上の縁に乗る(口の中の下に描く = 開くと口の中の縁に隠れ、口の端だけ見える)。線の下の光は下の縁の真ん中について行く。
   //   歯は上の縁に沿って動く(列ごとに、上の縁の動いた分)。舌は下の縁の真ん中に付けて、口の開き(縦)に合わせて縦に縮む。歯と舌は口の中の形で切り抜く(切り抜く座標 = 口の中の元の絵の上の位置)
   get mp() { const M = this.rig.mouthParts; return M && M.on !== false ? M : null; }
+  get mpForms() { const M = this.mp; return M && M.forms && M.formsOn !== false ? M.forms : null; }      // 表情の口の形(formsOn: false の間は、表情の口は絵のまま)
   _mpCurve(arr, u) { const n = arr.length - 1, t = clamp((u + 1) / 2, 0, 1) * n, i = Math.min(n - 1, Math.floor(t)); return arr[i] + (arr[i + 1] - arr[i]) * (t - i); }
-  _mpGeom(key, open) {
+  _mpGeom(key, open, hw0 = this.mp.line.hw) {      // hw0 = 閉じた時の半分の幅(表情の口では、その表情の線の幅)
     const P = this.mp, k = key === 'aHalf' ? 'a' : key, R = P.geom[k] || P.geom.a, o = Math.max(open, 0);
-    let a = [0, P.line.hw, 0, 0], b = R[0];
+    let a = [0, hw0, 0, 0], b = R[0];
     for (const r of R) { b = r; if (o <= r[0]) break; a = r; }
     const t = b[0] > a[0] ? clamp((o - a[0]) / (b[0] - a[0]), 0, 1) : 1;
     return [lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t), P.teeth?.[k] ?? 1];
   }
-  _mpBase(u, m) { const P = this.mp; return P.hinge + (this._mpCurve(P.line.curve, u) - P.hinge) * m.kb; }      // 付け根の線(閉じた口の線の形。開くほど平らに)
+  _mpBase(u, m) { return m.hy + (this._mpCurve(m.curve, u) - m.hy) * m.kb; }      // 付け根の線(閉じた口の線の形 = 表情の口ではその表情の形。開くほど平らに)
   _mpPoint(x, y, part, m, out) {
     const P = this.mp, I = P.inner, Ln = P.line;
     if (part === 'inner') {
       const u = (x - I.cx) / I.hw;
-      out[0] = P.cx + u * m.hw; out[1] = this._mpBase(u, m) + (y - P.hinge) * (y < P.hinge ? m.uf : m.df);
+      out[0] = m.cx + u * m.hw; out[1] = this._mpBase(u, m) + (y - P.hinge) * (y < P.hinge ? m.uf : m.df);
     } else if (part === 'line') {
       const u = (x - P.cx) / Ln.hw;
-      out[0] = P.cx + u * m.hw; out[1] = y - this._mpCurve(Ln.curve, u) + this._mpBase(u, m) + this._mpCurve(I.top, u) * m.uf;
-    } else if (part === 'gloss') {
-      out[0] = P.cx + (x - P.cx) * m.hw / Ln.hw; out[1] = y + I.down * m.df;
+      out[0] = m.cx + u * m.hw; out[1] = y - this._mpCurve(Ln.curve, u) + this._mpBase(u, m) + this._mpCurve(I.top, u) * m.uf;
+    } else if (part === 'gloss') {      // 線の下の光: 下の縁の真ん中について行く(横は、口が細い時だけ一緒に細く)
+      out[0] = m.cx + (x - P.cx) * Math.min(1, m.hw / Ln.hw); out[1] = y + (m.hy - P.hinge) + I.down * m.df;
     } else if (part === 'teeth') {
       const u = (x - I.cx) / I.hw;      // 歯: 列ごとに、上の縁の動いた分だけ動く(上の縁に沿ったまま)
-      out[0] = P.cx + u * m.hw; out[1] = y + (this._mpBase(u, m) - P.hinge) + this._mpCurve(I.top, u) * (m.uf - 1);
+      out[0] = m.cx + u * m.hw; out[1] = y + (this._mpBase(u, m) - P.hinge) + this._mpCurve(I.top, u) * (m.uf - 1);
     } else {      // 舌: 下の縁の真ん中に付けて、縦は口の開きに合わせて縮む
       const yb = P.hinge + I.down;
-      out[0] = P.cx + (x - I.cx) * m.hw / I.hw; out[1] = P.hinge + I.down * m.df - (yb - y) * m.kt;
+      out[0] = m.cx + (x - I.cx) * m.hw / I.hw; out[1] = m.hy + I.down * m.df - (yb - y) * m.kt;
     }
   }
   // 口の中の形で切り抜く座標: 部品の点の行き先 (x, y) が、口の中の元の絵のどこに当たるか(口の中の動かし方の逆)
   _mpMask(x, y, m, out) {
-    const P = this.mp, I = P.inner, u = (x - P.cx) / m.hw, b = this._mpBase(u, m);
+    const P = this.mp, I = P.inner, u = (x - m.cx) / m.hw, b = this._mpBase(u, m);
     out[0] = I.cx + u * I.hw; out[1] = P.hinge + (y - b) / Math.max(y < b ? m.uf : m.df, 1e-3);
   }
 
@@ -1256,14 +1260,27 @@ export class Puppet {
     // 口の部品(mouthParts): 今の母音と開きから、口の穴の 半分の幅・上へ・下へ(母音が変わる間は、前の形と次の形の間)
     S.mp = null;
     if (this.mp) {
+      const P = this.mp, I = P.inner, base = P.line.curve;
+      // 表情の口(forms): 閉じた口の線の形・幅・真ん中を、表情の重みで混ぜる。穴の口(丸い口)は後で開きに混ぜる
+      let curve = base, hw0 = P.line.hw, cx = P.cx, holes = null;
+      const FM = this.mpForms;
+      if (FM && this.exprW) for (const n in FM) {
+        const w = this._ew(n, 'mouth');
+        if (w < 1e-4) continue;
+        const F = FM[n];
+        if (curve === base) curve = base.slice();
+        for (let i = 0; i < curve.length; i++) curve[i] += w * (F.curve[i] - base[i]);
+        hw0 += w * (F.hw - P.line.hw); cx += w * (F.cx - P.cx);
+        if (F.hole) (holes || (holes = [])).push([w, F.hole]);
+      }
       let g;
       if (MS && MS.rawOpen === v.mouthOpen && MS.rawVowel === this.vowel) {
-        const a = this._mpGeom(MS.from, MS.o2), b = this._mpGeom(MS.to, MS.o2), t = MS.b2;
+        const a = this._mpGeom(MS.from, MS.o2, hw0), b = this._mpGeom(MS.to, MS.o2, hw0), t = MS.b2;
         g = a.map((x, i) => lerp(x, b[i], t));
-      } else g = this._mpGeom(this.vowel, v.mouthOpen);
-      const I = this.mp.inner;
+      } else g = this._mpGeom(this.vowel, v.mouthOpen, hw0);
+      if (holes) for (const [w, h] of holes) g = [lerp(g[0], h[0], w), lerp(g[1], h[1], w), lerp(g[2], h[2], w), g[3] * (1 - w)];
       const op = clamp((g[1] + g[2]) / (I.up + I.down), 0, 1);      // 縦の開き(開いた口「あ」を 1 として)
-      S.mp = { hw: g[0], uf: g[1] / I.up, df: g[2] / I.down, teeth: g[3], kb: lerp(1, this.mp.bendOpen ?? 0.3, op), kt: op };
+      S.mp = { hw: g[0], uf: g[1] / I.up, df: g[2] / I.down, teeth: g[3], kb: lerp(1, P.bendOpen ?? 0.3, op), kt: op * clamp(1.5 * g[0] / I.hw, 0.5, 1), curve, cx, hy: curve[(curve.length - 1) >> 1] };      // kt = 舌の縦の縮み(細い口では、舌をさらに低く: 丸い口・う・お の絵は舌が小さい)
     }
     // モーフ: 表情ごとの「目」の重み
     S.morphW = null;
@@ -1872,10 +1889,16 @@ export class Puppet {
     if (L.cfg.mouthPart) {
       // 口の部品(mouthParts): 線 = ふつうの閉じ口の代わり(喋っている間も出たまま、上の縁に乗る)。口の中・歯・舌 = 口パクの絵の代わり(開き 0 では畳まれて見えない)
       if (!S.mp || !V) return 0;
-      if (L.cfg.mouthPart === 'line' || L.cfg.mouthPart === 'gloss') return (L.meta.opacity ?? 1) * this._exprMul(V.replace[0]);
-      return (1 - this._exprHide(V.gate)) * (L.cfg.mouthPart === 'teeth' ? S.mp.teeth : 1) * (S.mp.uf + S.mp.df > 1e-3 ? 1 : 0);
+      // 表情が消す分(ふつうの閉じ口 / 口パクの絵を消す表情)。口の形を forms に持つ表情は消さない(その形に曲げて出す・そのまま喋れる)
+      const F = this.mpForms || {}, isLine = L.cfg.mouthPart === 'line' || L.cfg.mouthPart === 'gloss', key = isLine ? V.replace[0] : V.gate;
+      let hide = 0;
+      for (const [n, e] of Object.entries(this.rig.expressions || {})) if (!F[n] && this._exHide(e).includes(key)) hide = Math.max(hide, this._ewL(n, L.name));
+      if (isLine) return (L.meta.opacity ?? 1) * (1 - hide);
+      return (1 - hide) * (L.cfg.mouthPart === 'teeth' ? S.mp.teeth : 1) * (S.mp.uf + S.mp.df > 1e-3 ? 1 : 0);
     }
     if (V && S.mp) {
+      const F = this.mpForms;
+      if (F) for (const n in F) if (F[n].layer === L.name) return 0;      // 表情の口の絵(forms に形を取った物)は出さない
       if (L.cfg.viseme) return this._exprShow(L.name);      // 口パクの絵は使わない(表情が出す絵だけ)
       if (V.replace.includes(L.name)) return 0;             // 元の閉じ口・開いた口も使わない
     }
