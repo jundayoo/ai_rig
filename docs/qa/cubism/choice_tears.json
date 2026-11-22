@@ -1,0 +1,71 @@
+{
+ "size": 440,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "今(動かない)",
+   "rev": null,
+   "js": "p.view=[372,243,216,150];p.rig.drops=null;"
+  },
+  {
+   "label": "A プルプルふるえる",
+   "rev": null,
+   "js": "p.view=[372,243,216,150];p.rig.drops={cry_tears:{\"pivots\": [[401.8, 314.0, 9.8, 8.0], [561.8, 315.0, 9.8, 8.0]], \"anchor\": 0.6, \"idle\": {\"hz\": 2.6, \"amp\": 0.08, \"hz2\": 7.3, \"amp2\": 0.03, \"phase\": 1.7}}};p.byName['cry_tears'].cfg.drop='cry_tears';"
+  },
+  {
+   "label": "B A + 首・まばたきで ぷるん",
+   "rev": null,
+   "js": "p.view=[372,243,216,150];p.rig.drops={cry_tears:{\"pivots\": [[401.8, 314.0, 9.8, 8.0], [561.8, 315.0, 9.8, 8.0]], \"anchor\": 0.6, \"idle\": {\"hz\": 2.6, \"amp\": 0.08, \"hz2\": 7.3, \"amp2\": 0.03, \"phase\": 1.7}, \"jiggle\": {\"hz\": 4.5, \"zeta\": 0.16, \"in\": {\"angleX\": 7, \"angleY\": 6, \"bodyX\": 4, \"eyeOpen\": 3}, \"shear\": 0.12, \"stretch\": 0.06, \"max\": 6}}};p.byName['cry_tears'].cfg.drop='cry_tears';"
+  },
+  {
+   "label": "C B + ふくらんで ぽろっと落ちる",
+   "rev": null,
+   "js": "p.view=[372,243,216,150];p.rig.drops={cry_tears:{\"pivots\": [[401.8, 314.0, 9.8, 8.0], [561.8, 315.0, 9.8, 8.0]], \"anchor\": 0.6, \"idle\": {\"hz\": 2.6, \"amp\": 0.08, \"hz2\": 7.3, \"amp2\": 0.03, \"phase\": 1.7}, \"jiggle\": {\"hz\": 4.5, \"zeta\": 0.16, \"in\": {\"angleX\": 7, \"angleY\": 6, \"bodyX\": 4, \"eyeOpen\": 3}, \"shear\": 0.12, \"stretch\": 0.06, \"max\": 6}, \"drip\": {\"every\": 4.0, \"offset\": 0.5, \"grow\": 0.22, \"fall\": 0.8, \"drop\": 26, \"swell\": 0.12}}};p.byName['cry_tears'].cfg.drop='cry_tears';"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "うるうる: じっとしている",
+   "once": "p.setExpression('cry');",
+   "auto": true
+  },
+  {
+   "t": 4.5,
+   "say": "まばたき",
+   "once": "p.blink.next=0;",
+   "auto": true
+  },
+  {
+   "t": 6.5,
+   "say": "首を左右に振る",
+   "set": {
+    "angleX": "sin((t-6.5)*2*pi/1.6)"
+   }
+  },
+  {
+   "t": 10.5,
+   "say": "首を上下に振る",
+   "set": {
+    "angleX": 0,
+    "angleY": "sin((t-10.5)*2*pi/1.2)"
+   }
+  },
+  {
+   "t": 13.5,
+   "say": "止まる(揺れが収まる)",
+   "set": {
+    "angleX": 0,
+    "angleY": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 18.0,
+   "say": null,
+   "end": true
+  }
+ ],
+ "stillsAt": []
+}

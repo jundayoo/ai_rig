@@ -289,6 +289,7 @@ export class Puppet {
       }
       for (const name of MO.base || []) if (this.byName[name]) this.byName[name].cfg.morphBase = true;
     }
+    for (const [name, cfg] of Object.entries(rig.drops || {})) if (this.byName[name] && cfg.pivots) this.byName[name].cfg.drop = name;      // しずく(涙の粒)の層
     this.reset(opts.seed ?? 1);
   }
 
@@ -446,6 +447,56 @@ export class Puppet {
     const H = this._hlCfg();
     if (H) step(Q, H.follow ?? 1, H.hz ?? L.hz, H.zeta ?? L.zeta); else { Q.x = Q.y = Q.vx = Q.vy = 0; }
     this._swayStep(dt);
+    this._dropsStep(dt);
+  }
+  // ---- しずくのプルプル(rig.json の drops.<層> { pivots, anchor, idle, jiggle, drip }。F48。無ければ動かない) ----
+  // じゅん「涙もなんかもっといい感じにプルプルしたりできる?」。1 枚の層に粒がいくつあってもよい: pivots = 粒ごとの [真ん中 x, y, 半径 横, 縦](モデルの px)。
+  // 粒は、付け根(真ん中から上へ 半径 × anchor。まぶたに乗っている所)を止めて伸び縮みする。
+  //   idle { hz, amp, hz2, amp2, phase } = ふだんのふるえ: 横 1 + w・縦 1 − w(w = amp × sin + amp2 × sin。つぶれた分だけ横に太る)。粒ごとに phase ずつずらす
+  //   jiggle { hz, zeta, in { angleX, angleY, bodyX, eyeOpen }, shear, stretch, max } = 首・体・まばたきで ぷるん: 入力(値 × 重み)をばねが追い、
+  //     遅れ(ばね − 入力)の横で粒の下を横へ流し(shear)、縦で伸び縮み(stretch)。止まれば 0
+  //   drip { every, offset, grow, fall, drop, swell } = ふくらんで落ちる: every 秒で 1 周。はじめ grow の割合で湧き(0 → 元の大きさ)、fall の割合から先で下へ drop px 落ちながら細く伸びて消え、また湧く。
+  //     粒ごとに offset(周の割合)ずつずらす。時刻(this.time)だけで決まる(止めた絵が、同じ時刻なら同じになる)
+  _dropsStep(dt) {
+    const D = this.rig.drops;
+    if (!D) { this._drops = null; return; }
+    const v = this.values, Z = this._drops || (this._drops = {}), n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+    for (const name in D) {
+      const J = D[name].jiggle, P = D[name].pivots;
+      if (!J || !P) { Z[name] = null; continue; }
+      const G = Z[name] || (Z[name] = P.map(() => ({ qx: null, vx: 0, qy: null, vy: 0, dx: 0, dy: 0 })));
+      const w = 2 * Math.PI * J.hz, z = J.zeta, I = J.in || {}, m = J.max ?? 6;
+      P.forEach((pv, i) => {
+        const st = G[i], ux = (I.angleX || 0) * v.angleX + (I.bodyX || 0) * (v.bodyX || 0);
+        const uy = (I.angleY || 0) * v.angleY + (I.eyeOpen || 0) * Math.min(pv[0] >= this.rig.eyes.sideSplitX ? v.eyeOpenL : v.eyeOpenR, 1.25);
+        if (st.qx == null) { st.qx = ux; st.qy = uy; }      // 作った直後: 入力の値から始める(揺れない)
+        for (let k = 0; k < n; k++) {
+          st.vx += h * (w * w * (ux - st.qx) - 2 * z * w * st.vx); st.qx += h * st.vx;
+          st.vy += h * (w * w * (uy - st.qy) - 2 * z * w * st.vy); st.qy += h * st.vy;
+        }
+        st.dx = clamp(st.qx - ux, -m, m); st.dy = clamp(st.qy - uy, -m, m);
+      });
+    }
+  }
+  // しずくの層の 1 点の行き先(元の位置の座標で)
+  _dropPoint(x, y, name, out) {
+    const c = this.rig.drops[name], P = c.pivots, st = this._drops?.[name], t = this.time;
+    let i = 0;
+    for (let k = 1; k < P.length; k++) if (Math.abs(x - P[k][0]) < Math.abs(x - P[i][0])) i = k;
+    const [cx, cy, , ry] = P[i], ax = cx, ay = cy - ry * (c.anchor ?? 0.6);
+    let kx = 1, ky = 1, sh = 0, oy = 0, k = 1;
+    const I = c.idle;
+    if (I) { const w = (I.amp || 0) * Math.sin(2 * Math.PI * I.hz * t + i * (I.phase ?? 1.7)) + (I.amp2 || 0) * Math.sin(2 * Math.PI * (I.hz2 || 0) * t + i * 2.9); kx += w; ky -= w; }
+    const J = c.jiggle;
+    if (J && st) { sh = (J.shear || 0) * st[i].dx; const e = (J.stretch || 0) * st[i].dy; ky += e; kx -= e * 0.5; }
+    const R = c.drip;
+    if (R) {
+      const u = (((t / R.every + i * (R.offset ?? 0.5)) % 1) + 1) % 1, g = R.grow ?? 0.25, f = R.fall ?? 0.8;
+      if (u < g) { const a = u / g; k = a * a * (3 - 2 * a); }                                   // 湧く
+      else if (u < f) { const a = (u - g) / (f - g); k = 1 + (R.swell ?? 0.1) * a * a; }          // 重くなってふくらむ
+      else { const a = (u - f) / (1 - f); oy = (R.drop ?? 24) * a * a; ky *= 1 + 0.6 * a; kx *= 1 - 0.3 * a; k = (1 + (R.swell ?? 0.1)) * (1 - a * a * a); }      // 落ちながら細く伸びて消える
+    }
+    out[0] = ax + ((x - ax) * kx + (y - ay) * sh) * k; out[1] = ay + (y - ay) * ky * k + oy;
   }
   // ---- 目のゆれ(irisFx.sway { lash, pupil, iris, hl }。F46。無ければ形も大きさも変わらない) ----
   // Live2D の「ゆれる瞳」の作り(目の開閉を入力にした 2 段の振り子。ゆれ 1 = 縦の伸び縮み・ゆれ 2 = 横の伸び縮み)を、そのまま式にした物。
@@ -1371,6 +1422,7 @@ export class Puppet {
         if (X.eyeSmile) y -= X.eyeSmile * clamp((y - ctr[1]) / ((r.exprParams.eyeBottom || E.lineY) - ctr[1]), 0, 1.2);
       }
     }
+    if (c.drop && r.drops?.[c.drop]) { this._dropPoint(x, y, c.drop, out); x = out[0]; y = out[1]; }      // しずく(涙の粒)のプルプル
     // モーフ: 素の目・眉は 行きの場 × 重み、表情の絵は 帰りの場 × (1 − 重み)。場は元の位置で読む
     if (S.morphW && (c.morphBase || c.morphArt)) {
       const t2 = this._mo || (this._mo = [0, 0]);
