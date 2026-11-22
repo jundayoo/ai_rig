@@ -14,9 +14,11 @@
   add <表情…>:  顔の絵を base.png に位置合わせ(倍率と位置。変えていない所の線で)→ 層 m_eyes_<表情>(目と眉の 1 枚絵)・m_brow_<表情>(眉の線だけ。測る道具用)・
                 m_mouth_<表情>(口の線。画面に出す)・<表情>_tears(涙の粒。画面に出す)と、rig.json の expressions・exprBlink・layers、model.json、keyforms.src.json・cubism.json
 
+  drops <表情…>: 涙の粒のプルプルの設定(rig.json の drops。値はこの道具の DROPS)だけ書き直す(add も書く。目を部品にした後は add を流し直さない)
+
 表情の中身(頼み方・ラベル)は、この道具の NEW に書く。
 使い方(ai_rig の中で。prep は Chrome 9477 と serve.py 8791 が要る):
-  uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_exprnew.py prep|gen|tears|add <表情…> [--dir 置き場]
+  uv run -q --with websockets --with pillow --with numpy --with scipy python tools/kf_exprnew.py prep|gen|tears|add|drops <表情…> [--dir 置き場]
 """
 import argparse, json, re, subprocess, sys, time
 from pathlib import Path
@@ -36,6 +38,9 @@ GEN = 1024
 EYE_LAYERS = ["eyewhite", "eyelash", "eyelash_lower"]
 HIDE = ["eyewhite", "irides", "irides_pupil", "irides_hl", "eyelash", "eyelash_lower", "eye_close-r", "eye_close-l", "eyebrow", "mouth_close"]      # その表情の間に消す、ふつうの顔の部品
 LIKE = {"eyes": "m_eyes_angry", "mouth": "m_mouth_angry"}      # 親(デフォーマ)と層の順の手本
+# 涙の粒のプルプル(rig.json の drops。runtime/puppet.js)。じゅんが比べ動画 choice_tears から「B ぷるん」を選んだ値(その場でふるえる + 首・まばたきで遅れて揺れる。落ちない)
+DROPS = {"anchor": 0.6, "idle": {"hz": 2.6, "amp": 0.08, "hz2": 7.3, "amp2": 0.03, "phase": 1.7},
+         "jiggle": {"hz": 4.5, "zeta": 0.16, "in": {"angleX": 7, "angleY": 6, "bodyX": 4, "eyeOpen": 3}, "shear": 0.12, "stretch": 0.06, "max": 6}}
 
 HEAD = """Edit the FIRST attached image using ONLY your built-in image_gen tool. Make ONE image.
 
@@ -262,6 +267,27 @@ def _put(model, rig, name, rgba, b, like, flags):
     rig["layers"][name] = flags
 
 
+def _drops(model, rig, name):
+    """涙の粒の層 name の、粒ごとの [真ん中 x, y, 半径 横, 縦](モデルの px。画面の左から)を測って、rig.json の drops に書く"""
+    L = _layer(model, name); a = np.asarray(Image.open(MODEL / L["file"]).convert("RGBA"))[..., 3] > 128; z = a.shape[1] / L["w"]; lab, n = ndi.label(a)
+    piv = sorted([round(L["x"] + (o[1].start + o[1].stop) / 2 / z, 1), round(L["y"] + (o[0].start + o[0].stop) / 2 / z, 1), round((o[1].stop - o[1].start) / 2 / z, 1), round((o[0].stop - o[0].start) / 2 / z, 1)] for o in ndi.find_objects(lab))
+    rig.setdefault("drops", {})[name] = {"pivots": piv, **json.loads(json.dumps(DROPS))}
+    rig["_dropsDoc"] = ("drops: しずく(涙の粒)のプルプル(F48。じゅん「涙もなんかもっといい感じにプルプルしたりできる?」→ 比べ動画 choice_tears から「B ぷるん」)。tools/kf_exprnew.py が書く(値は道具の DROPS)。"
+                        "<層> = { pivots = 粒ごとの [真ん中 x, y, 半径 横, 縦](px)、anchor = 付け根(真ん中から上へ 半径 × anchor。ここを止めて伸び縮み)、"
+                        "idle { hz, amp, hz2, amp2, phase } = ふだんのふるえ(横 1 + w・縦 1 − w)、jiggle { hz, zeta, in, shear, stretch, max } = 首・体・まばたきの値をばねが追い、遅れの横で粒の下を流し・縦で伸び縮み、"
+                        "drip { every, offset, grow, fall, drop, swell } = ふくらんで落ちてまた湧く(今は入れていない。比べ動画の C) }。無ければ動かない")
+    return piv
+
+
+def drops(args):
+    model, rig = _cfg(); bad = 0
+    for n in args.exprs:
+        if not NEW[n].get("tears"): print(f"{n}: 涙の粒の無い表情"); continue
+        piv = _drops(model, rig, f"{n}_tears"); bad += len(piv) != 2; print(f"{n}_tears: 粒 {len(piv)} 個 {piv}")
+    _dump(MODEL / "rig.json", rig, 1); print("書いた: rig.json(drops)")
+    return 1 if bad else 0
+
+
 def _fit_sprite(S, T):
     """涙の粒の絵 S(RGBA 0〜1)を、顔の絵の涙の所 T に合わせる(倍率と位置。ぼかした濃さの重なりが最大)。返り: 合わせた絵と数字"""
     k = 2; tb = ndi.gaussian_filter(T[::k, ::k].astype(float), 2); nb = np.sqrt((tb * tb).sum()) + 1e-9; sa = S[::k, ::k, 3:4]
@@ -306,6 +332,7 @@ def add(args):
             layers[f"{n}_tears"] = (_to_model(W, box, ndi.binary_dilation(big, iterations=2).astype(float)), f"m_brow_{n}", {"role": "feature"}); show.append(f"{n}_tears"); dshow.append(f"{n}_tears")
             tf["tears"] = {"scale": round(float(s2), 4), "shift": [round(float(x2), 1), round(float(y2), 1)], "score": sc}
         for name, ((rgba, b), like, flags) in layers.items(): _put(model, rig, name, rgba, b, like, flags)
+        if wet: _drops(model, rig, f"{n}_tears")
         e = rig["expressions"].setdefault(n, {}); e.update({"label": N["label"], "show": show, "hide": list(HIDE)}); e.setdefault("params", {}); e["deform"] = {"show": dshow, "hide": []}; e.update(N.get("rig", {}))
         co = rig.get("visemes", {}).get("closedOnly")      # 表情の閉じ口: 喋っている間は消える(開いた口に、口の線が重ならない)
         if co is not None and f"m_mouth_{n}" not in co: co.append(f"m_mouth_{n}")
@@ -322,8 +349,8 @@ def add(args):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["prep", "gen", "tears", "add"]); ap.add_argument("exprs", nargs="+", choices=list(NEW)); ap.add_argument("--dir")
-    args = ap.parse_args(); return {"prep": prep, "gen": gen, "tears": tears, "add": add}[args.cmd](args)
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["prep", "gen", "tears", "add", "drops"]); ap.add_argument("exprs", nargs="+", choices=list(NEW)); ap.add_argument("--dir")
+    args = ap.parse_args(); return {"prep": prep, "gen": gen, "tears": tears, "add": add, "drops": drops}[args.cmd](args)
 
 
 if __name__ == "__main__":

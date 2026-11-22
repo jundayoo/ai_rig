@@ -2224,6 +2224,55 @@
     "subject": "F47 の証拠を作り直す(ほほえみ・閉じ目も入れた版 9c9d5b7)",
     "date": "2026-11-22"
    }
+  },
+  {
+   "id": "F48-tears-jiggle",
+   "finding": "F48",
+   "basis": "じゅんが比べる動画 choice_tears から「B ぷるん」を選んだ(2026-11-22。量の選択。入れた実物を見ての OK はまだ)",
+   "what": "涙の粒のプルプル(rig.json drops.cry_tears: 付け根・ふるえ idle・首とまばたきで揺れる jiggle)。じゅんが 3 案から B を選んだ",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "drops.cry_tears.anchor",
+     "drops.cry_tears.idle.hz",
+     "drops.cry_tears.idle.amp",
+     "drops.cry_tears.idle.hz2",
+     "drops.cry_tears.idle.amp2",
+     "drops.cry_tears.jiggle.hz",
+     "drops.cry_tears.jiggle.zeta",
+     "drops.cry_tears.jiggle.in.angleX",
+     "drops.cry_tears.jiggle.in.angleY",
+     "drops.cry_tears.jiggle.in.bodyX",
+     "drops.cry_tears.jiggle.in.eyeOpen",
+     "drops.cry_tears.jiggle.shear",
+     "drops.cry_tears.jiggle.stretch",
+     "drops.cry_tears.jiggle.max"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.6,
+    2.6,
+    0.08,
+    7.3,
+    0.03,
+    4.5,
+    0.16,
+    7.0,
+    6.0,
+    4.0,
+    3.0,
+    0.12,
+    0.06,
+    6.0
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-22"
+   }
   }
  ]
 }
