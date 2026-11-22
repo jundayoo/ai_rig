@@ -24,7 +24,7 @@ def eye_geom(a, box):
     """黒目の縁(濃いマゼンタ)から、黒目の基準を取る: (横の真ん中, 下の端, 幅, 切り出しの左上, 切り出した絵)。取れなければ None。
     kf_eyes の黒目の箱は白目まで入ることがある(白い所へ広げるので)。ここでは濃い縁だけを使う: 横 = 幅の広い行の左右の端の真ん中 / 縦 = 真ん中の列の、縁のいちばん下"""
     H_, W_ = a.shape[:2]
-    x0, y0, x1, y1 = int(box[0]) - 6, int(box[1]) - 6, int(box[2]) + 6, int(box[3]) + 6
+    x0, y0, x1, y1 = int(box[0]) - 6, int(box[1]) - 6, int(box[2]) + 6, int(box[3]) + 12
     x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W_, x1), min(H_, y1)
     c = a[y0:y1, x0:x1]; r, g, b = (c[..., i].astype(np.int16) for i in range(3))
     core = (g < 120) & (r - g > 50) & (b - g > 35)
@@ -36,9 +36,12 @@ def eye_geom(a, box):
     rows = np.unique(ys); l = np.array([xs[ys == y].min() for y in rows]); rr = np.array([xs[ys == y].max() + 1 for y in rows]); wd = rr - l
     wide = wd >= np.percentile(wd, 70)
     cx = float(np.median((l[wide] + rr[wide]) / 2)); W = float(np.median(wd[wide]))
-    cols = [x for x in range(int(cx - 0.15 * W), int(cx + 0.15 * W) + 1) if (xs == x).any()]
+    # 下の端: 黒目の下の方は色が薄い(濃い縁としては拾えない)ので、うすいマゼンタまで入れた面の、真ん中の列のいちばん下
+    mag = (r - g > 42) & (b - g > 18); mag[min(mag.shape[0], int(ys.min() + 1.45 * W)):] = False
+    l2, _ = ndi.label(mag | m); mm = np.isin(l2, np.unique(l2[m])); ys2, xs2 = np.nonzero(mm)
+    cols = [x for x in range(int(cx - 0.15 * W), int(cx + 0.15 * W) + 1) if (xs2 == x).any()]
     if len(cols) < 3: return None
-    yb = float(np.median([ys[xs == x].max() + 1 for x in cols]))
+    yb = float(np.median([ys2[xs2 == x].max() + 1 for x in cols]))
     return x0 + cx, y0 + yb, W, (x0, y0), c
 
 
@@ -59,6 +62,7 @@ def blobs_of(c, off, cx, yb, W):
     return sorted(out, key=lambda t: -t[2])
 
 
+PUP = {}; PX0, PX1, PY0, PY1 = 19, 43, 41, 65          # 基準の絵の中の、瞳孔のまわり(瞳孔の輪 + 少し外)
 PW, PH = 64, 72          # 黒目をそろえた小さい絵(横 = 真ん中 ± 0.6 幅 / 縦 = 下の端から上へ 1.25 幅 〜 下へ 0.1 幅)
 
 
@@ -89,6 +93,7 @@ def cmd_video():
                 g = eye_geom(a, o[f"{s}_iris"][2:6])
                 if g is None: continue
                 cx, yb, W, off, c = g
+                if (yb - o["cy"]) / o["R"] > 0.85: continue          # 口を目と取り違えたコマ(目を閉じた笑顔の時)。目の下の端は、頭の真ん中から 0.3〜0.7R
                 o[f"{s}_geo"] = [cx, yb, W]; o[f"{s}_blobs"] = blobs_of(c, off, cx, yb, W); cr[s] = (c.copy(), off)
         rows.append(o); crops.append(cr)
         if len(rows) % 300 == 0: print(f"  {len(rows)} コマ", flush=True)
@@ -103,8 +108,10 @@ def cmd_video():
         top = np.array([P[i][int(PH * 0.3):int(PH * 0.8), 16:48].mean() for i in idx])
         openish = [i for i, w in zip(idx, Wall) if w > 0.9 * W0]
         ref = np.median(np.array([P[i] for i in openish]), 0)
-        # 瞳孔の下 2/3(ハイライトから遠い所)の模様を、基準の絵から切って、まわり ±8px の中でいちばん合う所を探す(合い方の山を 2 次式で 1px より細かく)
-        ty, tx, SR = slice(36, 56), slice(20, 44), 8
+        if os.environ.get("KF_HL_REF"): cv2.imwrite(os.path.join(os.environ["KF_HL_REF"], f"ref_{s}.png"), cv2.resize(ref, None, fx=6, fy=6, interpolation=cv2.INTER_NEAREST))
+        # 瞳孔の下 3/4(ハイライトから遠い所)の模様を、基準の絵から切って、まわり ±8px の中でいちばん合う所を探す(合い方の山を 2 次式で 1px より細かく)
+        PUP[s] = None
+        ty, tx, SR = slice(46, 65), slice(20, 42), 8
         tpl = ref[ty, tx].astype(np.float32)
         for i in idx:
             cur = np.where(Wh[i], ref, P[i]).astype(np.float32)
@@ -115,6 +122,16 @@ def cmd_video():
             dx = x_ - SR + (sub(res[y_, x_ - 1], res[y_, x_], res[y_, x_ + 1]) if 0 < x_ < 2 * SR else 0)
             dy = y_ - SR + (sub(res[y_ - 1, x_], res[y_, x_], res[y_ + 1, x_]) if 0 < y_ < 2 * SR else 0)
             rows[i][f"{s}_pat"] = [float(dx * 1.2 / PW), float(dy * 1.35 / PH), float(mx)]          # 横 = 黒目の幅の比 / 縦 = そろえた高さの比
+            # 瞳孔の大きさ: 基準の絵の瞳孔のまわりを 0.5〜1.8 倍に伸び縮みさせて、いちばん合う倍率(合い方の山を 2 次式で細かく)
+            if PUP.get(s) is None:
+                PUP[s] = [(k, cv2.resize(ref[PY0:PY1, PX0:PX1].astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_LINEAR)) for k in np.arange(0.5, 1.81, 0.05)]
+            big = cv2.copyMakeBorder(cur, 30, 30, 30, 30, cv2.BORDER_REPLICATE); pcx, pcy = (PX0 + PX1) / 2 + 30 + dx, (PY0 + PY1) / 2 + 30 + dy; sc = []
+            for k, tp in PUP[s]:
+                th, tw = tp.shape; x0_, y0_ = int(round(pcx - tw / 2)) - 3, int(round(pcy - th / 2)) - 3
+                sc.append(float(cv2.matchTemplate(big[y0_:y0_ + th + 6, x0_:x0_ + tw + 6], tp, cv2.TM_CCOEFF_NORMED).max()))
+            j = int(np.argmax(sc)); ks = [k for k, _ in PUP[s]]
+            kk = ks[j] + (0.05 * sub(sc[j - 1], sc[j], sc[j + 1]) if 0 < j < len(sc) - 1 else 0)
+            rows[i][f"{s}_pus"] = [float(kk), float(sc[j])]
         print(f"{s}: 黒目の基準を取れたコマ {len(idx)}・幅 W0 {W0:.1f}px")
     CACHE.mkdir(parents=True, exist_ok=True)
     (CACHE / "goal_hl.json").write_text(json.dumps({"t": ts[:len(rows)], "rows": rows}))
@@ -136,6 +153,7 @@ def signals():
         raw[f"{s}_socky"] = (yb - col("cy", 0)) / col("R", 0)          # 黒目の下の端の高さ(頭の真ん中から)= 首の縦向き + 目線の縦
         raw[f"{s}_asp"] = W / Wy          # 黒目の横の細り(1 = 正面)
         raw[f"{s}_pux"], raw[f"{s}_puy"] = col(f"{s}_pat", 0), col(f"{s}_pat", 1)
+        raw[f"{s}_pus"] = np.where(col(f"{s}_pus", 1) > 0.6, col(f"{s}_pus", 0), np.nan)          # 瞳孔の大きさ(基準 = 1)
         bad = col(f"{s}_pat", 2) < 0.6; raw[f"{s}_pux"][bad] = np.nan; raw[f"{s}_puy"][bad] = np.nan
         hx = np.full(N, np.nan); hy = np.full(N, np.nan); ha = np.full(N, np.nan); tot = np.full(N, np.nan); cnt = np.full(N, np.nan); h2x = np.full(N, np.nan); h2y = np.full(N, np.nan)
         for i, r in enumerate(rows):
@@ -241,6 +259,22 @@ def cmd_report():
         if n:
             ln = np.sum(lines, 0) / n
             print(f"| {name}(ふだん = 1) | {n} | " + " ".join(f"{x:.2f}秒 {ln[pre + int(x * FPS)]:.2f}" for x in (0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.6, 0.9)) + " |")
+    print("| 大きさ(まばたきの前 0.3〜0.1 秒の中央値 = 1) | 本数 | " + " | ".join(f"{x:.2f}秒" for x in (0.03, 0.07, 0.1, 0.13, 0.17, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.8)) + " |")
+    for name, key in (("瞳孔の大きさ", "pus"), ("黒目の幅", "W"), ("見えている黒目の高さ", "open"), ("ハイライトの光の量", "hla")):
+        lines = []; n = 0
+        for s in "LR":
+            closed = S[f"{s}_open"] < 0.45 * ev[s]["full"]; cur = []
+            for i in ev[s]["reopen"]:
+                j = i - 1
+                while j > 0 and closed[j]: j -= 1          # 閉じ始める前のコマ
+                if j - 18 < 0 or i + 50 >= N: continue
+                base = np.nanmedian(S[f"{s}_{key}"][j - 18:j - 5])
+                w = S[f"{s}_{key}"][i:i + 50] / base
+                if np.isfinite(base) and np.isfinite(w).mean() > 0.6 and np.nanmin(S[f"{s}_open"][i + 6:i + 40]) > 0.6 * ev[s]["full"]: cur.append(w)
+            if cur: lines.append(np.nansum(np.array(cur), 0)); n += len(cur)
+        if n:
+            ln = np.sum(lines, 0) / n
+            print(f"| {name} | {n} | " + " | ".join(f"{ln[int(x * FPS)]:.3f}" for x in (0.03, 0.07, 0.1, 0.13, 0.17, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.8)) + " |")
     print()
     print("## ③ 首が止まった後(頭の速さが 0.6 R/秒 より上から 0.2 より下へ落ちた瞬間を 0 秒。動いていた向きを + にそろえる)")
     stops = [i for i in range(8, N - 50) if np.nanmax(hv[i - 8:i]) > 0.6 and hv[i] < 0.2 and np.nanmax(hv[i:i + 18]) < 0.3 and hv[i - 1] >= 0.2]
