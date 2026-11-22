@@ -1,0 +1,51 @@
+{
+ "_doc": "部品ごとの 倍率 s と、基準の点(anchor: top = てっぺんの真ん中 / center = 絵の箱の真ん中)を置く位置 x, y(キャラの px)。rot = 基準の点のまわりに回す角度(度)。under = 体より下に重ねる。order = 下から重ねる順",
+ "order": [
+  "back",
+  "frontL",
+  "frontR",
+  "bangs",
+  "braid",
+  "ribbon"
+ ],
+ "parts": {
+  "back": {
+   "s": 1.8,
+   "anchor": "top",
+   "x": 482,
+   "y": 32,
+   "under": true
+  },
+  "frontL": {
+   "s": 1.34,
+   "anchor": "top",
+   "x": 398,
+   "y": 95
+  },
+  "frontR": {
+   "s": 1.34,
+   "anchor": "top",
+   "x": 566,
+   "y": 95
+  },
+  "bangs": {
+   "s": 1.05,
+   "anchor": "top",
+   "x": 482,
+   "y": 39
+  },
+  "braid": {
+   "s": 0.85,
+   "anchor": "top",
+   "x": 556,
+   "y": 51,
+   "rot": -9
+  },
+  "ribbon": {
+   "s": 0.85,
+   "anchor": "center",
+   "x": 672,
+   "y": 342
+  }
+ }
+}
