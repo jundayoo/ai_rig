@@ -101,13 +101,18 @@ def anchor(im, how):
 
 
 def placed(D, k, p):
-    """部品 k を 倍率 s にした絵と、キャラの上の左上の位置(基準の点 anchor を x, y に置く)。rot = 基準の点のまわりに回す角度(度。時計回り)"""
+    """部品 k を 倍率 s にした絵と、キャラの上の左上の位置(基準の点 anchor を x, y に置く)。rot = 基準の点のまわりに回す角度(度。時計回り)、taper = 横の幅の倍率 [上, 下]"""
     im = Image.open(D / f"part_{k}.png"); ax, ay = anchor(im, p.get("anchor", "top")); s = p["s"]
     if p.get("rot"):
         pad = max(im.size); big = Image.new("RGBA", (im.width + 2 * pad, im.height + 2 * pad), (0, 0, 0, 0)); big.paste(im, (pad, pad))
         im = big.rotate(-p["rot"], Image.BICUBIC, center=(pad + ax, pad + ay)); ax += pad; ay += pad
-    im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
-    return im, (round(p["x"] - ax * s), round(p["y"] - ay * s))
+    im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS); ax *= s; ay *= s
+    if p.get("taper"):      # 横の幅を、上と下で変える(上 × taper[0] → 下 × taper[1]。基準の点の x を中心に)。頭の高さだけ細く・毛先は広く、のような合わせ方
+        t0, t1 = p["taper"]; m = max(t0, t1, 1); w = int(im.width * m) + 4; a = np.asarray(im).astype(np.float32); a[..., :3] *= a[..., 3:] / 255      # 濃さを掛けた色で混ぜる
+        Y, X = np.mgrid[0:im.height, 0:w].astype(np.float32); f = t0 + (t1 - t0) * Y / max(im.height - 1, 1); cx2 = ax * m + 2; xs = ax + (X - cx2) / f
+        o = np.dstack([ndi.map_coordinates(a[..., c], [Y, xs], order=1, mode="constant") for c in range(4)]); o[..., :3] /= np.maximum(o[..., 3:], 1e-3) / 255
+        im = Image.fromarray(np.clip(o, 0, 255).astype(np.uint8), "RGBA"); ax = cx2
+    return im, (round(p["x"] - ax), round(p["y"] - ay))
 
 
 def compose(D, place, body):
