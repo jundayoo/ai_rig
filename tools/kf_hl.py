@@ -275,6 +275,18 @@ def cmd_report():
         if n:
             ln = np.sum(lines, 0) / n
             print(f"| {name} | {n} | " + " | ".join(f"{ln[int(x * FPS)]:.3f}" for x in (0.03, 0.07, 0.1, 0.13, 0.17, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.8)) + " |")
+    # 1 回ごとのばらつき(0.4 秒より短い閉じだけ): 平均の線だけでは言い切れないので、中央値と 25〜75% を出す
+    for name, key, a0, a1 in (("瞳孔の大きさ 0.25〜0.4 秒", "pus", 15, 24), ("瞳孔の大きさ 0.07〜0.15 秒", "pus", 4, 9), ("黒目の幅 0.07〜0.15 秒", "W", 4, 9), ("黒目の幅 0.4〜0.6 秒", "W", 24, 36)):
+        vals = []
+        for s in "LR":
+            closed = S[f"{s}_open"] < 0.45 * ev[s]["full"]
+            for i in ev[s]["reopen"]:
+                j = i - 1
+                while j > 0 and closed[j]: j -= 1
+                if j - 18 < 0 or i + 50 >= N or (i - j) / FPS > 0.4: continue
+                x = np.nanmedian(S[f"{s}_{key}"][i + a0:i + a1]) / np.nanmedian(S[f"{s}_{key}"][j - 18:j - 5])
+                if np.isfinite(x): vals.append(x)
+        if vals: print(f"1 回ごと: {name} = 中央値 {np.median(vals):.2f}(25〜75% {np.percentile(vals, 25):.2f}〜{np.percentile(vals, 75):.2f})・{len(vals)} 回のうち 1.08 より上 {sum(v > 1.08 for v in vals)} 回・0.92 より下 {sum(v < 0.92 for v in vals)} 回")
     print()
     print("## ③ 首が止まった後(頭の速さが 0.6 R/秒 より上から 0.2 より下へ落ちた瞬間を 0 秒。動いていた向きを + にそろえる)")
     stops = [i for i in range(8, N - 50) if np.nanmax(hv[i - 8:i]) > 0.6 and hv[i] < 0.2 and np.nanmax(hv[i:i + 18]) < 0.3 and hv[i - 1] >= 0.2]

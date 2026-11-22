@@ -1719,6 +1719,76 @@
     "subject": "体の前後: じゅんが選んだ B(9 度)にして、首を大きく上下に向けた時に体がついて来る(F42)",
     "date": "2026-11-21"
    }
+  },
+  {
+   "id": "F46-eye-depth",
+   "finding": "F46",
+   "basis": "じゅんが比べる動画 choice_eye_depth から「C 奥行き 強」を選んだ(2026-11-22。量の選択。入れた実物を見ての OK はまだ)",
+   "what": "目の奥行き(rig.json irisFx.depth: ハイライトが目線で余分に動く割合 横・縦、まぶたの開きに対する縦の動き。irisFx.hl.follow 横・縦)。じゅんが 3 案から C を選んだ",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "irisFx.depth.gaze.hl.0",
+     "irisFx.depth.gaze.hl.1",
+     "irisFx.depth.lid",
+     "irisFx.hl.follow.0",
+     "irisFx.hl.follow.1"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.46,
+    0.15,
+    0.45,
+    -0.9,
+    1.0
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-22"
+   }
+  },
+  {
+   "id": "F46-eye-jelly",
+   "finding": "F46",
+   "basis": "じゅんが比べる動画 choice_eye_jelly から「C 虹彩ゼリー」を選んだ(2026-11-22。量の選択。入れた実物を見ての OK はまだ)",
+   "what": "まばたきの後のぷるん(rig.json irisFx.jelly: 瞳孔 a・hz・zeta・min・tall、虹彩 a・wob・hz・zeta)。じゅんが 4 案から C を選んだ",
+   "measure": {
+    "kind": "json",
+    "file": "rig.json",
+    "paths": [
+     "irisFx.jelly.pupil.a",
+     "irisFx.jelly.pupil.hz",
+     "irisFx.jelly.pupil.zeta",
+     "irisFx.jelly.pupil.min",
+     "irisFx.jelly.pupil.tall",
+     "irisFx.jelly.iris.a",
+     "irisFx.jelly.iris.wob",
+     "irisFx.jelly.iris.hz",
+     "irisFx.jelly.iris.zeta"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.6,
+    2.0,
+    0.35,
+    0.9,
+    0.3,
+    0.1,
+    0.12,
+    3.2,
+    0.25
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-22"
+   }
   }
  ]
 }
