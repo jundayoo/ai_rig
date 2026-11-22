@@ -445,33 +445,34 @@ export class Puppet {
     // ハイライトの層は瞳孔とは別のばね(irisFx.hl { on, follow, hz, zeta })。目標 = 瞳孔の目標 × follow(数 か [横, 縦]。− = 瞳孔と逆 = 首を向けた方へ寄る)
     const H = this._hlCfg();
     if (H) step(Q, H.follow ?? 1, H.hz ?? L.hz, H.zeta ?? L.zeta); else { Q.x = Q.y = Q.vx = Q.vy = 0; }
-    this._jellyStep(dt);
+    this._swayStep(dt);
   }
-  // ---- ゼリー(irisFx.jelly。F46。無ければ大きさも形も変わらない) ----
-  // まぶたの開き(目ごと)を、ばねで遅れて追いかけた値 q を使う。まばたきで開くと q は 1 を追い越してから、行き来しながら 1 に落ち着く = 「ぷるん」
-  //   pupil { a, hz, zeta, min, tall } = 瞳孔の大きさ = 1 + a × (q − 1)(min より小さくしない)。tall = 伸び縮みを縦に寄せる割合(0 = 縦横同じ)
-  //   iris { a, wob, hz, zeta, wobMin } = 虹彩(黒目の絵の層だけ。瞳孔とハイライトは動かさない)のゼリー:
-  //       a = 追い越した分だけ大きく(1 + a × max(q − 1, 0))/ wob = 縦に伸びると横に縮む、の行き来(縦 × (1 + e)・横 × (1 − e)、e = wob × (q − 1)。wobMin より下へは行かない)
-  _jellyStep(dt) {
-    const J = this.rig.irisFx?.jelly;
-    if (!J) { this._jelly = null; return; }
+  // ---- 目のゆれ(irisFx.sway { lash, pupil, iris, hl }。F46。無ければ形も大きさも変わらない) ----
+  // Live2D の「ゆれる瞳」の作り(目の開閉を入力にした 2 段の振り子。ゆれ 1 = 縦の伸び縮み・ゆれ 2 = 横の伸び縮み)を、そのまま式にした物。
+  // 組(まつげ・瞳孔・虹彩・ハイライト)ごと・目ごとに、ばねを 2 段: q1 がまぶたの開きを追い、q2 が q1 を追う。
+  //   d1 = q1 − 開き(1 段目のずれ)・d2 = q2 − q1(2 段目のずれ。1 段目より遅れて振れる)。どちらも、止まれば 0
+  //   瞳孔・虹彩・ハイライト { hz, zeta, hz2, zeta2, size, v, h, min, max } = 縦の倍率 1 + (size + v) × d1・横の倍率 1 + size × d1 + h × d2(min より小さくしない)
+  //   まつげ { hz, zeta, hz2, zeta2, mid, ends, inner, halfW } = 真ん中を mid × d1 px 上へ・両端を ends × d2 px 上へ(目頭側は × inner。目じりを大きく)
+  _swayStep(dt) {
+    const W = this.rig.irisFx?.sway;
+    if (!W) { this._sway = null; return; }
     const v = this.values, op = [Math.min(v.eyeOpenR, 1.25), Math.min(v.eyeOpenL, 1.25)];      // side 0 = 画面の左の目(eyeOpenR)
-    const Z = this._jelly || (this._jelly = { pupil: [{ q: op[0], v: 0, kx: 1, ky: 1 }, { q: op[1], v: 0, kx: 1, ky: 1 }], iris: [{ q: op[0], v: 0, kx: 1, ky: 1 }, { q: op[1], v: 0, kx: 1, ky: 1 }] });
+    const Z = this._sway || (this._sway = {});
     const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
-    for (const key of ['pupil', 'iris']) {
-      const c = J[key];
-      if (!c) continue;
-      const w = 2 * Math.PI * c.hz;
+    for (const key of ['lash', 'pupil', 'iris', 'hl']) {
+      const c = W[key];
+      if (!c) { Z[key] = null; continue; }
+      const G = Z[key] || (Z[key] = [0, 1].map((i) => ({ q1: op[i], v1: 0, q2: op[i], v2: 0, d1: 0, d2: 0, kx: 1, ky: 1 })));
+      const w1 = 2 * Math.PI * c.hz, z1 = c.zeta, w2 = 2 * Math.PI * (c.hz2 ?? c.hz), z2 = c.zeta2 ?? c.zeta, m = c.max ?? 1;
       for (let side = 0; side < 2; side++) {
-        const st = Z[key][side];
-        for (let i = 0; i < n; i++) { st.v += h * (w * w * (op[side] - st.q) - 2 * c.zeta * w * st.v); st.q += h * st.v; }
-        if (key === 'pupil') {
-          const d = Math.max(c.min ?? 0.6, 1 + c.a * (st.q - 1)) - 1, tl = c.tall || 0;
-          st.kx = 1 + d * (1 - tl); st.ky = 1 + d * (1 + tl);
-        } else {
-          const d = 1 + (c.a || 0) * Math.max(st.q - 1, 0), e = Math.max(c.wobMin ?? -0.05, (c.wob || 0) * (st.q - 1));
-          st.kx = d * (1 - e); st.ky = d * (1 + e);
+        const st = G[side];
+        for (let i = 0; i < n; i++) {
+          st.v1 += h * (w1 * w1 * (op[side] - st.q1) - 2 * z1 * w1 * st.v1); st.q1 += h * st.v1;
+          st.v2 += h * (w2 * w2 * (st.q1 - st.q2) - 2 * z2 * w2 * st.v2); st.q2 += h * st.v2;
         }
+        st.d1 = clamp(st.q1 - op[side], -m, m); st.d2 = clamp(st.q2 - st.q1, -m, m);
+        const lo = c.min ?? 0.85, sz = (c.size || 0) * st.d1;
+        st.kx = Math.max(lo, 1 + sz + (c.h || 0) * st.d2); st.ky = Math.max(lo, 1 + sz + (c.v || 0) * st.d1);
       }
     }
   }
@@ -1196,7 +1197,7 @@ export class Puppet {
       I.pupil *= 1 + Math.min(pulse, 1) * PU.amp * beat; I.size *= 1 + Math.min(pulse, 1) * PU.size * beat;
     }
     S.iris = I;
-    S.jel = this._jelly;
+    S.sw = this._sway;
     // 瞳孔・ハイライトのずれ = その首の向きでのずれ + ばねの差
     const PT = this._pupilTarget(v), PL = this.pupilLag || ZERO2;
     S.lagX = PT[0] + (PL.x || 0); S.lagY = PT[1] + (PL.y || 0);
@@ -1246,13 +1247,16 @@ export class Puppet {
       const [cx, cy] = F.centers[side], [rx, ry] = F.r;
       if (part === 'pupil') {
         const [px, py] = F.pupil.centers[side];
-        const jp = S.jel?.pupil[side], pkx = I.pupil * (jp?.kx ?? 1), pky = I.pupil * (jp?.ky ?? 1);
+        const jp = S.sw?.pupil?.[side], pkx = I.pupil * (jp?.kx ?? 1), pky = I.pupil * (jp?.ky ?? 1);
         if (pkx !== 1 || pky !== 1) { x = px + (x - px) * pkx; y = py + (y - py) * pky; }
         if (F.lag && (S.lagX || S.lagY)) { const o = this._lagOff(side, S, S.lagX, S.lagY, S.lagTX, S.lagTY); x += o[0]; y += o[1]; }
       } else if (part === 'hl') {
-        if (F.lag && (S.hlX || S.hlY || S.hlLid)) {
+        const jh = S.sw?.hl?.[side];
+        if (F.lag && (S.hlX || S.hlY || S.hlLid || jh)) {
           // 黒目の縁に乗っている小さい点は動かさない(inner より外へ向けて 0)
           const inn = (F.hl && F.hl.inner) || F.lag.inner, k = 1 - smooth(inn[0], inn[1], Math.hypot((x - cx) / rx, (y - cy) / ry));
+          // ハイライトのゆれ: 大きい点の真ん中(irisFx.hl.centers)から伸び縮み(まばたきで大きさが「ぷるん」)
+          if (jh && F.hl.centers) { const [hx, hy] = F.hl.centers[side]; x = hx + (x - hx) * lerp(1, jh.kx, k); y = hy + (y - hy) * lerp(1, jh.ky, k); }
           const o = this._lagOff(side, S, S.hlX, S.hlY, S.hlTX, S.hlTY); x += o[0] * k; y += (o[1] + (S.hlLid ? S.hlLid[side] : 0)) * k;
         }
       } else if (!split && I.pupil !== 1) {
@@ -1274,7 +1278,7 @@ export class Puppet {
           x = cx + (u * co - w * si) * rx; y = cy + (u * si + w * co) * ry;
         }
       }
-      const ji = part ? null : S.jel?.iris[side], skx = I.size * (ji?.kx ?? 1), sky = I.size * (ji?.ky ?? 1);      // ゼリーは虹彩の層だけ
+      const ji = part ? null : S.sw?.iris?.[side], skx = I.size * (ji?.kx ?? 1), sky = I.size * (ji?.ky ?? 1);      // 虹彩のゆれは、虹彩の層だけ
       if (skx !== 1 || sky !== 1) { x = cx + (x - cx) * skx; y = cy + (y - cy) * sky; }
       // 横向き: 黒目を横に細く(向いた先の奥の目ほど細い)
       if (F.turn && S.ax) {
@@ -1328,6 +1332,14 @@ export class Puppet {
       const s = x >= E.sideSplitX ? S.eyeScaleL : S.eyeScaleR;
       if (c.iris) { this._irisLocal(x, y, S, out, c); x = out[0]; y = out[1]; }
       y = E.lineY + (y - E.lineY) * s;
+      // まつげのゆれ(irisFx.sway.lash): 黒目の層より外(まつげ・白目)の、目の線より上を、真ん中 / 両端でずらす。目じりを大きく
+      const LW = S.sw?.lash;
+      if (LW && !c.iris) {
+        const side = mx0 >= E.sideSplitX ? 1 : 0, st = LW[side], cfg = r.irisFx.sway.lash, ctr = r.irisFx.centers[side];
+        const u = clamp((mx0 - ctr[0]) / (cfg.halfW || r.irisFx.r[0] * 2.2), -1.3, 1.3), outer = side ? u > 0 : u < 0;
+        const wy = clamp((E.lineY - my0) / (E.lineY - (ctr[1] - r.irisFx.r[1])), 0, 1.2);
+        y -= wy * ((cfg.mid || 0) * st.d1 * Math.max(0, 1 - u * u) + (cfg.ends || 0) * st.d2 * u * u * (outer ? 1 : (cfg.inner ?? 0.35)));
+      }
       const X = S.ex;
       if (X && (X.eyeTilt || X.eyeSmile) && r.irisFx) {
         const R = x >= E.sideSplitX, ctr = r.irisFx.centers[R ? 1 : 0];
