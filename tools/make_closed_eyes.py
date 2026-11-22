@@ -35,7 +35,7 @@ def closed_line(l, closed):
 
 
 def closed_layer(l, closed, zone_only=False):
-    a = np.asarray(Image.open(MODEL / l["file"]).convert("RGBA")).astype(float)
+    a = np.asarray(Image.open(kf_model.art(l)).convert("RGBA")).astype(float)      # 表情の目の絵は、分ける前の絵(.orig)から
     R, B, A = a[..., 0], a[..., 2], a[..., 3]
     lum = a[..., :3].mean(-1)
     dark = (lum < 45) & (A > 128)

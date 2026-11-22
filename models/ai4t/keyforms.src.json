@@ -259,10 +259,19 @@
   "m_eyes_angry": {
    "deformer": "eyes"
   },
+  "m_eyes_angry_w": {
+   "deformer": "eyes"
+  },
   "m_eyes_sad": {
    "deformer": "eyes"
   },
+  "m_eyes_sad_w": {
+   "deformer": "eyes"
+  },
   "m_eyes_surprise": {
+   "deformer": "eyes"
+  },
+  "m_eyes_surprise_w": {
    "deformer": "eyes"
   },
   "m_eyes_closed": {
@@ -274,10 +283,16 @@
   "eyes_shy": {
    "deformer": "eyes"
   },
+  "eyes_shy_w": {
+   "deformer": "eyes"
+  },
   "closed_shy": {
    "deformer": "eyes"
   },
   "eyes_surprised": {
+   "deformer": "eyes"
+  },
+  "eyes_surprised_w": {
    "deformer": "eyes"
   },
   "closed_surprised": {
@@ -286,10 +301,16 @@
   "eyes_half": {
    "deformer": "eyes"
   },
+  "eyes_half_w": {
+   "deformer": "eyes"
+  },
   "closed_half": {
    "deformer": "eyes"
   },
   "eyes_sad": {
+   "deformer": "eyes"
+  },
+  "eyes_sad_w": {
    "deformer": "eyes"
   },
   "closed_sad": {

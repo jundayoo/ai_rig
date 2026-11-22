@@ -12,3 +12,10 @@ from pathlib import Path
 NAME = os.environ.get("AI_RIG_MODEL") or "ai4"
 DIR = Path(__file__).resolve().parents[1] / "models" / NAME
 URL = f"models/{NAME}/"
+
+
+def art(layer):
+    """レイヤーの「元の絵」のファイル。分ける道具(kf_irisparts・kf_expreyes)が取っておいた <名前>.orig.png があればそれ、無ければ今の絵。
+    絵から形を測る道具(kf_expr など)は、これで読む(分けた後の穴あきの絵から測らない)"""
+    p = DIR / layer["file"]; o = p.with_suffix(".orig.png")
+    return o if o.exists() else p

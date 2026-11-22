@@ -1159,6 +1159,16 @@ export class Puppet {
     // モーフ: 表情ごとの「目」の重み
     S.morphW = null;
     if (this.morph && this.exprW) { S.morphW = {}; for (const n in this.morph.ex) { const w = this._ew(n, 'eye'); if (w > 1e-4) S.morphW[n] = w; } }
+    // 表情の目の絵でも、ふつうの顔の黒目 3 層を使う(rig.json の exprEyes。tools/kf_expreyes.py が書く): その表情の目の絵が出ている間、
+    // 黒目を絵の中の位置・大きさ(iris = [dx, dy, sx, sy])に置き、絵の白目(white)で切り抜く。目線・瞳孔・ハイライト・奥行き・ゆれは irisFx のまま効く
+    S.xe = null;
+    const XE = r.exprEyes;
+    if (XE && this.morph && this.exprW) for (const n in XE) if (this._morphShown(n)) { S.xe = { n, c: XE[n], w: S.morphW[n] || 0 }; break; }
+    if (S.xe && S.xe.c.gaze) {
+      // 目線の幅(gaze = [左, 右, 上, 下] px): まつ毛・まぶたの線が無い側は、黒目が目の縁からはみ出さない幅に縮める
+      const g = S.xe.c.gaze, px = E.iris.px;
+      S.irisX *= (S.irisX < 0 ? g[0] : g[1]) / px[0]; S.irisY *= (S.irisY < 0 ? g[2] : g[3]) / px[1];
+    }
     // 表情のパラメータ(変形): 部品ごとの重みで混ぜる。量は exprParams(±1 の px・度)
     const XP = r.exprParams, X = S.ex = { browY: 0, browTilt: 0, browArch: 0, eyeTilt: 0, eyeSmile: 0, mouthForm: 0, eyeOpen: 1 };
     if (XP) for (const [n, e] of Object.entries(r.expressions || {})) {
@@ -1245,7 +1255,7 @@ export class Puppet {
   //   瞳孔の層 = 瞳孔の真ん中から丸ごと拡大(pupilSize)→ 遅れ(lag)で丸ごとずらす / ハイライトの層 = 自分の遅れ(hl)でずらす / 虹彩の層 = どちらも無し
   //   その後に、3 層とも同じ 黒目ごとの動き(ぐるぐる・大きさ・横向き・うるうる・目線)。out[2], out[3] = 黒目ごとの動きの前の座標(黒目の楕円で切る時に使う)
   _irisLocal(x, y, S, out, c) {
-    const F = this.rig.irisFx, I = S.iris, part = c && c.irisPart, split = this.irisSplit;
+    const F = this.rig.irisFx, I = S.iris, part = c && c.irisPart, split = this.irisSplit, side0 = x >= this.rig.eyes.sideSplitX ? 1 : 0;
     if (F) {
       const side = x >= this.rig.eyes.sideSplitX ? 1 : 0;
       const [cx, cy] = F.centers[side], [rx, ry] = F.r;
@@ -1305,6 +1315,11 @@ export class Puppet {
       const o = this._lagOff(side, S, S.lagX, S.lagY, S.lagTX, S.lagTY);
       x += o[0] * k; y += o[1] * k;
     }
+    if (S.xe && F) {
+      // 表情の目の中へ置く(ふつうの黒目の真ん中のまわりに sx・sy 倍して、dx・dy ずらす)。この後の座標 = 表情の絵の中の位置(絵の白目で切り抜く)
+      const t = S.xe.c.iris[side0], cx = F.centers[side0][0], cy = F.centers[side0][1];
+      x = cx + t[0] + (x - cx) * t[2]; y = cy + t[1] + (y - cy) * t[3];
+    }
     out[0] = x + S.irisX; out[1] = y + S.irisY;
   }
 
@@ -1336,7 +1351,8 @@ export class Puppet {
       const E = r.eyes;
       const s = x >= E.sideSplitX ? S.eyeScaleL : S.eyeScaleR;
       if (c.iris) { this._irisLocal(x, y, S, out, c); x = out[0]; y = out[1]; }
-      y = E.lineY + (y - E.lineY) * s;
+      // 表情の目の中の黒目(exprEyes)は縮めない: 表情の目の絵はまばたきで縮まず、閉じ目の絵に入れ替わる(exprBlink)
+      if (!(c.iris && S.xe)) y = E.lineY + (y - E.lineY) * s;
       // まつげのゆれ(irisFx.sway.lash): 黒目の層より外(まつげ・白目)の、目の線より上を、真ん中 / 両端でずらす。目じりを大きく
       const LW = S.sw?.lash;
       if (LW && !c.iris) {
@@ -1358,14 +1374,16 @@ export class Puppet {
     // モーフ: 素の目・眉は 行きの場 × 重み、表情の絵は 帰りの場 × (1 − 重み)。場は元の位置で読む
     if (S.morphW && (c.morphBase || c.morphArt)) {
       const t2 = this._mo || (this._mo = [0, 0]);
-      if (c.morphArt) {
-        const w = S.morphW[c.morphArt] || 0;
+      // 表情の目の中の黒目(exprEyes)は、その表情の絵の仲間として動く(場は、絵の中に置いた後の位置で読む)
+      const xi = c.iris && S.xe, art = xi ? S.xe.n : c.morphArt;
+      if (art) {
+        const w = S.morphW[art] || 0, fx = xi ? x : mx0, fy = xi ? y : my0;
         if (w < 1) {
-          this._morphAt(this.morph.ex[c.morphArt].inv, mx0, my0, t2);
+          this._morphAt(this.morph.ex[art].inv, fx, fy, t2);
           const ix = t2[0], iy = t2[1];
           x += ix * (1 - w); y += iy * (1 - w);
           // ほかの表情へ向かう途中: 素の形の位置(元の位置 + 帰りの場)で、相手の行きの場を重みの分だけ足す(相手の絵の形へ寄る)
-          for (const n in S.morphW) if (n !== c.morphArt) { this._morphAt(this.morph.ex[n].fwd, mx0 + ix, my0 + iy, t2); x += t2[0] * S.morphW[n]; y += t2[1] * S.morphW[n]; }
+          for (const n in S.morphW) if (n !== art) { this._morphAt(this.morph.ex[n].fwd, fx + ix, fy + iy, t2); x += t2[0] * S.morphW[n]; y += t2[1] * S.morphW[n]; }
         }
       } else for (const n in S.morphW) { this._morphAt(this.morph.ex[n].fwd, mx0, my0, t2); x += t2[0] * S.morphW[n]; y += t2[1] * S.morphW[n]; }
     }
@@ -1720,6 +1738,7 @@ export class Puppet {
     const EB = this.rig.exprBlink;
     if (EB) {
       const shut = (S.v.eyeOpenL + S.v.eyeOpenR) / 2 < EB.at;
+      if (shut && L.cfg.iris && S.xe && EB.exprs[S.xe.n]) return 0;      // 表情の目(exprEyes)が閉じ目に入れ替わっている間は、黒目も消す
       let isShow = false, w = 0;
       for (const [n, e] of Object.entries(EB.exprs)) {
         if (this._exDeform(this.rig.expressions[n] || {})) { if (e.show.includes(L.name)) isShow = true; continue; }   // 変形の表情: 素の目がまばたきする(描いた閉じ目は出さない)
@@ -1796,7 +1815,7 @@ export class Puppet {
     gl.bindTexture(gl.TEXTURE_2D, L.tex);
     gl.uniform1i(this.u.tex, 0);
     // 瞳は白目の絵の濃さでくり抜く(縁がなめらか)。白目と瞳は同じ変形なので、元の位置の座標で引ける
-    const M = L.cfg.maskBy ? this.byName[L.cfg.maskBy] : null;
+    const M = L.cfg.maskBy ? this.byName[L.cfg.iris && S.xe ? S.xe.c.white : L.cfg.maskBy] : null;      // 表情の目の間(exprEyes)は、その絵の白目で切り抜く
     gl.uniform1f(this.u.useMask, M ? 1 : 0);
     if (M) {
       gl.activeTexture(gl.TEXTURE1);

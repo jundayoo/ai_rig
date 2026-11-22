@@ -34,7 +34,7 @@ def load():
 def canvas(L, names, size=960):
     c = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     for n in names:
-        l = L[n]; c.alpha_composite(Image.open(MODEL / l["file"]).convert("RGBA").resize((l["w"], l["h"])), (l["x"], l["y"]))
+        l = L[n]; c.alpha_composite(Image.open(kf_model.art(l) if n not in ("irides",) else MODEL / l["file"]).convert("RGBA").resize((l["w"], l["h"])), (l["x"], l["y"]))      # 表情の目の絵は、分ける前の絵(.orig)から測る
     return np.asarray(c).astype(int)
 
 
