@@ -1754,16 +1754,12 @@
   {
    "id": "F46-eye-sway",
    "finding": "F46",
-   "basis": "じゅんが比べる動画 choice_eye_sway から「B ふわん」を選んだ(2026-11-22。量の選択。入れた実物を見ての OK はまだ)",
-   "what": "まばたきの後の目のゆれ(rig.json irisFx.sway: まつげ・瞳孔・虹彩・ハイライトの 2 段の振り子の値)。じゅんが 3 案から B ふわん を選んだ",
+   "basis": "じゅんが比べる動画 choice_eye_sway から「B ふわん」、choice_eye_whole から「C 跳ねなし(中だけ)」を選んだ(2026-11-22。量の選択。入れた実物を見ての OK はまだ)",
+   "what": "まばたきの後の目のゆれ(rig.json irisFx.sway: 瞳孔・虹彩・ハイライトの 2 段の振り子の値)。じゅんが 3 案から B ふわん を選び、その後 目全体の跳ね(まぶたの行き過ぎ・まつげの揺れ)は「C 跳ねなし(中だけ)」で切った",
    "measure": {
     "kind": "json",
     "file": "rig.json",
     "paths": [
-     "irisFx.sway.lash.hz",
-     "irisFx.sway.lash.zeta",
-     "irisFx.sway.lash.mid",
-     "irisFx.sway.lash.ends",
      "irisFx.sway.pupil.hz",
      "irisFx.sway.pupil.zeta",
      "irisFx.sway.pupil.size",
@@ -1783,10 +1779,6 @@
    "tol": 0.0,
    "rel": 0.0,
    "value": [
-    2.2,
-    0.45,
-    2.2,
-    3.0,
     2.0,
     0.4,
     0.35,
