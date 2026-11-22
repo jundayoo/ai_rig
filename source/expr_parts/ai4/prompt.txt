@@ -16,6 +16,7 @@ TASK: edit the SECOND image the same way, producing "exploded" rig parts for a L
  - TOP band: keep ONLY the two eyebrows.
  - MIDDLE band: keep ONLY the eyelash and eyelid line art of both eyes (thick dark upper lash with its dark-red outer corner and lash tips, the thin eyelid crease line above it, the thin lower-eyelid line). Where the iris or hair fragments cover part of a line, complete the line cleanly.
  - BOTTOM band: ONLY the two eye whites: complete filled white shapes that exactly fill the eye openings (extend slightly under the upper lash), iris and pupil removed and replaced by white, soft gray-violet shadow along the top like the example.
+If the eyes in the second image are CLOSED (no eye white is visible), the MIDDLE band is just the closed-eye lash line of each eye (with its lash tips), and the BOTTOM band must be left completely empty (fully transparent).
 Everything else (skin, face, ears, hair fragments, irises, blush, nose) must be removed to full transparency.
 
 MOST IMPORTANT: this is a tracing/segmentation job, not a redesign. Every kept part must stay at EXACTLY the same pixel position, size and shape as in the second image — if the output band is laid over the corresponding input band, the lines must coincide. Do not move, resize, straighten, round or restyle anything. Same colors, same line weight, crisp clean anime edges.

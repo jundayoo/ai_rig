@@ -268,6 +268,9 @@
   "eyelash": {
    "deformer": "eyes"
   },
+  "smile_eyelash": {
+   "deformer": "eyes"
+  },
   "surprise2_eyelash": {
    "deformer": "eyes"
   },
@@ -310,6 +313,9 @@
   "m_eyes_closed": {
    "deformer": "eyes"
   },
+  "m_eyes_closed_line": {
+   "deformer": "eyes"
+  },
   "eyebrow": {
    "deformer": "eyes"
   },
@@ -340,10 +346,16 @@
   "closed_shy": {
    "deformer": "eyes"
   },
+  "closed_shy_line": {
+   "deformer": "eyes"
+  },
   "eyes_surprised": {
    "deformer": "eyes"
   },
   "closed_surprised": {
+   "deformer": "eyes"
+  },
+  "closed_surprised_line": {
    "deformer": "eyes"
   },
   "eyes_half": {
@@ -352,10 +364,16 @@
   "closed_half": {
    "deformer": "eyes"
   },
+  "closed_half_line": {
+   "deformer": "eyes"
+  },
   "eyes_sad": {
    "deformer": "eyes"
   },
   "closed_sad": {
+   "deformer": "eyes"
+  },
+  "closed_sad_line": {
    "deformer": "eyes"
   },
   "eye_smile": {

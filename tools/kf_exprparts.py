@@ -13,6 +13,8 @@
   add [表情…]:            gen_<表情>.png を 3 段に分け、的の絵に位置を合わせ(まつ毛 = 倍率と位置、白目・眉 = 位置)、層 <表情>_eyebrow / _eyelash / _eyewhite として
                           layers・model.json・keyforms.src.json・cubism.json・rig.json に入れる。元の 1 枚絵の層は消さずに見えなくする(測る時の手本)。
                           rig.json: expressions の show / hide・exprBlink・exprMorph の layers・exprEyes(白目・黒目の置き場所 [dx, dy, sx, sy]・目線の幅)・exprParts(元の絵・位置合わせ)
+  表情の目のほかに、同じやり方で: 黒目の無い目の絵(^^ の笑い目)= まつ毛の線だけの層 <表情>_eyelash / 表情の時の閉じ目の絵 = 線だけの層 <元の層>_line
+                          (名前は元の閉じ目の層。眉・肌の当て布は持たせず、眉は表情の眉の部品を出したまま。rig.json の exprClosed)。prep は、まだ 1 枚絵のままの物を全部出す
   check [表情…]:          位置合わせの重なり・元の絵の目の開いている所を白目が覆う割合・部品の汚れ(小さい島・白目に残った青)。外れ = 終了コード 1
   sheet --out 絵.png:     的の絵 / 今のパペットの絵(髪なし)/ 部品 を並べる(リグに載せる前に、じゅんに見せる絵)
 
@@ -68,6 +70,7 @@ TASK: edit the SECOND image the same way, producing "exploded" rig parts for a L
  - TOP band: keep ONLY the two eyebrows.
  - MIDDLE band: keep ONLY the eyelash and eyelid line art of both eyes (thick dark upper lash with its dark-red outer corner and lash tips, the thin eyelid crease line above it, the thin lower-eyelid line). Where the iris or hair fragments cover part of a line, complete the line cleanly.
  - BOTTOM band: ONLY the two eye whites: complete filled white shapes that exactly fill the eye openings (extend slightly under the upper lash), iris and pupil removed and replaced by white, soft gray-violet shadow along the top like the example.
+If the eyes in the second image are CLOSED (no eye white is visible), the MIDDLE band is just the closed-eye lash line of each eye (with its lash tips), and the BOTTOM band must be left completely empty (fully transparent).
 Everything else (skin, face, ears, hair fragments, irises, blush, nose) must be removed to full transparency.
 
 MOST IMPORTANT: this is a tracing/segmentation job, not a redesign. Every kept part must stay at EXACTLY the same pixel position, size and shape as in the second image — if the output band is laid over the corresponding input band, the lines must coincide. Do not move, resize, straighten, round or restyle anything. Same colors, same line weight, crisp clean anime edges.
@@ -228,13 +231,28 @@ def _src(rig, expr):
     return [n for n in rig["expressions"][expr].get("show", []) if "eye" in n or "brow" in n]
 
 
-def _exprs(rig, names, D=None, need=None):
-    out = []
+def _closed_of(rig, expr):
+    """その表情の閉じ目の、元の絵の層(線だけの層に入れ替えた後は exprClosed から引く)"""
+    bl = rig.get("exprBlink", {}).get("exprs", {}).get(expr)
+    if not bl or not bl.get("show"): return None
+    s = bl["show"][0]
+    return next((old for old, c in rig.get("exprClosed", {}).items() if c["line"] == s), s)
+
+
+def _targets(model, rig):
+    """生成する物 {名前: {kind, expr, params}}。open = 黒目のある表情の目(眉・まつ毛・白目)/ lash = 黒目の無い目の絵(^^ の笑い目。まつ毛の線だけ)/
+    closed = 表情の時の閉じ目の絵(名前 = 元の閉じ目の層。線だけ。同じ絵を使う表情は 1 回)"""
+    T = {}
     for n in rig["exprMorph"]["exprs"]:
-        if names and n not in names: continue
-        if need and not (D / f"{need}_{n}.png").exists(): continue
-        out.append(n)
-    return out
+        T[n] = {"kind": "open" if _has_iris(model, rig, n) else "lash", "expr": n, "params": {}}
+    for n in rig.get("exprBlink", {}).get("exprs", {}):
+        old = _closed_of(rig, n)
+        if old and old not in T: T[old] = {"kind": "closed", "expr": n, "params": {"eyeOpenL": 0.2, "eyeOpenR": 0.2}}
+    return T
+
+
+def _done(rig, name):
+    return name in rig.get("exprParts", {}) or name in rig.get("exprClosed", {})
 
 
 def _dump(path, obj, indent):
@@ -258,16 +276,19 @@ def _band(model, names, box, bg=(150, 156, 162)):
 def prep(args):
     import kf_cdp
     from kf_cdp import Page
-    model, rig = _cfg(); D = _dir(args); D.mkdir(parents=True, exist_ok=True); tb = _tbox(rig); tr = _tribox(rig)
-    exprs = [n for n in _exprs(rig, args.exprs) if _has_iris(model, rig, n)]      # 黒目の無い絵(^^ の笑い目)は分けない
+    model, rig = _cfg(); D = _dir(args); D.mkdir(parents=True, exist_ok=True); tb = _tbox(rig); tr = _tribox(rig); T = _targets(model, rig)
+    names = args.exprs or [n for n in T if not _done(rig, n)]      # まだ 1 枚絵のままの物(入れた後の物を作り直す時は、名前と --rev を書く)
+    miss = [n for n in names if n not in T]
+    if miss: print(f"知らない名前: {miss}。あるのは {list(T)}"); return 1
     hide = "for(const L of p.layers)if(" + "||".join(f"L.cfg.role==='{r}'" for r in HAIR_ROLES) + ")L.meta.opacity=0;"
 
     async def shots():
         async with Page() as pg:
             await pg.puppet("xp", rev=args.rev)
-            for e in [None] + exprs:
-                await pg.pose("xp", {}, expr=e, pre=hide)
-                (await pg.shot_view("xp", list(tb), scale=Z, bg=(1, 1, 1, 1))).convert("RGB").save(D / f"tgt_{e or 'neutral'}.png")
+            for n in [None] + names:
+                t = T[n] if n else {"expr": None, "params": {}}
+                await pg.pose("xp", t["params"], expr=t["expr"], pre=hide)
+                (await pg.shot_view("xp", list(tb), scale=Z, bg=(1, 1, 1, 1))).convert("RGB").save(D / f"tgt_{n or 'neutral'}.png")
     kf_cdp.run(shots())
 
     def tri(name):
@@ -275,11 +296,13 @@ def prep(args):
         t = t.crop((0, y0, t.width, y0 + round(tr[3] * Z))).resize((1024, 512), Image.LANCZOS); o = Image.new("RGB", (1024, 1536))
         for i in range(3): o.paste(t, (0, i * 512))
         return o
-    ex = Image.new("RGB", (2048 + 16, 1536), (255, 0, 255)); ex.paste(tri("neutral"), (0, 0))
-    for i, p in enumerate(PARTS): ex.paste(_band(model, BASE[p], tr), (1024 + 16, i * 512))
-    ex.save(D / "ex_pair.png"); (D / "prompt.txt").write_text(PROMPT)
-    for e in exprs: tri(e).save(D / f"tri_{e}.png")
-    print(f"書いた: {D}/(tgt_・tri_ × {len(exprs)} 表情 {exprs}、ex_pair.png、prompt.txt)。次 = gen <表情…>")
+    if not (D / "ex_pair.png").exists() or args.example:      # 例の絵は、最初の 1 回だけ作る(生成に渡した絵を、後から変えない)
+        ex = Image.new("RGB", (2048 + 16, 1536), (255, 0, 255)); ex.paste(tri("neutral"), (0, 0))
+        for i, p in enumerate(PARTS): ex.paste(_band(model, BASE[p], tr), (1024 + 16, i * 512))
+        ex.save(D / "ex_pair.png")
+    (D / "prompt.txt").write_text(PROMPT)
+    for n in names: tri(n).save(D / f"tri_{n}.png")
+    print(f"書いた: {D}/(tgt_・tri_ × {len(names)}: {[f'{n}({T[n]['kind']})' for n in names]}、prompt.txt)。次 = gen <名前…>")
     return 0
 
 
@@ -295,7 +318,9 @@ def gen(args):
         subprocess.run([sys.executable, str(ext), str(tmp), "--since", str(since)], capture_output=True)
         got = sorted(tmp.glob("codex_img_*.png"))
         if paid or not got: bad += 1; print(f"{e}: 外れ(有料の道の疑い {len(paid)} 行・回収 {len(got)} 枚)。{log.name} を見る"); continue
-        got[0].replace(D / f"gen_{e}.png"); print(f"{e}: gen_{e}.png({Image.open(D / f'gen_{e}.png').size})")
+        got[0].replace(D / f"gen_{e}.png"); log.unlink()
+        for f in tmp.iterdir(): f.unlink()
+        tmp.rmdir(); print(f"{e}: gen_{e}.png({Image.open(D / f'gen_{e}.png').size})")
     return 1 if bad else 0
 
 
@@ -306,18 +331,26 @@ def _warp(a, s, tx, ty, shape):
     return np.dstack([ndi.map_coordinates(a[..., c], [(Y - ty) / s, (X - tx) / s], order=1, mode="constant", cval=0) for c in range(a.shape[2])])
 
 
-def _target(D, expr):
-    """的の絵(髪なしの目のアップ)から、濃い線・目の開いている所・眉。台(余白つき)の大きさで返す"""
-    T = np.asarray(Image.open(D / f"tgt_{expr}.png").convert("RGB")).astype(float); T = np.pad(T, ((PAD * Z, PAD * Z), (PAD * Z, PAD * Z), (0, 0)), constant_values=255)
+def _target(rig, D, name):
+    """的の絵(髪なしの目のアップ)から、濃い線・目の開いている所・眉。台(余白つき)の大きさで返す。
+    目のまわり(zone)= 目の開いている所のまわり。黒目の無い絵(閉じ目・笑い目)は、ふつうの黒目の置き場所のまわりの箱"""
+    T = np.asarray(Image.open(D / f"tgt_{name}.png").convert("RGB")).astype(float); T = np.pad(T, ((PAD * Z, PAD * Z), (PAD * Z, PAD * Z), (0, 0)), constant_values=255)
     r, g, b = T[..., 0], T[..., 1], T[..., 2]; lum = 0.299 * r + 0.587 * g + 0.114 * b; mx = T.max(2); mn = T.min(2); sat = (mx - mn) / np.maximum(mx, 1)
     white = (sat < WHITE_SAT) & (mx > WHITE_VAL) & (r - b < WHITE_WARM); blue = (b - r > BLUE_DIFF) & (b > g * 0.8) & (sat > BLUE_SAT)
     lab, n = ndi.label(ndi.binary_closing(white | blue, np.ones((3, 3)))); keep = np.zeros(lum.shape, bool)
     for k in np.unique(lab[blue]):
         if k and (lab == k).sum() > 125 * Z * Z: keep |= lab == k
-    opening = ndi.binary_fill_holes(keep); zone = ndi.binary_dilation(opening, iterations=14 * Z)
+    opening = ndi.binary_fill_holes(keep)
+    if opening.any(): zone = ndi.binary_dilation(opening, iterations=14 * Z)
+    else:
+        zone = np.zeros(lum.shape, bool); tb = _tbox(rig); F = rig["irisFx"]
+        for cx, cy in F["centers"]:
+            x0, x1 = round((cx - 2.3 * F["r"][0] - tb[0] + PAD) * Z), round((cx + 2.3 * F["r"][0] - tb[0] + PAD) * Z); y0, y1 = round((cy - 1.4 * F["r"][1] - tb[1] + PAD) * Z), round((cy + 1.4 * F["r"][1] - tb[1] + PAD) * Z)
+            zone[max(y0, 0):y1, max(x0, 0):x1] = True
     dark = (lum < 95) & (b - r < BLUE_DIFF) & zone
     brow0 = (lum > 140) & (lum < 228) & (r - b > 45) & (g - b > 20); ys = np.nonzero(opening.any(1))[0]
     if len(ys): brow0[ys.min() - 6 * Z:] = False
+    else: brow0[:] = False
     lab, n = ndi.label(brow0); brow = np.zeros(lum.shape, bool)
     for k in range(1, n + 1):      # 横に長い線だけ(前髪の切れ端の三角は除く)
         yy, xx = np.nonzero(lab == k)
@@ -331,9 +364,9 @@ def _hair(a):
     return (a[..., 3] > 60) & (lum > 150) & (a[..., 1] - a[..., 2] > HAIR_GB)
 
 
-def _register(rig, D, expr):
-    """生成の 3 段を、的の絵に合わせる。返り: 部品ごとの台の上の絵(RGBA 0〜255)と、合わせの数字"""
-    tb = _tbox(rig); tr = _tribox(rig); TG = _target(D, expr); shape = TG["shape"]
+def _register(rig, D, expr, want=PARTS):
+    """生成の 3 段を、的の絵に合わせる。want = 使う段(閉じ目・笑い目は、まつ毛の段だけ)。返り: 部品ごとの台の上の絵(RGBA 0〜255)と、合わせの数字"""
+    tb = _tbox(rig); tr = _tribox(rig); TG = _target(rig, D, expr); shape = TG["shape"]
     im = Image.open(D / f"gen_{expr}.png").convert("RGBA"); W, H = im.size; h = H // 3
     G = {p: np.asarray(im.crop((0, i * h, W, (i + 1) * h))).astype(float) for i, p in enumerate(PARTS)}
     blur = lambda m, sg=3: ndi.gaussian_filter(m.astype(float), sg)
@@ -365,9 +398,11 @@ def _register(rig, D, expr):
                 if sc > best[0]: best = (sc, dx, dy)
         return best[1], best[2]
     skin = ~(TG["opening"] | ndi.binary_dilation(TG["dark"], iterations=2)) & TG["zone"]
-    wdx, wdy = shift_fit("eyewhite", TG["opening"], skin); bdx, bdy = shift_fit("eyebrow", ndi.binary_dilation(TG["brow"], iterations=3))
+    has = lambda p: p in want and (G[p][..., 3] > 20).sum() > 200
+    wdx, wdy = shift_fit("eyewhite", TG["opening"], skin) if has("eyewhite") else (0, 0); bdx, bdy = shift_fit("eyebrow", ndi.binary_dilation(TG["brow"], iterations=3)) if has("eyebrow") else (0, 0)
     off = {"eyebrow": (bdx, bdy), "eyelash": (0, 0), "eyewhite": (wdx, wdy)}; out = {}
     for p in PARTS:
+        if not has(p): continue
         a = np.clip(_warp(G[p], s, ltx + off[p][0], lty + off[p][1], shape), 0, 255)
         lab, n = ndi.label(a[..., 3] > 20)      # 小さい島(生成の汚れ)を消す
         if n:
@@ -375,6 +410,8 @@ def _register(rig, D, expr):
         if p == "eyelash":      # まつ毛の段に混ざった前髪の切れ端(黄色)を消す。まぶたの線の薄い赤茶は 緑 − 青 が小さい
             hair = _hair(a)
             if hair.any(): a[ndi.binary_dilation(hair, iterations=2)] = 0
+        # 薄いもや(濃い所から離れた、うっすら色の付いた画素。生成が時々付ける)を消す: 濃い所(濃さ 128 より上)から Z 画素より遠い所は透明に
+        a[~ndi.binary_dilation(a[..., 3] > 128, iterations=Z)] = 0
         a[a[..., 3] < 6] = 0; out[p] = a
     tf = {"scale": round(float(s) / Z, 4), "lash": [round(float(ltx), 1), round(float(lty), 1)], "white": [wdx, wdy], "brow": [bdx, bdy], "score": round(-float(r.fun), 3), "brow_found": bool(TG["brow"].any())}
     return out, tf, TG
@@ -436,44 +473,86 @@ def _insert_part(path, name, like):
     path.write_text(txt[:m.end()] + f',{m.group(1)}"{name}":{m.group(2)}{m.group(3)}' + txt[m.end():])
 
 
+def _put_layer(model, rig, lname, a, org, after, like, flags):
+    """台の上の絵 a を、層の絵(Z 倍のまま)と箱(モデルの px。整数)にして入れる。after = この層たちのすぐ上へ、like = 親(デフォーマ)の手本の層"""
+    ys, xs = np.nonzero(a[..., 3] > 8)
+    x0, y0, x1, y1 = max(xs.min() // Z - 1, 0), max(ys.min() // Z - 1, 0), min(xs.max() // Z + 2, a.shape[1] // Z), min(ys.max() // Z + 2, a.shape[0] // Z)
+    Image.fromarray(a[y0 * Z:y1 * Z, x0 * Z:x1 * Z].astype(np.uint8), "RGBA").save(MODEL / "layers" / f"{lname}.png")
+    ent = {"name": lname, "file": f"layers/{lname}.png", "x": int(org[0] + x0), "y": int(org[1] + y0), "w": int(x1 - x0), "h": int(y1 - y0), "visible": True, "opacity": 1.0}
+    lay = model["layers"]; old = next((i for i, l in enumerate(lay) if l["name"] == lname), None)
+    if old is not None: lay[old] = ent
+    else: lay.insert(max(i for i, l in enumerate(lay) if l["name"] in after) + 1, ent)
+    for f in ("keyforms.src.json", "cubism.json"): _insert_part(MODEL / f, lname, like)
+    rig["layers"][lname] = flags
+
+
+def _add_open(model, rig, D, expr, org, split_col):
+    """黒目のある表情の目: 眉・まつ毛・白目の層 + ふつうの黒目(exprEyes)"""
+    fits, artO, AL = _iris_fit(model, rig, expr)
+    parts, tf, TG = _register(rig, D, expr); src = _src(rig, expr); names = {p: f"{expr}_{p}" for p in PARTS}
+    for p in PARTS:
+        if p not in parts: print(f"{expr}: {p} の段が空(生成の絵を見る)"); return False
+        # 白目・まつ毛は eye: true(まばたきで、ふつうの目と同じように縮む。閉じ目の絵への入れ替え exprBlink までの間)
+        _put_layer(model, rig, names[p], parts[p], org, BASE[p], BASE[p][-1], {"role": "feature"} if p == "eyebrow" else {"role": "feature", "eye": True})
+    for l in model["layers"]:
+        if l["name"] in src: l["visible"] = False      # 元の 1 枚絵は、測る時の手本として残す(見えなくする)
+    Wa = parts["eyewhite"][..., 3] / 255.0; La = parts["eyelash"][..., 3] / 255.0; F = rig["irisFx"]; px = rig["eyes"]["iris"]["px"]
+    lim = [_limits(Wa, La, org, fits[s], F["centers"][s], F["r"], px, split_col, s) for s in range(2)]; gaze = [min(lim[0][i], lim[1][i]) for i in range(4)]
+    e = rig["expressions"][expr]; new = [names["eyewhite"], names["eyelash"], names["eyebrow"]]
+    keeps = rig.get("exprParts", {}).get(expr, {}).get("keeps_brow", "eyebrow" not in e.get("hide", []))      # 元の 1 枚絵の時に、ふつうの眉を出したままだったか(測る道具 kf_expr が使う)
+    e["show"] = new + [n for n in e["show"] if n not in src and n not in new and not n.endswith("_w")]
+    e["hide"] = [n for n in e["hide"] if n not in IRIS_LAYERS] + [n for ns in BASE.values() for n in ns if n not in e["hide"]]
+    e.pop("brow", None)      # 眉は自分の部品を出す(ふつうの眉を動かす値は要らない)
+    bl = rig.get("exprBlink", {}).get("exprs", {}).get(expr)
+    # 閉じ目の絵に入れ替わる間に消す物: 白目・まつ毛。眉は、閉じ目の絵に眉ごと描いてある間だけ消す(元の 1 枚絵に眉ごと描いてあった表情で、閉じ目がまだ元の絵の時)
+    baked = not keeps and not any("brow" in n for n in src) and _closed_of(rig, expr) not in rig.get("exprClosed", {})      # 閉じ目を線だけにした後は、眉を出したまま
+    if bl: bl["hide"] = [names["eyewhite"], names["eyelash"]] + ([names["eyebrow"]] if baked else [])
+    rig["exprMorph"]["exprs"][expr]["layers"] = new
+    rig.setdefault("exprEyes", {})[expr] = {"white": names["eyewhite"], "iris": fits, "gaze": gaze}
+    rig.setdefault("exprParts", {})[expr] = {"src": src, "keeps_brow": keeps, "sheet": f"source/expr_parts/{D.name}/gen_{expr}.png", "fit": tf}
+    print(f"{expr}: まつ毛の重なり {tf['score']}・倍率 {tf['scale']}・白目のずらし {tf['white']}・眉のずらし {tf['brow']}{'' if tf['brow_found'] else '(的の眉が拾えず、まつ毛と同じ位置)'}・黒目 {fits}・目線の幅 {gaze}")
+    return True
+
+
+def _add_lash(model, rig, D, name, org):
+    """黒目の無い目の絵(^^ の笑い目): まつ毛の線だけの層に入れ替える(眉は、ふつうの眉のまま)"""
+    parts, tf, TG = _register(rig, D, name, want=("eyelash",)); src = _src(rig, name); new = f"{name}_eyelash"
+    if "eyelash" not in parts: print(f"{name}: まつ毛の段が空(生成の絵を見る)"); return False
+    _put_layer(model, rig, new, parts["eyelash"], org, BASE["eyelash"], BASE["eyelash"][-1], {"role": "feature"})
+    for l in model["layers"]:
+        if l["name"] in src: l["visible"] = False
+    e = rig["expressions"][name]; keeps = rig.get("exprParts", {}).get(name, {}).get("keeps_brow", "eyebrow" not in e.get("hide", []))
+    e["show"] = [new] + [n for n in e["show"] if n not in src and n != new]
+    rig["exprMorph"]["exprs"][name]["layers"] = [new]
+    rig.setdefault("exprParts", {})[name] = {"src": src, "keeps_brow": keeps, "sheet": f"source/expr_parts/{D.name}/gen_{name}.png", "fit": tf}
+    print(f"{name}(まつ毛の線だけ): 重なり {tf['score']}・倍率 {tf['scale']}")
+    return True
+
+
+def _add_closed(model, rig, D, old, org):
+    """表情の時の閉じ目の絵: 線だけの層 <元の層>_line に入れ替える。眉は、その表情の眉の部品を出したまま(閉じ目の絵に眉・肌の当て布を持たせない)"""
+    parts, tf, TG = _register(rig, D, old, want=("eyelash",)); new = f"{old}_line"
+    if "eyelash" not in parts: print(f"{old}: まつ毛の段が空(生成の絵を見る)"); return False
+    _put_layer(model, rig, new, parts["eyelash"], org, [old], old, {"role": "feature"})
+    users = [n for n in rig["exprBlink"]["exprs"] if _closed_of(rig, n) == old]
+    for n in users:
+        bl = rig["exprBlink"]["exprs"][n]; bl["show"] = [new]; bl["hide"] = [x for x in bl["hide"] if not x.endswith("_eyebrow")]
+    for l in model["layers"]:
+        if l["name"] == old: l["visible"] = False
+    rig.setdefault("exprClosed", {})[old] = {"line": new, "sheet": f"source/expr_parts/{D.name}/gen_{old}.png", "fit": tf}
+    print(f"{old}(閉じ目の線。使う表情 {users}): 重なり {tf['score']}・倍率 {tf['scale']}")
+    return True
+
+
 def add(args):
-    model, rig = _cfg(); D = _dir(args); tb = _tbox(rig); done = []
+    model, rig = _cfg(); D = _dir(args); tb = _tbox(rig); done = []; T = _targets(model, rig)
     org = (tb[0] - PAD, tb[1] - PAD); split_col = round((rig["eyes"]["sideSplitX"] - org[0]) * Z)
-    for expr in _exprs(rig, args.exprs, D, "gen"):
-        fits, artO, AL = _iris_fit(model, rig, expr)
-        if fits is None: print(f"{expr}: 元の絵に黒目が無い。入れない"); continue
-        parts, tf, TG = _register(rig, D, expr); src = _src(rig, expr); names = {p: f"{expr}_{p}" for p in PARTS}
-        # 層の絵(Z 倍のまま)と箱(モデルの px。整数)
-        for p in PARTS:
-            a = parts[p]; ys, xs = np.nonzero(a[..., 3] > 8)
-            if not len(ys): print(f"{expr}: {p} が空(生成の絵の段を見る)"); return 1
-            x0, y0, x1, y1 = xs.min() // Z - 1, ys.min() // Z - 1, xs.max() // Z + 2, ys.max() // Z + 2
-            x0, y0 = max(x0, 0), max(y0, 0); x1, y1 = min(x1, a.shape[1] // Z), min(y1, a.shape[0] // Z)
-            Image.fromarray(a[y0 * Z:y1 * Z, x0 * Z:x1 * Z].astype(np.uint8), "RGBA").save(MODEL / "layers" / f"{names[p]}.png")
-            ent = {"name": names[p], "file": f"layers/{names[p]}.png", "x": int(org[0] + x0), "y": int(org[1] + y0), "w": int(x1 - x0), "h": int(y1 - y0), "visible": True, "opacity": 1.0}
-            lay = model["layers"]; old = next((i for i, l in enumerate(lay) if l["name"] == names[p]), None)
-            if old is not None: lay[old] = ent
-            else: lay.insert(max(i for i, l in enumerate(lay) if l["name"] in BASE[p]) + 1, ent)
-            for f in ("keyforms.src.json", "cubism.json"): _insert_part(MODEL / f, names[p], BASE[p][-1])
-            # 白目・まつ毛は eye: true(まばたきで、ふつうの目と同じように縮む。閉じ目の絵への入れ替え exprBlink までの間)
-            rig["layers"][names[p]] = {"role": "feature"} if p == "eyebrow" else {"role": "feature", "eye": True}
-        for l in model["layers"]:
-            if l["name"] in src: l["visible"] = False      # 元の 1 枚絵は、測る時の手本として残す(見えなくする)
-        Wa = parts["eyewhite"][..., 3] / 255.0; La = parts["eyelash"][..., 3] / 255.0; F = rig["irisFx"]; px = rig["eyes"]["iris"]["px"]
-        lim = [_limits(Wa, La, org, fits[s], F["centers"][s], F["r"], px, split_col, s) for s in range(2)]; gaze = [min(lim[0][i], lim[1][i]) for i in range(4)]
-        e = rig["expressions"][expr]; new = [names["eyewhite"], names["eyelash"], names["eyebrow"]]
-        keeps = rig.get("exprParts", {}).get(expr, {}).get("keeps_brow", "eyebrow" not in e.get("hide", []))      # 元の 1 枚絵の時に、ふつうの眉を出したままだったか(測る道具 kf_expr が使う)
-        e["show"] = new + [n for n in e["show"] if n not in src and n not in new and not n.endswith("_w")]
-        e["hide"] = [n for n in e["hide"] if n not in IRIS_LAYERS] + [n for ns in BASE.values() for n in ns if n not in e["hide"]]
-        e.pop("brow", None)      # 眉は自分の部品を出す(ふつうの眉を動かす値は要らない)
-        bl = rig.get("exprBlink", {}).get("exprs", {}).get(expr)
-        # 閉じ目の絵に入れ替わる間に消す物: 白目・まつ毛。眉は、元の 1 枚絵に眉ごと描いてあった表情だけ(その閉じ目の絵には眉が入っている)。眉が別だった表情は、眉を出したまま
-        baked = not keeps and not any("brow" in n for n in src)
-        if bl: bl["hide"] = [names["eyewhite"], names["eyelash"]] + ([names["eyebrow"]] if baked else [])
-        rig["exprMorph"]["exprs"][expr]["layers"] = new
-        rig.setdefault("exprEyes", {})[expr] = {"white": names["eyewhite"], "iris": fits, "gaze": gaze}
-        rig.setdefault("exprParts", {})[expr] = {"src": src, "keeps_brow": keeps, "sheet": f"source/expr_parts/{D.name}/gen_{expr}.png", "fit": tf}
-        done.append(expr); print(f"{expr}: まつ毛の重なり {tf['score']}・倍率 {tf['scale']}・白目のずらし {tf['white']}・眉のずらし {tf['brow']}{'' if tf['brow_found'] else '(的の眉が拾えず、まつ毛と同じ位置)'}・黒目 {fits}・目線の幅 {gaze}")
+    # 表情の目(open・lash)を先に、閉じ目を後に(閉じ目は、眉の部品があるかで消す物が変わる)
+    for name in sorted([n for n in T if (not args.exprs or n in args.exprs) and (D / f"gen_{n}.png").exists()], key=lambda n: T[n]["kind"] == "closed"):
+        k = T[name]["kind"]
+        ok = _add_open(model, rig, D, name, org, split_col) if k == "open" else _add_lash(model, rig, D, name, org) if k == "lash" else _add_closed(model, rig, D, name, org)
+        if not ok: return 1
+        done.append(name)
     if not done: print("入れる表情が無い(gen_<表情>.png を先に作る)"); return 1
     rig["_exprEyesDoc"] = ("exprEyes: 表情の目でも、ふつうの顔の黒目 3 層(虹彩・瞳孔・ハイライト)を使う(F47。tools/kf_exprparts.py add が書く。手で直さない)。"
                            "<表情> = { white = その表情の白目の層(黒目はこの絵の濃さで切り抜く)、iris = [画面左の目, 画面右の目] の [dx, dy, sx, sy](ふつうの黒目の真ん中から px ずらし、真ん中のまわりに sx・sy 倍)、"
@@ -481,33 +560,45 @@ def add(args):
                            "その表情の目が出ている間だけ効く(exprBlink で閉じ目に入れ替わっている間は、黒目も消える)。目線・瞳孔・ハイライト・奥行き・ゆれは irisFx のまま")
     rig["_exprPartsDoc"] = ("exprParts: 表情の目の部品(<表情>_eyebrow / _eyelash / _eyewhite)の出どころ(tools/kf_exprparts.py add が書く)。src = 元の 1 枚絵の層(model.json で見えなくしてある。測る時の手本)、"
                             "keeps_brow = 元の 1 枚絵の時に、ふつうの眉を出したままだったか(kf_expr.py が、元の絵から測る時に使う)、sheet = 画像生成した「分解された目」の絵、fit = 位置合わせ(scale = 生成の 1px がモデルの何 px か・lash / white / brow = ずらし・score = まつ毛の濃い線の重なり 0〜1)")
+    if rig.get("exprClosed"):
+        rig["_exprClosedDoc"] = ("exprClosed: 表情の時の閉じ目の絵を、線だけの層にした物(tools/kf_exprparts.py add が書く)。<元の閉じ目の層> = { line = 線だけの層(exprBlink の show はこれ)、sheet = 生成の絵、fit = 位置合わせ }。"
+                                 "元の層(肌の当て布・眉つきの 1 枚絵)は model.json で見えなくしてある。閉じ目の間も、眉は表情の眉の部品を出したまま(exprBlink の hide に眉を書かない)。"
+                                 "黒目の無い目の絵(^^ の笑い目)は、まつ毛の線だけの層 <表情>_eyelash に入れ替える(exprParts に出どころ)")
     txt = (MODEL / "model.json").read_text(); _dump(MODEL / "model.json", model, 1 if txt.startswith("{\n \"") else 2); _dump(MODEL / "rig.json", rig, 1)
-    print(f"書いた: {len(done)} 表情の層・model.json・keyforms.src.json・cubism.json・rig.json(exprEyes・exprParts)")
+    print(f"書いた: {len(done)} 個({done})の層・model.json・keyforms.src.json・cubism.json・rig.json(exprEyes・exprParts・exprClosed)")
     return 0
 
 
 # ---------- check / sheet ----------
 def _part_on_grid(model, name, org, shape):
     L = _layer(model, name); a = np.asarray(Image.open(MODEL / L["file"]).convert("RGBA").resize((L["w"] * Z, L["h"] * Z), Image.LANCZOS)).astype(float)
-    out = np.zeros(shape + (4,)); y, x = (L["y"] - org[1]) * Z, (L["x"] - org[0]) * Z; out[y:y + a.shape[0], x:x + a.shape[1]] = a; return out
+    out = np.zeros(tuple(shape) + (4,)); y, x = (L["y"] - org[1]) * Z, (L["x"] - org[0]) * Z; y0, x0 = max(y, 0), max(x, 0); y1, x1 = min(y + a.shape[0], shape[0]), min(x + a.shape[1], shape[1])
+    if y1 > y0 and x1 > x0: out[y0:y1, x0:x1] = a[y0 - y:y1 - y, x0 - x:x1 - x]
+    return out
 
 
 def check(args):
-    model, rig = _cfg(); tb = _tbox(rig); org = (tb[0] - PAD, tb[1] - PAD); shape = ((tb[3] + 2 * PAD) * Z, (tb[2] + 2 * PAD) * Z); bad = 0
-    print("| 表情 | まつ毛の重なり(位置合わせ) | 元の絵の目の開いている所を白目が覆う割合 | 白目に残った青(画素) | まつ毛に残った髪の色(画素) | 小さい島(眉 / まつ毛 / 白目) | 判定 |\n|---|---|---|---|---|---|---|")
-    for expr in _exprs(rig, args.exprs):
-        P = rig.get("exprParts", {}).get(expr)
-        if not P: print(f"| {expr} | —(まだ入れていない) | | | | |"); continue
-        fits, artO, AL = _iris_fit(model, rig, expr); W = _part_on_grid(model, f"{expr}_eyewhite", org, shape)
-        O = np.zeros(shape, bool); big = np.kron(artO, np.ones((Z, Z), bool)); y, x = (AL["y"] - org[1]) * Z, (AL["x"] - org[0]) * Z; O[y:y + big.shape[0], x:x + big.shape[1]] = big
-        cover = float(((W[..., 3] > 128) & O).sum() / max(O.sum(), 1))
-        blue = int(((W[..., 2] - W[..., 0] > 40) & (W[..., 3] > 128)).sum()); isl = []
-        for p in PARTS:
-            a = _part_on_grid(model, f"{expr}_{p}", org, shape); lab, n = ndi.label(a[..., 3] > 20)
+    model, rig = _cfg(); tb = _tbox(rig); org = (tb[0] - PAD, tb[1] - PAD); shape = ((tb[3] + 2 * PAD) * Z, (tb[2] + 2 * PAD) * Z); bad = 0; T = _targets(model, rig)
+    print("| 名前 | 種類 | まつ毛の重なり(位置合わせ) | 元の絵の目の開いている所を白目が覆う割合 | 白目に残った青(画素) | まつ毛に残った髪の色(画素) | 小さい島(部品ごと) | 判定 |\n|---|---|---|---|---|---|---|---|")
+    kinds = {"open": "表情の目", "lash": "笑い目(線だけ)", "closed": "閉じ目(線だけ)"}
+    for name, t in T.items():
+        if args.exprs and name not in args.exprs: continue
+        if not _done(rig, name): print(f"| {name} | {kinds[t['kind']]} | —(まだ 1 枚絵のまま) | | | | | |"); continue
+        if t["kind"] == "open": P = rig["exprParts"][name]; layers = [f"{name}_{p}" for p in PARTS]; lash = f"{name}_eyelash"
+        elif t["kind"] == "lash": P = rig["exprParts"][name]; layers = [f"{name}_eyelash"]; lash = layers[0]
+        else: P = rig["exprClosed"][name]; layers = [P["line"]]; lash = layers[0]
+        cover = blue = None
+        if t["kind"] == "open":
+            fits, artO, AL = _iris_fit(model, rig, name); W = _part_on_grid(model, f"{name}_eyewhite", org, shape)
+            O = np.zeros(shape, bool); big = np.kron(artO, np.ones((Z, Z), bool)); y, x = (AL["y"] - org[1]) * Z, (AL["x"] - org[0]) * Z; O[y:y + big.shape[0], x:x + big.shape[1]] = big
+            cover = float(((W[..., 3] > 128) & O).sum() / max(O.sum(), 1)); blue = int(((W[..., 2] - W[..., 0] > 40) & (W[..., 3] > 128)).sum())
+        isl = []
+        for ln in layers:
+            a = _part_on_grid(model, ln, org, shape); lab, n = ndi.label(a[..., 3] > 20)
             isl.append(int((ndi.sum(np.ones(lab.shape), lab, range(1, n + 1)) < ISLAND).sum()) if n else 0)
-        hair = int(_hair(_part_on_grid(model, f"{expr}_eyelash", org, shape)).sum())
-        ok = P["fit"]["score"] >= Q["lash"] and cover >= Q["cover"] and blue <= Q["blue"] and sum(isl) <= Q["island"] and hair <= Q["hair"]; bad += not ok
-        print(f"| {expr} | {P['fit']['score']:.3f} | {cover * 100:.1f}% | {blue} | {hair} | {isl[0]} / {isl[1]} / {isl[2]} | {'OK' if ok else '外れ'} |")
+        hair = int(_hair(_part_on_grid(model, lash, org, shape)).sum())
+        ok = P["fit"]["score"] >= Q["lash"] and (cover is None or cover >= Q["cover"]) and (blue or 0) <= Q["blue"] and sum(isl) <= Q["island"] and hair <= Q["hair"]; bad += not ok
+        print(f"| {name} | {kinds[t['kind']]} | {P['fit']['score']:.3f} | {'—' if cover is None else f'{cover * 100:.1f}%'} | {'—' if blue is None else blue} | {hair} | {' / '.join(map(str, isl))} | {'OK' if ok else '外れ'} |")
     print(f"\n合格の線: 重なり {Q['lash']} 以上・覆う割合 {Q['cover'] * 100:.0f}% 以上・青 {Q['blue']} 画素・髪の色 {Q['hair']} 画素・島 {Q['island']} 個。形が元の絵とどれだけ同じかは、sheet の絵で見る(数字は「大きく外していない」事だけ)")
     return 1 if bad else 0
 
@@ -515,26 +606,28 @@ def check(args):
 def sheet(args):
     import kf_cdp
     from kf_cdp import Page
-    model, rig = _cfg(); D = _dir(args); tb = _tbox(rig); exprs = [e for e in _exprs(rig, args.exprs) if e in rig.get("exprParts", {})]
-    if not exprs: print("入れた表情が無い"); return 1
+    model, rig = _cfg(); D = _dir(args); tb = _tbox(rig); T = _targets(model, rig); names = [n for n in T if _done(rig, n) and (not args.exprs or n in args.exprs)]
+    if not names: print("入れた物が無い"); return 1
     hide = "for(const L of p.layers)if(" + "||".join(f"L.cfg.role==='{r}'" for r in HAIR_ROLES) + ")L.meta.opacity=0;"; shots = {}
 
     async def run():
         async with Page() as pg:
             await pg.puppet("xs", rev=None); await pg.puppet("xh", rev=None)
-            for e in exprs:
-                await pg.pose("xs", {}, expr=e, pre=hide); a = (await pg.shot_view("xs", list(tb), scale=Z, bg=(1, 1, 1, 1))).convert("RGB")
-                await pg.pose("xh", {}, expr=e); b = (await pg.shot_view("xh", list(tb), scale=Z, bg=(1, 1, 1, 1))).convert("RGB"); shots[e] = (a, b)
+            for n in names:
+                t = T[n]
+                await pg.pose("xs", t["params"], expr=t["expr"], pre=hide); a = (await pg.shot_view("xs", list(tb), scale=Z, bg=(1, 1, 1, 1))).convert("RGB")
+                await pg.pose("xh", t["params"], expr=t["expr"]); b = (await pg.shot_view("xh", list(tb), scale=Z, bg=(1, 1, 1, 1))).convert("RGB"); shots[n] = (a, b)
     kf_cdp.run(run())
-    TW, TH = tb[2] * Z, tb[3] * Z; org = (tb[0], tb[1]); f = _font(26); cols = ["元の絵(1 枚絵。髪なし)", "部品で組んだ今の絵(髪なし)", "部品で組んだ今の絵", "部品(眉・まつ毛とまぶたの線・白目)"]
-    out = Image.new("RGB", ((TW + 8) * 4, (TH + 40) * len(exprs)), (255, 255, 255)); d = ImageDraw.Draw(out)
-    for r, e in enumerate(exprs):
-        y = r * (TH + 40); pc = Image.new("RGBA", (TW, TH), (120, 130, 140, 255))
-        for p in ("eyewhite", "eyelash", "eyebrow"):
-            pc.alpha_composite(Image.fromarray(_part_on_grid(model, f"{e}_{p}", org, (TH, TW)).astype(np.uint8), "RGBA"))
-        ims = [Image.open(D / f"tgt_{e}.png") if (D / f"tgt_{e}.png").exists() else Image.new("RGB", (TW, TH), (200, 200, 200)), shots[e][0], shots[e][1], pc.convert("RGB")]
+    TW, TH = tb[2] * Z, tb[3] * Z; org = (tb[0], tb[1]); f = _font(26); cols = ["元の絵(1 枚絵。髪なし)", "部品で組んだ今の絵(髪なし)", "部品で組んだ今の絵", "生成した部品"]
+    out = Image.new("RGB", ((TW + 8) * 4, (TH + 40) * len(names)), (255, 255, 255)); d = ImageDraw.Draw(out)
+    for r, n in enumerate(names):
+        t = T[n]; y = r * (TH + 40); pc = Image.new("RGBA", (TW, TH), (120, 130, 140, 255))
+        layers = [f"{n}_{p}" for p in ("eyewhite", "eyelash", "eyebrow")] if t["kind"] == "open" else [f"{n}_eyelash"] if t["kind"] == "lash" else [rig["exprClosed"][n]["line"]]
+        for ln in layers: pc.alpha_composite(Image.fromarray(_part_on_grid(model, ln, org, (TH, TW)).astype(np.uint8), "RGBA"))
+        ims = [Image.open(D / f"tgt_{n}.png") if (D / f"tgt_{n}.png").exists() else Image.new("RGB", (TW, TH), (200, 200, 200)), shots[n][0], shots[n][1], pc.convert("RGB")]
+        lab = rig["expressions"][t["expr"]].get("label", t["expr"]) + ("" if t["kind"] != "closed" else " などの閉じ目")
         for c, im in enumerate(ims):
-            out.paste(im, (c * (TW + 8), y + 40)); d.text((c * (TW + 8) + 6, y + 6), f"{rig['expressions'][e].get('label', e)}: {cols[c]}", fill=(200, 0, 0), font=f)
+            out.paste(im, (c * (TW + 8), y + 40)); d.text((c * (TW + 8) + 6, y + 6), f"{lab}: {cols[c]}", fill=(200, 0, 0), font=f)
     out.save(args.out); print(f"書いた: {args.out}({out.width}×{out.height})")
     return 0
 
@@ -544,7 +637,7 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd", required=True)
     for n in ("prep", "gen", "add", "check", "sheet"):
         p = sub.add_parser(n); p.add_argument("exprs", nargs="*"); p.add_argument("--dir", help="生成の絵の置き場(省くと source/expr_parts/<キャラ>)")
-        if n == "prep": p.add_argument("--rev", help="表情の 1 枚絵が出る版(省くと作業ツリー)")
+        if n == "prep": p.add_argument("--rev", help="表情の 1 枚絵が出る版(省くと作業ツリー)"); p.add_argument("--example", action="store_true", help="例の絵 ex_pair.png も作り直す")
         if n == "sheet": p.add_argument("--out", required=True)
     args = ap.parse_args()
     sys.exit({"prep": prep, "gen": gen, "add": add, "check": check, "sheet": sheet}[args.cmd](args))

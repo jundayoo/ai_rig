@@ -348,6 +348,16 @@
    "opacity": 1.0
   },
   {
+   "name": "smile_eyelash",
+   "file": "layers/smile_eyelash.png",
+   "x": 374,
+   "y": 290,
+   "w": 217,
+   "h": 33,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "surprise2_eyelash",
    "file": "layers/surprise2_eyelash.png",
    "x": 371,
@@ -382,7 +392,7 @@
    "file": "layers/shy_eyelash.png",
    "x": 371,
    "y": 271,
-   "w": 223,
+   "w": 222,
    "h": 49,
    "visible": true,
    "opacity": 1.0
@@ -474,6 +484,16 @@
    "y": 253,
    "w": 231,
    "h": 77,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "m_eyes_closed_line",
+   "file": "layers/m_eyes_closed_line.png",
+   "x": 381,
+   "y": 298,
+   "w": 199,
+   "h": 20,
    "visible": true,
    "opacity": 1.0
   },
@@ -490,20 +510,20 @@
   {
    "name": "surprise2_eyebrow",
    "file": "layers/surprise2_eyebrow.png",
-   "x": 373,
+   "x": 375,
    "y": 225,
-   "w": 216,
-   "h": 18,
+   "w": 212,
+   "h": 17,
    "visible": true,
    "opacity": 1.0
   },
   {
    "name": "sad2_eyebrow",
    "file": "layers/sad2_eyebrow.png",
-   "x": 375,
+   "x": 377,
    "y": 236,
-   "w": 216,
-   "h": 28,
+   "w": 212,
+   "h": 27,
    "visible": true,
    "opacity": 1.0
   },
@@ -520,9 +540,9 @@
   {
    "name": "shy_eyebrow",
    "file": "layers/shy_eyebrow.png",
-   "x": 379,
+   "x": 381,
    "y": 240,
-   "w": 205,
+   "w": 200,
    "h": 21,
    "visible": true,
    "opacity": 1.0
@@ -550,10 +570,10 @@
   {
    "name": "surprised_eyebrow",
    "file": "layers/surprised_eyebrow.png",
-   "x": 372,
+   "x": 374,
    "y": 214,
-   "w": 216,
-   "h": 31,
+   "w": 213,
+   "h": 29,
    "visible": true,
    "opacity": 1.0
   },
@@ -574,6 +594,16 @@
    "y": 215,
    "w": 238,
    "h": 104,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "closed_shy_line",
+   "file": "layers/closed_shy_line.png",
+   "x": 381,
+   "y": 292,
+   "w": 202,
+   "h": 19,
    "visible": true,
    "opacity": 1.0
   },
@@ -594,6 +624,16 @@
    "y": 211,
    "w": 235,
    "h": 115,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "closed_surprised_line",
+   "file": "layers/closed_surprised_line.png",
+   "x": 378,
+   "y": 291,
+   "w": 207,
+   "h": 23,
    "visible": true,
    "opacity": 1.0
   },
@@ -614,6 +654,16 @@
    "y": 215,
    "w": 232,
    "h": 104,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "closed_half_line",
+   "file": "layers/closed_half_line.png",
+   "x": 387,
+   "y": 307,
+   "w": 191,
+   "h": 12,
    "visible": true,
    "opacity": 1.0
   },
@@ -634,6 +684,16 @@
    "y": 215,
    "w": 227,
    "h": 110,
+   "visible": false,
+   "opacity": 1.0
+  },
+  {
+   "name": "closed_sad_line",
+   "file": "layers/closed_sad_line.png",
+   "x": 379,
+   "y": 294,
+   "w": 205,
+   "h": 22,
    "visible": true,
    "opacity": 1.0
   },
@@ -644,7 +704,7 @@
    "y": 285,
    "w": 217,
    "h": 50,
-   "visible": true,
+   "visible": false,
    "opacity": 1.0
   },
   {
