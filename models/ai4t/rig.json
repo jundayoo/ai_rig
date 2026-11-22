@@ -4216,7 +4216,7 @@
   "formsKeep": {
    "angry": "むっ の口は、右の端に縦のチョンがある(線を曲げるだけでは作れない。じゅん「Y みたいな口」「見本どおりに」2026-11-20)"
   },
-  "formsOn": false
+  "formsOn": true
  },
  "_mouthPartsDoc": "mouthParts: 口の部品(F49。じゅん「口のデフォーマはまだだっけ?」。tools/kf_mouthparts.py add が書く。手で直さない)。口を、母音ごとの 1 枚絵の入れ替えでなく、部品を曲げて作る。layers = 部品の層(line 閉じた口の線・inner 口の中・tongue 舌・teeth 上の歯・gloss 線の下の光。画像生成した「分解された口」)。cx = 口の真ん中、hinge = 付け根の高さ(閉じた口の線の真ん中)。line { hw 半分の幅, curve 線の高さ(u = −1〜1 を等分) }、inner { cx, hw, up 付け根から上の端, down 下の端, top / bottom 縁の高さ(付け根から) }。geom.<母音> = [[開き, 半分の幅, 上へ, 下へ], …](px。今の口パクの絵から測った口の穴の大きさ。開き 0 は閉じた口の線)、teeth.<母音> = 歯を出すか、bendOpen = 開ききった時に残す線の反り。動かし方は runtime/puppet.js(口の中は付け根の線の上に開く・線は上の縁に乗る・光は下の縁について行く・歯と舌は口の中の形で切り抜く)。on: false で、今までの絵の入れ替え(visemes)に戻る。sheet = 生成の絵、fit = 位置合わせ"
 }
