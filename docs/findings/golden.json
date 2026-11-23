@@ -3205,6 +3205,43 @@
     "subject": "作業ツリー(commit していない今のファイル)",
     "date": "2026-11-23"
    }
+  },
+  {
+   "id": "F63-lock-regen",
+   "finding": "F63",
+   "basis": "じゅん「お!いいやん」(8793 の実物。2026-11-23)",
+   "what": "毛先カール(ai6)の前に垂れる房 2 層の位置と大きさ(model.json。描いた型どおりに生成し直した絵。上の端が y 201〜202 = 前髪の中で止まる)",
+   "measure": {
+    "kind": "json",
+    "file": "../ai6/model.json",
+    "paths": [
+     "layers.101.x",
+     "layers.101.y",
+     "layers.101.w",
+     "layers.101.h",
+     "layers.102.x",
+     "layers.102.y",
+     "layers.102.w",
+     "layers.102.h"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    275.0,
+    201.0,
+    106.0,
+    750.0,
+    551.0,
+    202.0,
+    92.0,
+    720.0
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-23"
+   }
   }
  ]
 }
