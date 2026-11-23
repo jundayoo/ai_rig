@@ -1,0 +1,12 @@
+Create ONE image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine.
+
+FIRST ATTACHED IMAGE = the reference character: an anime girl (hair hidden on purpose) in a black hoodie with a cyan sleeve pattern, her arm on the viewer's left raised out to the side with a straight elbow.
+SECOND ATTACHED IMAGE = a POSE GUIDE: a 3x3 grid of 9 cells. Each cell shows the same girl with a stick skeleton drawn over the arm: RED line = upper arm (shoulder to elbow), YELLOW dot = elbow, GREEN line = forearm (elbow to wrist), GREEN dot = wrist. The red line is identical in all 9 cells. The green line rotates upward around the yellow elbow dot, step by step.
+
+IMAGE: a 3x3 SPRITE SHEET with exactly the same grid layout as the pose guide, flat pure white background. In every cell draw the girl exactly as in the reference (same framing, same size and position of head, body, hoodie, same other arm), with her arm following the skeleton of the corresponding guide cell: the upper arm lies along the RED line (same in all cells), the elbow is at the YELLOW dot, the forearm lies along the GREEN line and the wrist is at the GREEN dot, with the open hand continuing beyond the wrist. Do NOT draw the lines or dots themselves.
+Sleeve at the elbow: natural hoodie cloth - soft folds on the inside of the bend, cloth stretched smooth over the outside, a soft rounded corner (not a ball, not a sharp point). The forearm keeps its full length and thickness in every cell; the cyan angular pattern follows the sleeve; ribbed cuff and hand keep the same size.
+Same clean anime line art and soft cel shading as the reference. Hair stays hidden. No text, no numbers, no labels, no watermark.
+
+When finished, print done.
