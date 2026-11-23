@@ -1,0 +1,33 @@
+{
+ "_doc": "型を描いて部品を生成する指定(tools/kf_partgen.py)。F63 の、毛先カール(ai6)の前に垂れる房を作り直した時の手作業を、道具でなぞった物。frame = その時の写し(source/hair_sheet/tips2a/guide_map.json)。shape = 下は作り直す前(85db594)の房のはっきりした所・上は、頭の上まで続けた房(0634fc7 = ツノになった版)の帯のうち、前髪の中に 7px 内側で隠れる所だけ",
+ "model": "ai6",
+ "layer": "front long-l",
+ "ref": "source/hair_sheet/tips2a/under.png",
+ "frame": {
+  "size": 1254,
+  "s": 0.9375,
+  "ox": -67.52499999999998,
+  "oy": -3.7624999999999993
+ },
+ "shape": [
+  {
+   "from": "layer",
+   "rev": "85db594",
+   "below": 373
+  },
+  {
+   "from": "inside",
+   "of": "front hair",
+   "erode": 7,
+   "band": {
+    "layer": "front long-l",
+    "rev": "0634fc7"
+   },
+   "top": 205,
+   "bottom": 393
+  }
+ ],
+ "what": "the LEFT FRONT LONG LOCK of hair (the long lock on the viewer's left side that hangs in front of the shoulder and chest and ends in a curl)",
+ "paint": "Paint it as one continuous lock of flowing blonde hair: strands run along the length of the lock, with the same colors, soft cel shading, light highlights and thin brown outline as the hair in the first image. The upper straight part is smooth plain hair.",
+ "tone": "layer"
+}
