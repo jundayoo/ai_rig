@@ -75,6 +75,17 @@ No sparkles, no sweat, no blush marks, no anger marks.""",
 - Mouth: a small closed, wobbly mouth: ONE thin slightly wavy line with both ends turned DOWN, about the same width as her current mouth. No teeth, no opening.
 No blush marks, no sweat, no anger marks.""",
     },
+    # あくび(F57。じゅん「あくびはスプライトを画像生成して作ったほうがいいんじゃない?」)。通常モードの仕草で出す
+    "yawn": {
+        "label": "あくび",
+        "tears": True,
+        "edit": """EDIT: make her YAWN: a big, sleepy, cute yawn ("fuwaa~"), the peak moment of the yawn.
+- Eyebrows: relaxed and slightly raised in the middle (sleepy, soft), not angry, not worried.
+- Eyes: both eyes squeezed shut. Each closed eye is ONE dark curved lash line bending DOWNWARD like a gentle arc (the upper lashes pressed onto the lower lid), with her usual small lashes at the outer end. No whites, no irises visible.
+- Tears: ONE small round teardrop at the OUTER corner of EACH closed eye (clear pale-blue water, a small white highlight, a thin blue outline). Small, not falling.
+- Mouth: wide open in a tall rounded yawn: a tall oval / rounded-rectangle opening, clearly taller than it is wide, about 1.6 times the width of her current mouth and reaching down toward the chin. Inside: dark warm red-brown mouth interior, a soft pink tongue filling the lower part, and a thin white band of upper teeth at the top edge. Thin dark outline around the opening.
+No hand, no blush marks, no sweat, no anger marks, no speech marks, no "z" letters.""",
+    },
 }
 
 

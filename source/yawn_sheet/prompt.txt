@@ -1,0 +1,16 @@
+Create ONE image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine.
+
+The attached image is the reference character (anime girl, long blonde hair, blue eyes, black hoodie with cyan lining), front view, bust.
+
+IMAGE: a SPRITE SHEET of this same girl YAWNING: a 2x2 grid of 4 animation frames, on a flat pure white background, each cell exactly the same size, with a clear white gap between cells. Square image.
+Every cell shows the SAME bust framing, same size and same position of the head as the reference (front view, head upright, NOT tilted, NOT turned). Her hair, face shape, ears, neck, hoodie and colors must be IDENTICAL in all 4 cells and identical to the reference - ONLY the eyes, eyebrows, mouth and small tears change between cells. No hands, no arms raised.
+Frame order: top-left = 1, top-right = 2, bottom-left = 3, bottom-right = 4.
+1. START of the yawn: eyes half closed and sleepy (upper eyelids lowered to cover the top half of the irises), mouth just starting to open: a small rounded opening.
+2. OPENING: eyes almost closed (narrow slits, a sliver of iris still visible), eyebrows slightly raised in the middle, mouth open in a medium tall oval, tongue visible.
+3. PEAK of the yawn: both eyes squeezed shut (one dark downward-curved lash line each), a small round teardrop at the outer corner of each eye, mouth wide open in a tall rounded oval (taller than wide): dark red-brown inside, pink tongue in the lower part, a thin white band of upper teeth at the top.
+4. END of the yawn: mouth closed again in a small relaxed line, eyes half open and drowsy (upper eyelids covering the top half of the irises), the small teardrops still at the outer corners of the eyes.
+Same clean anime line art and soft cel shading as the reference. No text, no numbers, no labels, no watermark, no "z" letters, no sweat or anger marks.
+
+When finished, print done.
