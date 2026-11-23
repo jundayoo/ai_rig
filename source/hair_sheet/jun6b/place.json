@@ -82,7 +82,7 @@
   },
   "frontL": {
    "layer": "front long-l",
-   "deformer": "frontHair",
+   "deformer": "backHair",
    "body": true,
    "before": "hair top",
    "cfg": {
@@ -93,7 +93,7 @@
   },
   "frontR": {
    "layer": "front long-r",
-   "deformer": "frontHair",
+   "deformer": "backHair",
    "body": true,
    "before": "hair top",
    "cfg": {
