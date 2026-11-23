@@ -1,0 +1,203 @@
+{
+ "_doc": "作り直した部品の置き方(tools/kf_hairsheet.py autoplace が探して書く。anchor origin = 絵の左上を x, y に置く)。rig・hide・springs は手で書く(add が使う)",
+ "order": [
+  "back",
+  "frontL",
+  "frontR",
+  "bangs",
+  "braid",
+  "ribbon"
+ ],
+ "parts": {
+  "back": {
+   "s": 0.9375,
+   "anchor": "origin",
+   "x": 68.4,
+   "y": 32.8,
+   "under": true,
+   "sy": 1.06
+  },
+  "frontL": {
+   "s": 0.9375,
+   "anchor": "origin",
+   "x": 280.3,
+   "y": 47.8,
+   "topFade": [
+    255,
+    315
+   ]
+  },
+  "frontR": {
+   "s": 0.9375,
+   "anchor": "origin",
+   "x": 540.0,
+   "y": 165.0,
+   "topFade": [
+    240,
+    300
+   ]
+  },
+  "bangs": {
+   "s": 0.5344,
+   "anchor": "origin",
+   "x": 303.8,
+   "y": 45.0
+  },
+  "braid": {
+   "s": 0.8813,
+   "anchor": "origin",
+   "x": 495.9,
+   "y": 48.8
+  },
+  "ribbon": {
+   "s": 0.4421,
+   "anchor": "origin",
+   "x": 610.0,
+   "y": 269.1
+  }
+ },
+ "found": {
+  "back": "生成の絵の場所のまま",
+  "frontL": "生成の絵の場所のまま",
+  "frontR": "生成の絵の場所のまま",
+  "bangs": "jun6b と同じ置き方(同じ部品)",
+  "braid": "jun6b と同じ置き方(同じ部品)",
+  "ribbon": "jun6b と同じ置き方(同じ部品)"
+ },
+ "rig": {
+  "back": {
+   "layer": "back hair",
+   "deformer": "backHair",
+   "body": true,
+   "cfg": {
+    "role": "backHair",
+    "springMix": {
+     "left": "tailL",
+     "right": "tailR",
+     "x": [
+      315,
+      651
+     ]
+    }
+   }
+  },
+  "frontL": {
+   "layer": "front long-l",
+   "deformer": "backHair",
+   "body": true,
+   "before": "hair top",
+   "cfg": {
+    "role": "backHair",
+    "spring": "longL"
+   }
+  },
+  "frontR": {
+   "layer": "front long-r",
+   "deformer": "backHair",
+   "body": true,
+   "before": "hair top",
+   "cfg": {
+    "role": "backHair",
+    "spring": "longR"
+   }
+  },
+  "bangs": {
+   "layer": "front hair",
+   "deformer": "frontHair",
+   "cfg": {
+    "role": "frontHair",
+    "springMix": {
+     "left": "sideL",
+     "right": "sideR",
+     "x": [
+      410,
+      556
+     ]
+    }
+   }
+  },
+  "braid": {
+   "layer": "braid",
+   "deformer": "frontHair",
+   "before": "m_brow_angry",
+   "cfg": {
+    "role": "frontHair",
+    "spring": "braid"
+   }
+  },
+  "ribbon": {
+   "layer": "ribbon",
+   "deformer": "frontHair",
+   "before": "m_brow_angry",
+   "cfg": {
+    "role": "frontHair",
+    "spring": "braid"
+   }
+  }
+ },
+ "hide": [
+  "hair top"
+ ],
+ "springs": {
+  "longL": {
+   "rootY": 300,
+   "tipY": 960,
+   "rootX": 330,
+   "hz": 0.9,
+   "damping": 0.3,
+   "gain": 1,
+   "maxPx": 80,
+   "exp": 1.6,
+   "idlePx": 2.0,
+   "chain": 5,
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0.6
+   }
+  },
+  "longR": {
+   "rootY": 290,
+   "tipY": 960,
+   "rootX": 620,
+   "hz": 0.96,
+   "damping": 0.3,
+   "gain": 1,
+   "maxPx": 80,
+   "exp": 1.6,
+   "idlePx": 2.0,
+   "chain": 5,
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0.6
+   }
+  },
+  "braid": {
+   "rootY": 55,
+   "tipY": 290,
+   "rootX": 560,
+   "hz": 1.4,
+   "damping": 0.35,
+   "gain": 0.6,
+   "maxPx": 14,
+   "exp": 1.4,
+   "idlePx": 0.5,
+   "chain": 3,
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0
+   }
+  }
+ }
+}

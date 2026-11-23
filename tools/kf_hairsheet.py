@@ -12,7 +12,7 @@
   fit --out 絵.png: place.json の 倍率・位置 で、髪を消したキャラに部品を重ねた絵を作る(左 = 見本 / 右 = 組んだ絵)。--grid で目盛り
   gen [--parts 部品…]: 部品を作り直す(じゅん「パーツ作り直してもいいよ」): 見本(顔に重ねた絵)を下敷きに、髪の層を 1 つずつ画像生成(Codex の無料の image_gen)で作る。
          見本と同じ位置・大きさで、隠れた所も描いてもらう(色で切り抜かない)。数分 / 1 部品
-  autoplace: 作り直した部品を切り出し、見本に重なる 倍率と位置 を探して place.json に書く(頭まわり = 線の形の一致・後ろ髪と前に垂れる束 = 見本の髪のある所との重なり。--with opencv-python-headless も付ける)
+  autoplace: 作り直した部品を切り出し、見本に重なる 倍率と位置 を探して place.json に書く(sheet.json の identity に挙げた部品は、探さずに生成の絵の場所のまま。頭まわり = 線の形の一致・後ろ髪と前に垂れる束 = 見本の髪のある所との重なり。--with opencv-python-headless も付ける)
   measure [--out 絵.png]: 見本の見えている髪と、組んだ髪を数字で比べる(重なり・てっぺん・高さごとの左右の端)。置き方を見本に寄せる時の物差し
   add:   place.json の置き方で、部品を層としてキャラ(AI_RIG_MODEL。元のキャラを写した新しいフォルダ)に入れる: layers・model.json・cubism.json・keyforms.src.json・rig.json(層の設定・揺れのばね)。
          place.json の rig = { 部品: { layer 層の名前(今ある層ならその絵を差し替える), deformer・body = 親のデフォーマ, cfg = rig.json の層の設定, before = 新しい層を入れる場所(この層のすぐ下) } }、
@@ -323,7 +323,11 @@ def autoplace(args):
         im = Image.open(D / f"gen_{k}.png").convert("RGBA").resize((GEN, GEN), Image.LANCZOS); a = np.asarray(im); ys, xs = np.nonzero(a[..., 3] > 128)
         c = im.crop((int(xs.min()) - 2, int(ys.min()) - 2, int(xs.max()) + 3, int(ys.max()) + 3)); c.save(D / f"part_{k}.png"); ca = np.asarray(c).astype(np.float32); m = (ca[..., 3] > 128)
         cutb = ys.max() >= GEN - 3      # 生成の絵の下の端で切れている部品(下へ続く髪)は、キャンバスの下の端より下まで届かせる
-        if k in C.get("bbox", {}):      # 色の箱で合わせる(リボン: 見本の中の、黒と水色の所の箱と、部品の箱を合わせる。高さで倍率)
+        if k in C.get("identity", []):      # 生成が、下敷きと同じ場所・大きさに描いた部品(下敷きに重ねて確かめた物): 探さずに、描かれた場所のまま置く
+            P[k] = {"s": round(K, 4), "anchor": "origin", "x": round(float((xs.min() - 2) * K), 1), "y": round(float((ys.min() - 2) * K), 1), **({"under": True} if k == "back" else {}),
+                    **({"sy": C.get("cutStretch", 1.06)} if cutb else {})}      # 下の端で切れている部品は、縦に少し伸ばして、切れ目をキャンバスの外へ
+            note[k] = "生成の絵の場所のまま"
+        elif k in C.get("bbox", {}):      # 色の箱で合わせる(リボン: 見本の中の、黒と水色の所の箱と、部品の箱を合わせる。高さで倍率)
             x0, y0, x1, y1 = C["bbox"][k]; ra = np.asarray(Image.open(D / f"ref_on_{kf_model.NAME}.png").convert("RGB")).astype(int); sub = ra[y0:y1, x0:x1]
             mk = (sub.max(2) < 90) | ((sub[..., 2] - sub[..., 0] > 80) & (sub[..., 1] > 120)); lab, n = ndi.label(ndi.binary_closing(mk, iterations=2)); mk = lab == int(np.argmax(ndi.sum(mk, lab, range(1, n + 1)))) + 1
             yy, xx = np.nonzero(mk); sc = (yy.max() + 1 - yy.min()) / (c.height - 4)

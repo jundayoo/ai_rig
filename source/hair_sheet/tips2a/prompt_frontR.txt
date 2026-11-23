@@ -1,0 +1,19 @@
+Create ONE image using ONLY your built-in image_gen tool (image edit of the SECOND attached image).
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+FIRST ATTACHED IMAGE = a reference sheet showing how this girl's hairstyle is built from 6 separate layers: (1) back hair, (2) left front long lock, (3) right front long lock, (4) bangs, (5) braid, (6) ribbon. Use it ONLY to understand what each layer is. Do not copy its shapes or sizes.
+
+SECOND ATTACHED IMAGE = the picture to process (1024x1024): the same girl, front view, from the head to the waist.
+
+TASK: produce one "exploded" rig layer for a Live2D-style puppet. Output: a 1024x1024 PNG with a TRANSPARENT background that contains ONLY this one layer:
+the RIGHT FRONT LONG LOCK: the long wavy lock on the viewer's RIGHT side that comes down from the side of the head and hangs IN FRONT of the shoulder, arm and chest, down to the bottom edge of the picture
+
+RULES:
+- EXACTLY the same pixel position, size and shape as in the SECOND image: if the output is laid over the second image, every visible strand of this layer must coincide with the picture. This is a tracing/segmentation job, not a redesign. Do not move, resize, straighten or restyle anything.
+- Draw the layer COMPLETE: also the parts of it that are hidden in the picture behind the bangs, the braid and the ribbon at its top (continue the lock up to where it starts at the side of the head). Continue the hair naturally there, in the same style.
+- Same colors, shading, highlights and thin brown line art as the second image. Crisp, clean anime edges.
+- Everything else (face, skin, body, clothes, the other hair layers, the warm background glow, the dark background) must be fully transparent.
+No text, no labels, no borders, no watermark.
+
+When finished, print done.
