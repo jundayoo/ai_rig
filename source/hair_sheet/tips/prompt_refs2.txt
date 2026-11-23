@@ -1,0 +1,14 @@
+Create a SET of 2 images using ONLY your built-in image_gen tool, one image_gen call per image, in this order. Each one is an EDIT of the attached image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+The attached image (1024x1024) shows an anime girl, front view, head to waist, with very long blonde hair that is straight and curls loosely at the tips. Two thick long locks hang IN FRONT of her shoulders and chest (one on each side), and the rest of the long hair hangs behind her.
+
+EDIT (both images): there is too much hair in FRONT of her body. Reduce ONLY the amount of hair that hangs in front of the shoulders and chest; the hair you remove from the front simply belongs to the back hair behind her (behind the shoulders and arms). Keep the same loose curls at the tips, the same hair length, the same blonde color, shading style and thin brown line art.
+ 1. Less: each front lock becomes about HALF as thick as now, so clearly more of her hoodie (chest, drawstrings, the cyan pattern on the sleeves) is visible.
+ 2. Slim: each front lock becomes ONE slim lock (about a quarter of the current thickness) that falls from beside the face down over the collar and chest, ending in a loose curl; almost all of the hoodie front is visible.
+
+KEEP (pixel-identical in both): her face, eyes, the bangs and the short side hair framing the face, the braid, the ribbon, her clothes and pose, the exact framing, scale and position, the background, and the back hair's outer silhouette at both sides.
+No text, no labels, no watermark.
+
+When finished, print done.
