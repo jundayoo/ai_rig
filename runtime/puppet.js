@@ -1198,6 +1198,8 @@ export class Puppet {
       }
       // 自動の時は口を閉じて待つ(開くのはマイクか set)
       out.mouthOpen = 0;
+      // 人間らしい通常モードのあくび: 口を開け、目を閉じる
+      if (hu) { if (hu.mouth > 0.01) { out.mouthOpen = hu.mouth; this.setVowel(hu.vowel); } if (hu.lid < 0.999) { out.eyeOpenL *= hu.lid; out.eyeOpenR *= hu.lid; } }
       // 首の揺らぎ
       const sw = A.sway, ts = t * sw.speed;
       let sx = sw.angleX * this.noiseX(ts) * stillK, sy = sw.angleY * this.noiseY(ts + 11) * stillK, sz = sw.angleZ * this.noiseZ(ts + 23) * stillK;

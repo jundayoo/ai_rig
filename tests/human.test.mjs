@@ -107,6 +107,7 @@ test('目もちょっと動く(固視微動): こちらを見ている間、1 �
     if (R[shifts[k]].mode !== 'cam' || i1 - i0 < 60) continue;
     for (let i = i0 + 6; i < i1; i += 6) {
       const d = Math.hypot(R[i].eyeX - R[i - 6].eyeX, R[i].eyeY - R[i - 6].eyeY);
+      if (R[i].act === 'think' || R[i - 6].act === 'think') continue;          // 考える顔の視線は別
       if (d > 0.03) { jumps++; assert.ok(d <= 0.25, `跳びが大きい ${d.toFixed(3)} @${R[i].t}`); }
     }
     sec += (i1 - i0) * DT;
@@ -120,9 +121,9 @@ test('小さな仕草: 8〜18 秒おきに出て、全部の種類が出る。�
   for (let i = 1; i < R.length; i++) if (R[i].act && R[i].act !== R[i - 1].act) starts.push(i);
   assert.ok(starts.length >= 600 / 18 * 0.6 && starts.length <= 600 / 8, `仕草 ${starts.length} 回`);
   const kinds = new Set(starts.map((i) => R[i].act));
-  for (const k of ['tilt', 'nod', 'sigh']) assert.ok(kinds.has(k), `${k} が出ない(出た物: ${[...kinds]})`);
+  for (const k of ['tilt', 'nod', 'sigh', 'think', 'yawn']) assert.ok(kinds.has(k), `${k} が出ない(出た物: ${[...kinds]})`);
   assert.ok(!kinds.has('smile'), '急な微笑みは既定では出さない(じゅん「急なほほえみは謎やなw」)');
-  for (const r of R) assert.ok(!r.expr, `表情が勝手に出た @${r.t}`);
+  for (const r of R) assert.ok(!r.expr || r.act === 'yawn', `表情が勝手に出た @${r.t}`);
   // かしげ: 首のかしげ(headZ)が 0.3 以上変わる
   for (const i of starts.filter((j) => R[j].act === 'tilt')) {
     const z0 = R[i - 1].headZ; let mx = 0;
@@ -153,4 +154,31 @@ test('微笑みは、設定で出やすさを入れた時だけ出る(1〜3 秒)
   for (const r of rows) { if (r.expr && on == null) on = r.t; else if (!r.expr && on != null) { durs.push(r.t - on); on = null; } }
   assert.ok(durs.length >= 3);
   for (const d of durs) assert.ok(d >= 1 && d <= 3, `微笑みの長さ ${d.toFixed(2)}`);
+});
+
+test('あくび: 口が 8 割以上開き、目が閉じ、終わると口は閉じて目は開く', () => {
+  const starts = [];
+  for (let i = 1; i < R.length; i++) if (R[i].act === 'yawn' && R[i - 1].act !== 'yawn') starts.push(i);
+  assert.ok(starts.length >= 1);
+  for (const i of starts) {
+    let mo = 0, lid = 1, j = i;
+    for (; j < R.length && R[j].act === 'yawn'; j++) { mo = Math.max(mo, R[j].mouth); lid = Math.min(lid, R[j].lid); }
+    assert.ok(mo >= 0.8, `口 ${mo.toFixed(2)}`); assert.ok(lid <= 0.1, `目 ${lid.toFixed(2)}`);
+    const e = R[Math.min(R.length - 1, j + 60)];
+    assert.ok(e.mouth < 0.05 && e.lid > 0.95, `終わった後 口 ${e.mouth.toFixed(2)} 目 ${e.lid.toFixed(2)}`);
+  }
+  for (const r of R) if (r.act !== 'yawn') assert.ok(r.mouth < 0.3, `あくび以外で口が開いた @${r.t}`);
+});
+
+test('考える顔: 2 秒以上、斜め上を見る(目が上 + 首もついて行く)。終わるとこちらへ戻る', () => {
+  const starts = [];
+  for (let i = 1; i < R.length; i++) if (R[i].act === 'think' && R[i - 1].act !== 'think') starts.push(i);
+  assert.ok(starts.length >= 2);
+  for (const i of starts) {
+    let up = 0, hy = 0, j = i;
+    for (; j < R.length && R[j].act === 'think'; j++) { if (R[j].eyeY > 0.12) up++; hy = Math.max(hy, R[j].headY - R[i - 1].headY); }
+    assert.ok(up * DT >= 2, `上を見ている秒 ${(up * DT).toFixed(2)}`); assert.ok(hy > 0.04, `首 ${hy.toFixed(3)}`);
+    const e = R[Math.min(R.length - 1, j)];
+    assert.ok(Math.abs(e.eyeY) < 0.12 && Math.abs(e.eyeX) < 0.15, `戻った後の目 ${e.eyeX.toFixed(2)}, ${e.eyeY.toFixed(2)}`);
+  }
 });

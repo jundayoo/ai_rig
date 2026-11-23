@@ -3,7 +3,7 @@
 //                   首がついて来た分、目は少し戻る。視線を大きく動かすほど、一緒にまばたきが出やすい
 //   固視微動     … こちらを見ている間も、目は 1 秒に 1〜2 回小さく跳ぶ(相手の 左目 → 右目 → 口 を行き来する)+ じわっと流れる
 //   止まる → 動く … 首と体は、しばらく同じ姿勢で止まり、ふっと次の姿勢へ移る(波でゆらゆらし続けない。残す波の割合 = still)
-//   小さな仕草   … ときどき 首をかしげる・小さくうなずく・深呼吸(顔と首と体だけ。急な微笑みは出さない)
+//   小さな仕草   … ときどき 首をかしげる・小さくうなずく・考える顔・深呼吸・あくび(顔と首と体だけ。急な微笑みは出さない)
 // 数字の出どころ(実測): よそ見 = 聞いている時 平均 1.1 秒・7.2 秒おき / 考えている時 2.0 秒(Andrist 2014)。
 //   首の遅れ 0〜0.1 秒・首は目よりずっと遅い・体は大きな視線移動だけ(Pejsa 2015)。視線移動が大きいほどまばたきが出る(Peters 2010・Gandhi 2011)
 // ばね(gestures.js の follow と同じ式。この部品は他のファイルを読まない = 道具が 1 ファイルずつ読み込めるように)
@@ -42,11 +42,16 @@ export const HUMAN_DEFAULTS = {
   acts: {
     every: [8, 18],               // 仕草の間隔(秒)
     // 出やすさ。微笑み(smile・tiltSmile)は既定では出さない: 何も無いのに急に にこっ とするのは謎(じゅん 2026-11-23)。きっかけ(話しかけられた等)がある時に外から出す物
-    list: { tilt: 3, nod: 2, sigh: 1, smile: 0, tiltSmile: 0 },
+    list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0 },
     tilt: { z: 0.5, hold: [1.2, 2.4] },
     nod: { y: -0.24, twice: 0.5 },
     smile: { expr: 'smile', hold: [1.3, 2.1] },
     sigh: { bodyY: 0.35, headY: 0.1, in: 1.3, out: 1.4 },
+    // 考える顔: 斜め上を見て(首もついて行く)首をかしげ、途中で 1 回目を動かし、最後に小さく「うん」とうなずいて戻る
+    // 口は小さく「うーん」(mouth = 開き・vowel = 口の形)
+    think: { gaze: [0.9, 0.8], z: 0.42, headX: 0.22, headY: 0.16, recenter: 0.1, mouth: 0.22, vowel: 'u', hold: [2.4, 3.8], nod: -0.16 },
+    // あくび: 息を吸いながら顔が上がり、口が大きく開いて目が閉じる → 口が閉じて、しばらく眠そうな目(sleepy の表情)→ 元へ
+    yawn: { vowel: 'a', open: 1, in: 0.9, hold: 1.2, headY: 0.2, bodyY: 0.32, sleepy: 'half', sleepyHold: 1.6 },
   },
 };
 
@@ -69,10 +74,12 @@ export class Human {
     this.fixP = [0, 0]; this.fixI = -1; this.fixNext = 0;
     this.headT = [0, 0]; this.headPend = null; this.head = [sp(), sp()];
     this.poseT = { ax: 0, ay: 0, az: 0, bz: 0, bx: 0 }; this.pose = { ax: sp(), ay: sp(), az: sp(), bz: sp(), bx: sp() };
-    this.actT = { z: 0, y: 0, by: 0 }; this.actS = { z: sp(), y: sp(), by: sp() };
+    this.actT = { x: 0, z: 0, y: 0, by: 0, mouth: 0, lid: 1 }; this.actS = { x: sp(), z: sp(), y: sp(), by: sp(), mouth: sp(), lid: { x: 1, v: 0 } };
+    this.recK = null;          // 仕草の間だけ変える「目が戻る割合」(null = 設定どおり)
+    this.vowel = 'a';
     this.actKeys = null; this.actT0 = 0; this.expr = null;
     this.gNext = null; this.pNext = null; this.aNext = null;
-    this.out = { headX: 0, headY: 0, headZ: 0, bodyX: 0, bodyY: 0, bodyZ: 0, eyeX: 0, eyeY: 0, still: this.c.pose.still, blink: false, expr: null };
+    this.out = { headX: 0, headY: 0, headZ: 0, bodyX: 0, bodyY: 0, bodyZ: 0, eyeX: 0, eyeY: 0, still: this.c.pose.still, blink: false, expr: null, mouth: 0, vowel: 'a', lid: 1 };
   }
 
   _r(range) { return lerp(range[0], range[1], this.rand()); }
@@ -113,12 +120,29 @@ export class Human {
       keys.push([0, { by: S.bodyY, y: S.headY }], [S.in, { by: -0.3 * S.bodyY, y: -0.8 * S.headY, blink: true }], [S.in + S.out, { by: 0, y: 0 }]);
       dur = S.in + S.out + 0.8;
     }
+    else if (name === 'think') {
+      const K = A.think, hold = this._r(K.hold), sx = this.rand() < 0.5 ? -1 : 1;
+      this.vowel = K.vowel; this.recK = K.recenter;          // 考えている間は、首がついて来ても目は斜め上に残す
+      keys.push([0, { g: [sx * K.gaze[0], K.gaze[1]], z: -sx * K.z, y: K.headY, x: sx * K.headX }], [0.3, { mouth: K.mouth }],
+        [hold * (0.45 + 0.2 * this.rand()), { g: [sx * K.gaze[0] * 0.55, K.gaze[1] * 1.1] }],
+        [hold - 0.15, { mouth: 0 }], [hold, { g: [0, 0], z: 0, y: 0, x: 0 }], [hold + 0.35, { y: K.nod }], [hold + 0.55, { y: 0 }]);
+      dur = hold + 1.3;
+    } else if (name === 'yawn') {
+      const Y = A.yawn, t1 = Y.in, t2 = Y.in + Y.hold;
+      this.vowel = Y.vowel;
+      keys.push([0, { mouth: Y.open, y: Y.headY, by: Y.bodyY }], [t1 * 0.45, { lid: 0 }],
+        [t2, { mouth: 0, y: -0.25 * Y.headY, by: -0.3 * Y.bodyY }], [t2 + 0.45, { lid: 1, expr: Y.sleepy, y: 0, by: 0 }],
+        [t2 + 0.45 + Y.sleepyHold, { expr: null, blink: true }]);
+      dur = t2 + 0.45 + Y.sleepyHold + 0.6;
+    }
     keys.sort((a, b) => a[0] - b[0]);
     this.actName = name === 'tiltSmile' ? 'tilt' : name; this.actKeys = keys; this.actT0 = t; this.actDur = dur; this.actI = 0;
   }
 
   _endAct(t) {
-    this.actName = null; this.actKeys = null; this.actT.z = this.actT.y = this.actT.by = 0; this.expr = null;
+    const hadG = this.actG; this.actG = false;
+    this.actName = null; this.actKeys = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.mouth = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
+    if (hadG && (this.g[0] || this.g[1])) this._shift(t, 0, 0, 'cam');
     this.aNext = t + this._r(this.c.acts.every);
   }
 
@@ -141,6 +165,7 @@ export class Human {
 
     // --- 視線(こちら ↔ よそ見)
     if (busy) {
+      if (this.actName) this._endAct(t);
       if (this.mode !== 'cam' || this.g[0] || this.g[1]) { this.g[0] = this.g[1] = 0; this.mode = 'cam'; this.headPend = { t, x: 0, y: 0 }; }
       this.gNext = t + this._r(G.camHold) * 0.5;
       if (this.actName) this._endAct(t);
@@ -166,16 +191,20 @@ export class Human {
       const ta = t - this.actT0;
       while (this.actI < this.actKeys.length && this.actKeys[this.actI][0] <= ta) {
         const k = this.actKeys[this.actI++][1];
-        for (const n of ['z', 'y', 'by']) if (n in k) this.actT[n] = k[n];
+        for (const n of ['x', 'z', 'y', 'by', 'mouth', 'lid']) if (n in k) this.actT[n] = k[n];
+        if (k.g) { this.actG = true; this._shift(t, k.g[0], k.g[1], 'cam'); }          // 仕草の中の視線(考える顔)。よそ見とは別扱い
         if ('expr' in k) this.expr = k.expr;
         if (k.blink) this._blink = true;
       }
       if (this.gNext < this.actT0 + this.actDur + 0.5) this.gNext = this.actT0 + this.actDur + 0.5;
       if (ta >= this.actDur) this._endAct(t);
     }
+    follow(this.actS.x, this.actT.x, 1.3, 0.85, dt);
     follow(this.actS.z, this.actT.z, 1.5, 0.8, dt);
     follow(this.actS.y, this.actT.y, 3.2, 0.75, dt);
     follow(this.actS.by, this.actT.by, 0.8, 0.9, dt);
+    follow(this.actS.mouth, this.actT.mouth, 1.3, 1.0, dt);
+    follow(this.actS.lid, this.actT.lid, 2.2, 1.0, dt);
 
     // --- 固視微動: 小さく跳ぶ + じわっと流れる
     const F = G.fix;
@@ -199,8 +228,9 @@ export class Human {
     follow(this.head[1], this.headT[1], G.headHz, G.headZeta, dt);
 
     // --- 目: 的へ跳ぶ。首がついて来た分は戻す
-    const ex = this.g[0] + this.fixP[0] + dx - G.recenter * (G.headGain[0] ? this.head[0].x / G.headGain[0] : 0);
-    const ey = this.g[1] + this.fixP[1] + dy - G.recenter * (G.headGain[1] ? this.head[1].x / G.headGain[1] : 0);
+    const rc = this.recK ?? G.recenter;
+    const ex = this.g[0] + this.fixP[0] + dx - rc * (G.headGain[0] ? this.head[0].x / G.headGain[0] : 0);
+    const ey = this.g[1] + this.fixP[1] + dy - rc * (G.headGain[1] ? this.head[1].x / G.headGain[1] : 0);
     const ke = 1 - Math.exp(-dt / G.eyeTau);
     this.eye[0] += (ex - this.eye[0]) * ke; this.eye[1] += (ey - this.eye[1]) * ke;
 
@@ -209,7 +239,7 @@ export class Human {
     for (const k in S) follow(S[k], T[k], P.hz, P.zeta, dt);
 
     const out = this.out;
-    out.headX = clamp(S.ax.x + this.head[0].x, -0.9, 0.9);
+    out.headX = clamp(S.ax.x + this.head[0].x + this.actS.x.x, -0.9, 0.9);
     out.headY = clamp(S.ay.x + this.head[1].x + this.actS.y.x, -0.9, 0.9);
     out.headZ = clamp(S.az.x + this.actS.z.x, -0.9, 0.9);
     out.bodyX = clamp(S.bx.x, -0.8, 0.8);
@@ -219,6 +249,7 @@ export class Human {
     out.still = P.still;
     out.blink = this._blink && !busy;
     out.expr = busy ? null : this.expr;
+    out.mouth = clamp(this.actS.mouth.x, 0, 1); out.vowel = this.vowel; out.lid = clamp(this.actS.lid.x, 0, 1);
     return out;
   }
 }
