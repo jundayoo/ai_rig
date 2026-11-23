@@ -1615,6 +1615,9 @@ export class Puppet {
         else if (c._kf.plus) { warpAt(c._kf.plus, x, y, b); b[0] += x; b[1] += y; } else { b[0] = x; b[1] = y; }
         treePoint(b[0], b[1] - (r.body?.liftY || 0), c._glue, b);
         if (w > 0) { out[0] = lerp(b[0], out[0], w); out[1] = lerp(b[1], out[1], w); } else { out[0] = b[0]; out[1] = b[1]; }
+        // tiltDrop(前に垂れる束。F54): 首をかしげると、頭から垂れた束は根元(hangX, hangY)と同じだけ上下する(かしげた側は下がって長く見え、反対側は上がって短く見える)。
+        // 頭について行かない所(1 − w)に、根元がかしげで動く縦の量 × tiltDrop を足す。横は体の側のまま(束は体に乗っている)
+        if (c.tiltDrop && S.ang) out[1] += (1 - w) * c.tiltDrop * (((c.hangX ?? x) - S.pivot[0]) * S.sin + ((c.hangY ?? y) - S.pivot[1]) * (S.cos - 1));
       }
       return out;
     }

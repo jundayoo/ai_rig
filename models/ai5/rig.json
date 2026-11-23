@@ -238,6 +238,26 @@
    "head": 0,
    "cell": 10,
    "deformer": "body"
+  },
+  "frontLong": {
+   "head": [
+    [
+     400,
+     1
+    ],
+    [
+     498,
+     0
+    ]
+   ],
+   "hangY": 326,
+   "depth": [
+    0.8,
+    0.75
+   ],
+   "edgeMin": 0,
+   "glue": "body",
+   "tiltDrop": 1
   }
  },
  "layers": {
@@ -707,12 +727,14 @@
    "cell": 2
   },
   "front long-l": {
-   "role": "backHair",
-   "spring": "longL"
+   "role": "frontLong",
+   "spring": "longL",
+   "hangX": 336
   },
   "front long-r": {
-   "role": "backHair",
-   "spring": "longR"
+   "role": "frontLong",
+   "spring": "longR",
+   "hangX": 632
   },
   "braid": {
    "role": "frontHair",

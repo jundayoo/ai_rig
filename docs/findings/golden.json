@@ -2870,6 +2870,43 @@
     "subject": "作業ツリー(commit していない今のファイル)",
     "date": "2026-11-23"
    }
+  },
+  {
+   "id": "F54-front-locks",
+   "finding": "F54",
+   "basis": "じゅん「合格!」(前と今を並べた動画 locks_before_after。2026-11-23)",
+   "what": "前に垂れる束の役(ai6 の rig.json roles.frontLong: かしげで上下する割合 tiltDrop・垂れ始めの高さ・頭について行く割合の坂、束の根元の x)。体の側の親は body(服と同じ)",
+   "measure": {
+    "kind": "json",
+    "file": "../ai6/rig.json",
+    "paths": [
+     "roles.frontLong.tiltDrop",
+     "roles.frontLong.hangY",
+     "roles.frontLong.head.0.0",
+     "roles.frontLong.head.0.1",
+     "roles.frontLong.head.1.0",
+     "roles.frontLong.head.1.1",
+     "layers.front long-l.hangX",
+     "layers.front long-r.hangX"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    1.0,
+    326.0,
+    400.0,
+    1.0,
+    498.0,
+    0.0,
+    330.0,
+    620.0
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-23"
+   }
   }
  ]
 }

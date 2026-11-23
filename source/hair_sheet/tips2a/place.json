@@ -87,8 +87,9 @@
    "body": true,
    "before": "hair top",
    "cfg": {
-    "role": "backHair",
-    "spring": "longL"
+    "role": "frontLong",
+    "spring": "longL",
+    "hangX": 330
    }
   },
   "frontR": {
@@ -97,8 +98,9 @@
    "body": true,
    "before": "hair top",
    "cfg": {
-    "role": "backHair",
-    "spring": "longR"
+    "role": "frontLong",
+    "spring": "longR",
+    "hangX": 620
    }
   },
   "bangs": {
@@ -199,5 +201,28 @@
     "mix": 0
    }
   }
- }
+ },
+ "roles": {
+  "frontLong": {
+   "head": [
+    [
+     400,
+     1
+    ],
+    [
+     498,
+     0
+    ]
+   ],
+   "hangY": 326,
+   "depth": [
+    0.8,
+    0.75
+   ],
+   "edgeMin": 0,
+   "glue": "body",
+   "tiltDrop": 1
+  }
+ },
+ "_rolesDoc": "roles: rig.json の roles に足す役。frontLong = 前に垂れる束(F54。じゅん「首かしげたらかしげた方向の房は長くなる 逆に反対側は短くなる」「体を左右にするとその房は体に密着してるはずだから一緒に動くはず」): 後ろ髪と同じ(頭について行く割合 = y 400 より上 1 → 498 より下 0)で、体の側の親を body(体の左右・前後。服と同じ)にし、tiltDrop 1 = かしげで根元(layers の hangX, 役の hangY)が上下する分だけ、垂れた所も上下する"
 }

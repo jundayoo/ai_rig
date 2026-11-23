@@ -205,7 +205,7 @@ def add(args):
     for n in place.get("hide", []):
         for l in lay:
             if l["name"] == n: l["visible"] = False
-    rig["springs"].update(place.get("springs", {}))
+    rig["springs"].update(place.get("springs", {})); rig["roles"].update(place.get("roles", {}))
     rig["_hairSheetDoc"] = (f"髪は、じゅんの髪パーツ分解の絵から作った(F50。tools/kf_hairsheet.py add。source/hair_sheet/{args.name}/)。部品ごとの 倍率・位置 は place.json。"
                             "front long-l / -r = 前に垂れる左右の束(後ろ髪と同じデフォーマ・体について行く)、braid = 編み込み、ribbon = リボン(前髪と同じデフォーマ)。hair top(頭頂の髪)は、前髪の部品が頭頂まであるので見えなくしてある")
     txt = (MODEL / "model.json").read_text(); _dump(MODEL / "model.json", model, 1 if txt.startswith("{\n \"") else 2); _dump(MODEL / "rig.json", rig, 1)
