@@ -97,7 +97,7 @@ export function buildTree(defsJson) {
     } else {
       const n = (d.cols + 1) * (d.rows + 1) * 2;
       byName[name] = {
-        name, type: 'warp', params, pointwise: d.children === 'deform', cols: d.cols, rows: d.rows, x0: d.box[0], y0: d.box[1], w: d.box[2] - d.box[0], h: d.box[3] - d.box[1], gain: d.gain ?? 1,
+        name, type: 'warp', params, pointwise: d.children === 'deform', cols: d.cols, rows: d.rows, x0: d.box[0], y0: d.box[1], w: d.box[2] - d.box[0], h: d.box[3] - d.box[1], gain: d.gain ?? 1, extrap: d.extrap || null,
         T: kfTable(d.forms, new Float32Array(n)), cur: new Float32Array(n), px: NaN, py: NaN, parent: null,
         linear: d.linear ? [Float32Array.from((d.forms || {})['1,0'] || new Array(n).fill(0)), Float32Array.from((d.forms || {})['0,1'] || new Array(n).fill(0))] : null,
       };
@@ -131,8 +131,11 @@ export function syncTree(tree, read) {
 // ワープ d の、点 (x, y) でのずれ。o に [dx, dy]。jac を渡すと、ずれの傾き [∂dx/∂x, ∂dx/∂y, ∂dy/∂x, ∂dy/∂y] も入れる(箱の外へ出た向きの傾きは 0)
 export function warpAt(d, x, y, o, jac, plusOff) {
   const c = d.cur, uu = (x - d.x0) / d.w, vv = (y - d.y0) / d.h;
-  const u = clamp(uu, 0, 1) * d.cols, v = clamp(vv, 0, 1) * d.rows;
-  const i = Math.min(d.cols - 1, Math.floor(u)), j = Math.min(d.rows - 1, Math.floor(v));
+  // 箱の外: ふつうは箱の端と同じ動き(公式の決まり)。extrap に向き(top / bottom / left / right)があれば、その向きだけは、端の 1 マスの傾きのまま外へ続ける
+  // (首の絵を箱の上へ伸ばした時、箱の端で縁が折れないように。F64)
+  const X = d.extrap;
+  const u = (X ? clamp(uu, X.left ? -9 : 0, X.right ? 9 : 1) : clamp(uu, 0, 1)) * d.cols, v = (X ? clamp(vv, X.top ? -9 : 0, X.bottom ? 9 : 1) : clamp(vv, 0, 1)) * d.rows;
+  const i = clamp(Math.floor(u), 0, d.cols - 1), j = clamp(Math.floor(v), 0, d.rows - 1);
   const fu = u - i, fv = v - j, a = (j * (d.cols + 1) + i) * 2, b = a + (d.cols + 1) * 2;
   const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
   o[0] = (c[a] * w00 + c[a + 2] * w10 + c[b] * w01 + c[b + 2] * w11) * d.gain;
