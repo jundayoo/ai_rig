@@ -1210,7 +1210,7 @@ export class Puppet {
       // 首の揺らぎ
       const sw = A.sway, ts = t * sw.speed;
       let sx = sw.angleX * this.noiseX(ts) * stillK, sy = sw.angleY * this.noiseY(ts + 11) * stillK, sz = sw.angleZ * this.noiseZ(ts + 23) * stillK;
-      if (hu) { sx += hu.headX; sy += hu.headY; sz += hu.headZ; }
+      if (hu) { sx += hu.headX; sy += hu.headY; sz += hu.headZ * 7 / this.rig.head.angleZ.deg; }          // human.js の首のかしげは「7 度で ±1」の時の量(かしげの最大を広げても、ふだんの量は同じ。F60)
       // 体の揺らぎ(auto.sway.bodyZ): 体ごとゆっくり左右に傾く。頭の位置が動く(首の揺らぎとは別の波)
       if (sw.bodyZ) out.bodyZ = sw.bodyZ * this.noiseBody(t * (sw.bodySpeed ?? sw.speed) + 57) * stillK;
       if (hu) out.bodyZ += hu.bodyZ;

@@ -112,7 +112,7 @@
    "parallaxPx": 6
   },
   "angleZ": {
-   "deg": 7
+   "deg": 15
   }
  },
  "breath": {
@@ -1589,7 +1589,7 @@
   "sway": {
    "angleX": 0.09,
    "angleY": 0.05,
-   "angleZ": 0.22,
+   "angleZ": 0.1027,
    "speed": 0.13,
    "bodyZ": 0.5,
    "bodySpeed": 0.11
@@ -1612,8 +1612,8 @@
    "swayMix": 0.35,
    "idleSeconds": 3.0,
    "tilt": {
-    "base": 0.25,
-    "up": 0.5
+    "base": 0.1167,
+    "up": 0.2333
    }
   },
   "cameraGaze": {
@@ -4750,5 +4750,6 @@
   }
  },
  "_fluffDoc": "fluff: 髪のふわふわ(F56。じゅん「後ろ髪がペラっぺらやなー / 髪の毛巻いてふわふわしてるのに固定されちゃってるから違和感ある」)。層を横に bands 本の束に分けて、束ごとに少しずつ違う動きを足す(runtime/puppet.js の _fluffStep)。idle = じっとしていても束ごとに別々にゆらゆら、follow = 揺れた時に束ごとに違う速さで後を追う、bounce = 毛先の縦のはずみ。値は部長が最初に置いた物",
- "_yawnDoc": "あくびの口(F57): mouthParts.geom.yawn = あくびの 4 コマのスプライトシート(source/yawn_sheet/sheet.png)のコマ 1・2・3 の口の穴の大きさ [開き, 半分の幅, 付け根から上, 下](px。シートの px → あいの px は 横 0.929・縦 0.898 = 目の間隔で合わせた)。口の形の名前 yawn は、通常モードの仕草(auto.human の yawn)が使う。visemes.shapes.yawn は、口の部品を切った時(mouthParts.on: false)の代わりの絵(あ の口)。開き 0.12 の段は、閉じる直前のすぼめた口(横に広い細い口に歯が見える「謎の口」を出さないため。じゅん 2026-11-23)。mouthParts.teethFrom.yawn = 歯を出し始める開き。mouthParts.flat.yawn = 付け根の線の反りを消す開き(開き始めを、上が平らなおわん形でなく、丸い小さな口にする。じゅん「最初の口が可愛くない」)"
+ "_yawnDoc": "あくびの口(F57): mouthParts.geom.yawn = あくびの 4 コマのスプライトシート(source/yawn_sheet/sheet.png)のコマ 1・2・3 の口の穴の大きさ [開き, 半分の幅, 付け根から上, 下](px。シートの px → あいの px は 横 0.929・縦 0.898 = 目の間隔で合わせた)。口の形の名前 yawn は、通常モードの仕草(auto.human の yawn)が使う。visemes.shapes.yawn は、口の部品を切った時(mouthParts.on: false)の代わりの絵(あ の口)。開き 0.12 の段は、閉じる直前のすぼめた口(横に広い細い口に歯が見える「謎の口」を出さないため。じゅん 2026-11-23)。mouthParts.teethFrom.yawn = 歯を出し始める開き。mouthParts.flat.yawn = 付け根の線の反りを消す開き(開き始めを、上が平らなおわん形でなく、丸い小さな口にする。じゅん「最初の口が可愛くない」)",
+ "_tiltMaxDoc": "かしげの最大(F60。じゅん「とりあえずMAXをひろげたいだけ」2026-11-23): head.angleZ.deg を 7 → 15 度に。ふだんの量は変えない = ふだんの揺れ auto.sway.angleZ と マウス追従のかしげ auto.follow.tilt(base・up)を 7/15 倍にして、度数を前と同じにした。人間らしい通常モードの首のかしげ(runtime/human.js の値は 7 度の時の量)も、puppet.js が 7 / deg を掛ける。広がったのは、スライダーや外からの値で ±1 まで入れた時だけ"
 }
