@@ -76,8 +76,9 @@ if (!transparent) setBg(bgParam ? (BGS[bgParam] || bgParam) : BGS.gray);
 
 const canvas = document.getElementById('c');
 const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + (q.get('model') || 'ai4') + '/' });
-// 試し見: ?human=1 で、人間らしい通常モード(F57。rig.json の auto.human)を入れて見る。rig.json に入れる前の確認用
+// 人間らしい通常モード(F57。rig.json の auto.human)。今はキャラの設定に入っている。?human=1 は入っていないキャラでも入れて見る・?human=0 は切って見る
 if (q.get('human') === '1') { puppet.rig.auto.human = { ...(puppet.rig.auto.human || {}), on: true }; puppet._hum = null; }
+if (q.get('human') === '0') { delete puppet.rig.auto.human; puppet._hum = null; }      // ?human=0 = 前の動き(ゆらゆら)で見る
 puppet.auto = q.get('auto') !== '0';
 if (!bare) mountPhysicsPanel(puppet, document.getElementById('physics'), q.get('model') || 'ai4');
 
