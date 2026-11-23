@@ -1,7 +1,7 @@
 // 人間らしい通常モード(runtime/human.js。F57)の決まりを、数字で確かめる
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Human } from '../runtime/human.js';
+import { Human, actToTracks, trackAt } from '../runtime/human.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -247,4 +247,74 @@ test('合図で出した仕草は、マウス追従の間(busy)でも最後ま�
   for (const t1 = t + 8; t < t1; t += DT) { const o = h.step(DT, t, { busy: true }); mo = Math.max(mo, o.mouth); if (h.actName === 'yawn') n++; }
   assert.ok(mo >= 0.8, `口 ${mo.toFixed(2)}`); assert.ok(n * DT >= 4, `あくびの長さ ${(n * DT).toFixed(1)}`);
   assert.equal(h.actName, null);
+});
+
+// ---- データの仕草(rig.json の auto.human.acts.custom。tools/kf_act.py)----
+const QUIET = { pose: { hold: [1e9, 1e9] }, gaze: { camHold: [1e9, 1e9], fix: { amp: [0, 0], drift: 0 } }, acts: { every: [1e9, 1e9] } };          // 仕草だけを見る(姿勢・よそ見・固視微動を止める)
+const WAVE = { label: 'テスト', dur: 3, weight: 1, vowel: 'o',
+  tracks: { headY: [[0.5, 0.6], [1.5, -0.3], [2.5, 0]], bodyZ: [[1, 0.5], [2.6, 0]], mouth: [[0.4, 0], [1, 0.7], [2, 0]], lid: [[0.8, 0.2], [2.2, 1]], gazeX: [[0.5, 0.6], [2.4, 0]] },
+  exprs: [[1, 2, 'smile']], blinks: [0.2] };
+// 仕草 name を t = 0 で出して、終わってから after 秒後までの記録を返す
+function playOnce(cfg, name, seed = 4, after = 3) {
+  const h = new Human(cfg, rng(seed)), rows = [];
+  h.play(name);
+  let end = null;
+  for (let i = 0; i < 60 * 40; i++) {
+    const t = i * DT, o = h.step(DT, t, {});
+    rows.push({ t, ...o, act: h.actName });
+    if (end == null && i > 0 && !h.actName) end = t;
+    if (end != null && t > end + after) break;
+  }
+  return rows;
+}
+
+test('データの仕草: 入れると play で出て、線の値に 5% 以内でついて行き、表情・まばたき・口の形も出る。終わると 0 に戻る', () => {
+  const rows = playOnce({ ...QUIET, acts: { ...QUIET.acts, custom: { wave: WAVE } } }, 'wave');
+  assert.equal(rows[0].act, 'wave');
+  const on = rows.filter((r) => r.act === 'wave');
+  assert.ok(Math.abs(on.length * DT - WAVE.dur) < 0.05, `長さ ${(on.length * DT).toFixed(2)}`);
+  for (const r of on) for (const [k, o] of [['headY', 'headY'], ['bodyZ', 'bodyZ'], ['mouth', 'mouth'], ['lid', 'lid']]) {
+    const want = trackAt(WAVE.tracks[k], r.t, k === 'lid' ? 1 : 0);
+    assert.ok(Math.abs(r[o] - want) <= 0.03, `${k} @${r.t.toFixed(2)} 出た ${r[o].toFixed(3)} 線 ${want.toFixed(3)}`);
+  }
+  // 線はキーを通り、行き過ぎない
+  assert.ok(Math.abs(trackAt(WAVE.tracks.headY, 0.5) - 0.6) < 1e-9 && Math.abs(trackAt(WAVE.tracks.headY, 1.5) + 0.3) < 1e-9);
+  for (let t = 0; t <= 3; t += 0.01) { const v = trackAt(WAVE.tracks.headY, t); assert.ok(v <= 0.6 + 1e-9 && v >= -0.3 - 1e-9, `行き過ぎ ${v} @${t}`); }
+  assert.ok(Math.max(...on.map((r) => r.headY)) > 0.57 && Math.min(...on.map((r) => r.headY)) < -0.28);
+  assert.ok(on.some((r) => r.eyeX > 0.5), '目線');
+  assert.ok(on.every((r) => (r.expr === 'smile') === (r.t >= 1 && r.t < 2)), '表情は 1〜2 秒だけ');
+  assert.equal(on.filter((r) => r.blink).length, 1); assert.ok(Math.abs(on.find((r) => r.blink).t - 0.2) < 0.02, 'まばたきは 0.2 秒');
+  assert.equal(on[60].vowel, 'o');
+  const e = rows[rows.length - 1];
+  for (const k of ['headX', 'headY', 'headZ', 'bodyX', 'bodyY', 'bodyZ', 'mouth', 'breath', 'eyeX', 'eyeY']) assert.ok(Math.abs(e[k]) < 0.01, `終わった後の ${k} ${e[k]}`);
+  assert.ok(e.lid > 0.99 && !e.expr);
+});
+
+test('データの仕草: ふだんのくじ引きでも出る(出やすさ weight)。入れなければ今までどおり', () => {
+  const rows = run(600, 5, { acts: { custom: { wave: WAVE } } });
+  const kinds = new Set(rows.map((r) => r.act).filter(Boolean));
+  assert.ok(kinds.has('wave'), `出た物: ${[...kinds]}`); assert.ok(kinds.has('tilt'));
+  const none = run(600, 5, { acts: { custom: { wave: { ...WAVE, weight: 0 } } } });
+  assert.ok(!none.some((r) => r.act === 'wave'), '出やすさ 0 なら出ない');
+  const a = run(60, 5), b = run(60, 5, { acts: {} });
+  for (let i = 0; i < a.length; i++) assert.equal(a[i].headZ, b[i].headZ);
+});
+
+test('写した仕草: コードのあくびを tracks に書き出すと、コードのあくびと 口・首・体 が 0.05 以内で合う(ほかの仕草も)', () => {
+  for (const name of ['yawn', 'think', 'tilt', 'nod', 'sigh']) {
+    const def = actToTracks(name, {}, rng(11));
+    const code = playOnce(QUIET, name, 11), data = playOnce({ ...QUIET, acts: { ...QUIET.acts, custom: { [name]: def } } }, name, 11);
+    const n = code.filter((r) => r.act).length;
+    assert.ok(Math.abs(n - data.filter((r) => r.act).length) <= 1, `${name} の長さ`);
+    let worst = 0, at = '';
+    for (let i = 0; i < Math.min(code.length, data.length); i++) for (const k of ['mouth', 'headX', 'headY', 'headZ', 'bodyX', 'bodyY', 'bodyZ', 'breath', 'lid']) {
+      const d = Math.abs(code[i][k] - data[i][k]); if (d > worst) { worst = d; at = `${k} @${code[i].t.toFixed(2)}`; }
+    }
+    assert.ok(worst <= 0.05, `${name}: 一番のずれ ${worst.toFixed(3)}(${at})`);
+    if (name === 'yawn') {
+      assert.ok(Math.max(...data.map((r) => r.mouth)) >= 0.8 && Math.min(...data.map((r) => r.lid)) <= 0.1, 'あくびの口と目');
+      assert.ok(data.some((r) => r.expr === 'yawn') && def.vowel === 'yawn');
+      assert.ok(Object.values(def.tracks).every((k) => k.length <= 48));
+    }
+  }
 });

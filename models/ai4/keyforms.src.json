@@ -191,6 +191,10 @@
    }
   },
   "neck": {
+   "extrap": {
+    "top": true
+   },
+   "straight": 1,
    "type": "warp",
    "parent": null,
    "box": [

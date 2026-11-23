@@ -59,6 +59,33 @@ export const HUMAN_DEFAULTS = {
   },
 };
 
+// ---- データの仕草(rig.json の auto.human.acts.custom.<名前>。tools/kf_act.py で作る・直す)----
+// { label, dur 秒, weight 出やすさ, tracks: { headY: [[秒, 値], …], … }, vowel 口の形, exprs: [[始め, 終わり, 表情]], blinks: [秒] }
+// tracks の行 → 中の名前。値はキーの間をなめらかにつなぎ(行き過ぎない 3 次の線)、その線のとおりに出す(ばねで追わない = 描いた線がそのまま動きになる)。
+// 行に無い項目は動かさない。最初のキーが 0 秒より後なら、0 秒の「何もしない値」(0。lid は 1)からつなぐ。終わる(dur)と、ばねで元へ戻る
+export const ACT_TRACKS = { headX: 'x', headY: 'y', headZ: 'z', bodyX: 'bx', bodyY: 'by', bodyZ: 'bz', breath: 'br', mouth: 'mouth', lid: 'lid', gazeX: 'gx', gazeY: 'gy' };
+export const trackRest = (name) => (name === 'lid' ? 1 : 0);
+// キーの列 keys([[秒, 値], …]。秒の順)の、時刻 t の値
+export function trackAt(keys, t, rest = 0) {
+  const n = keys.length;
+  if (!n) return rest;
+  const T = (i) => (i < 0 ? 0 : keys[i][0]), V = (i) => (i < 0 ? rest : keys[i][1]);
+  const lo = keys[0][0] > 0 ? -1 : 0;          // −1 = 0 秒に置く、見えないキー(何もしない値)
+  if (t <= T(lo)) return V(lo);
+  if (t >= keys[n - 1][0]) return keys[n - 1][1];
+  let i = lo; while (keys[i + 1][0] <= t) i++;
+  // 傾き: 山と谷・両端は 0(行き過ぎない)。途中のキーは、前後の傾きの調和平均(Fritsch–Carlson)
+  const m = (j) => {
+    if (j <= lo || j >= n - 1) return 0;
+    const h0 = T(j) - T(j - 1), h1 = T(j + 1) - T(j);
+    if (h0 <= 0 || h1 <= 0) return 0;
+    const d0 = (V(j) - V(j - 1)) / h0, d1 = (V(j + 1) - V(j)) / h1;
+    return d0 * d1 <= 0 ? 0 : 3 * (h0 + h1) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1);
+  };
+  const h = T(i + 1) - T(i), u = (t - T(i)) / h, u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * V(i) + (u3 - 2 * u2 + u) * h * m(i) + (-2 * u3 + 3 * u2) * V(i + 1) + (u3 - u2) * h * m(i + 1);
+}
+
 function merge(a, b) {
   if (!b || typeof b !== 'object' || Array.isArray(b)) return b === undefined ? a : b;
   const o = { ...a };
@@ -70,6 +97,10 @@ export class Human {
   constructor(cfg, rand) {
     this.c = merge(HUMAN_DEFAULTS, cfg || {});
     this.rand = rand;
+    // データの仕草を、くじ引きの表に入れる(同じ名前のコードの仕草があれば、データの方が勝つ)
+    const cu = this.c.acts.custom;
+    if (cu) { const L = { ...this.c.acts.list }; for (const k in cu) L[k] = cu[k].weight ?? L[k] ?? 1; this.c.acts = { ...this.c.acts, list: L }; }
+    this.actDef = null; this.actTa = -1; this._cu = null;
     const sp = () => ({ x: 0, v: 0 });
     this.mode = 'cam';            // 'cam' = こちらを見ている / 'away' = よそ見
     this.actName = null;          // 今出している仕草
@@ -106,6 +137,13 @@ export class Human {
     let r = this.rand() * sum, name = forced || null;
     if (!name) for (const k in L) { r -= L[k]; if (r <= 0) { name = k; break; } }
     name = name || Object.keys(L)[0];
+    const def = A.custom && A.custom[name];
+    if (def) {          // データの仕草: キーは使わず、step が tracks の線をそのまま出す
+      let end = 0; for (const k in def.tracks || {}) for (const q of def.tracks[k]) end = Math.max(end, q[0]);
+      if (def.vowel) this.vowel = def.vowel;
+      this.actDef = def; this.actTa = -1; this.actName = name; this.actKeys = []; this.actT0 = t; this.actDur = def.dur ?? end + 0.3; this.actI = 0;
+      return;
+    }
     const keys = [];          // [秒, { z / y / by: 目標 }] か [秒, { expr }]・[秒, { blink: true }]
     let dur = 1;
     const tiltDir = this.poseT.az > 0 ? -1 : 1;          // 今の姿勢と反対へかしげる
@@ -165,7 +203,7 @@ export class Human {
 
   _endAct(t) {
     const hadG = this.actG; this.actG = false; this._forced = false;
-    this.actName = null; this.actKeys = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
+    this.actName = null; this.actKeys = null; this.actDef = null; this._cu = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
     if (hadG && (this.g[0] || this.g[1])) this._shift(t, 0, 0, 'cam');
     this.aNext = t + this._r(this.c.acts.every);
   }
@@ -227,6 +265,20 @@ export class Human {
         if ('expr' in k) this.expr = k.expr;
         if (k.blink) this._blink = true;
       }
+      if (this.actDef) {          // データの仕草: 線の値をそのまま目標にする(下で、ばねの今の値にも入れる)
+        const D = this.actDef, TR = D.tracks || {}, cu = this._cu = {};
+        for (const k in TR) {
+          const n = ACT_TRACKS[k]; if (!n || !TR[k].length) continue;
+          const v = trackAt(TR[k], ta, trackRest(k));
+          if (n === 'gx' || n === 'gy') { this.g[n === 'gx' ? 0 : 1] = v; this.actG = true; continue; }
+          cu[n] = [v, (v - trackAt(TR[k], ta - 1 / 240, trackRest(k))) * 240];
+          this.actT[n] = v;
+        }
+        let ex = null; for (const e of D.exprs || []) if (ta >= e[0] && ta < e[1]) ex = e[2];
+        this.expr = ex;
+        for (const b of D.blinks || []) if (b > this.actTa && b <= ta) this._blink = true;
+        this.actTa = ta;
+      }
       if (this.gNext < this.actT0 + this.actDur + 0.5) this.gNext = this.actT0 + this.actDur + 0.5;
       if (ta >= this.actDur) this._endAct(t);
     }
@@ -239,6 +291,8 @@ export class Human {
     follow(this.actS.br, this.actT.br, 0.9, 1.0, dt);
     follow(this.actS.mouth, this.actT.mouth, 1.3, 1.0, dt);
     follow(this.actS.lid, this.actT.lid, 7, 1.0, dt);          // まぶたはまばたきの速さで動かす(ゆっくり閉じると、開いた目 → 閉じ目の絵の入れ替わりが見える。ゆっくり下げたい所はキーを刻む)
+    if (this._cu) for (const n in this._cu) { this.actS[n].x = this._cu[n][0]; this.actS[n].v = this._cu[n][1]; }
+    if (!this.actDef) this._cu = null;
 
     // --- 固視微動: 小さく跳ぶ + じわっと流れる
     const F = G.fix;
@@ -287,4 +341,47 @@ export class Human {
     out.mouth = clamp(this.actS.mouth.x, 0, 1); out.vowel = this.vowel; out.lid = clamp(this.actS.lid.x, 0, 1);
     return out;
   }
+}
+
+// コードの仕草(tilt・nod・think・sigh・yawn・smile・tiltSmile)を、同じ動きになるデータの仕草に書き出す(tools/kf_act.py export)。
+// 姿勢の移り変わり・よそ見・固視微動を止めた Human でその仕草を 1 回出し、出た値を 60 分の 1 秒おきに記録して、線が tol 以内で合うまでキーを足す。
+// 向き・長さのくじ引きは rand で決まる(同じ rand なら同じ結果)
+const ACT_LABELS = { tilt: 'かしげ', nod: 'うなずき', think: '考える顔', sigh: '深呼吸', yawn: 'あくび', smile: '微笑み', tiltSmile: 'かしげて微笑む' };
+export function actToTracks(name, cfg, rand, { tol = 0.025, maxKeys = 48 } = {}) {
+  const c = { ...(cfg || {}) }; c.acts = { ...(c.acts || {}), custom: undefined };
+  const h = new Human(merge(c, { pose: { hold: [1e9, 1e9] }, gaze: { camHold: [1e9, 1e9], fix: { amp: [0, 0], drift: 0 } }, acts: { every: [1e9, 1e9] } }), rand);
+  if (!(name in h.c.acts.list)) throw new Error('知らない仕草: ' + name);
+  const dt = 1 / 60, S = [], OUT = { headX: 'headX', headY: 'headY', headZ: 'headZ', bodyX: 'bodyX', bodyY: 'bodyY', bodyZ: 'bodyZ', breath: 'breath', mouth: 'mouth', lid: 'lid', gazeX: 'eyeX', gazeY: 'eyeY' };
+  const exprs = [], blinks = [];
+  h.play(name);
+  let dur = 0, ex = null;
+  for (let i = 0; i < 60 * 60; i++) {
+    const t = i * dt, o = h.step(dt, t, {});
+    if (!h.actName) break;
+    dur = h.actDur; S.push({ ...o });
+    if (o.expr !== ex) { if (ex) exprs[exprs.length - 1][1] = +t.toFixed(3); if (o.expr) exprs.push([+t.toFixed(3), dur, o.expr]); ex = o.expr; }
+    if (o.blink) blinks.push(+t.toFixed(3));
+  }
+  if (ex) exprs[exprs.length - 1][1] = +dur.toFixed(3);
+  const tracks = {};
+  for (const k in OUT) {
+    const rest = trackRest(k), ys = S.map((o) => o[OUT[k]]);
+    if (!ys.some((y) => Math.abs(y - rest) > 0.005)) continue;
+    const key = (i) => [+(i * dt).toFixed(3), +ys[i].toFixed(3)];
+    const at = new Set([0, ys.length - 1]);
+    let keys;
+    for (;;) {
+      keys = [...at].sort((a, b) => a - b).map(key);
+      let worst = -1, err = tol;
+      for (let i = 0; i < ys.length; i++) { const e = Math.abs(trackAt(keys, i * dt, rest) - ys[i]); if (e > err) { err = e; worst = i; } }
+      if (worst < 0 || at.size >= maxKeys) break;
+      at.add(worst);
+    }
+    tracks[k] = keys;
+  }
+  const out = { label: ACT_LABELS[name] || name, dur: +dur.toFixed(3), weight: h.c.acts.list[name], tracks };
+  if (tracks.mouth) out.vowel = h.vowel;
+  if (exprs.length) out.exprs = exprs;
+  if (blinks.length) out.blinks = blinks;
+  return out;
 }

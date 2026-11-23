@@ -19,6 +19,7 @@ keyforms.src.json(手で書く元。models/<キャラ>/):
   refs       { map: [横倍率, 縦倍率, 横ずれ, 縦ずれ], front: 正面の見本, keys: { "1,0": turn_a, ... } }
   deformers  { 名前: { type: warp, parent, box, cols, rows, fit: { from: "children" で子の目印から解く, smooth, auto: [...] } } }
              rotation は { type: rotation, parent, pivot, forms か auto: "eyeLine" }
+  deformers の extrap / straight は、書いてあれば cubism.json へそのまま写す(首: "extrap": {"top": true}, "straight": 1)
   parts      { レイヤー名: { deformer, alpha, order } }(そのまま cubism.json に写す)
   landmarks  [{ name, layer, p: [x, y], q: { "1,0": [x, y] } か d: { "1,0": [dx, dy] }, w }](手で読んだ目印)
   adjust     [{ name, key, dq: [dx, dy], why }](自動の目印の目標を手で少し直す)
@@ -42,7 +43,7 @@ keyforms.src.json(手で書く元。models/<キャラ>/):
   refs.diag  { "1,1": 見本, ... }(斜めの見本。ある向きは、斜めのキーを見本から直接解く。上下・左右のキーは解き直さない)
   diag       { position: "ref"(頭の動く量も見本どおり)か "additive"(動く量は足し合わせのまま、形だけ見本), lidW: まぶたの線の目印の重み }
 """
-import argparse, asyncio, json, sys
+import argparse, asyncio, json, os, shutil, subprocess, sys
 from pathlib import Path
 import kf_model
 
@@ -58,6 +59,7 @@ import kf_detect as kd
 MODEL = kf_model.DIR
 SRC = MODEL / "keyforms.src.json"
 OUT = MODEL / "cubism.json"
+KFKEY = os.environ.get("AI_RIG_KFKEY") or "kf"      # 画面に出さないパペットの名前(check-out は他の道具と混ざらないよう out で始まる名前で流す)
 KEYS = {"1,0": (1, 0), "-1,0": (-1, 0), "0,1": (0, 1), "0,-1": (0, -1)}
 KEY_NAME = {"1,0": "横 a(右へ)", "-1,0": "横 b(左へ)", "0,1": "上", "0,-1": "下", "1,1": "右上", "1,-1": "右下", "-1,1": "左上", "-1,-1": "左下"}
 
@@ -166,7 +168,8 @@ class RigInfo:
         m = self.meta[layer]
         a = np.zeros((960, 960), np.uint8)
         im = np.asarray(Image.open(MODEL / m["file"]).convert("RGBA").resize((m["w"], m["h"])))[..., 3]
-        a[m["y"]:m["y"] + m["h"], m["x"]:m["x"] + m["w"]] = im
+        y0, x0 = max(m["y"], 0), max(m["x"], 0); y1, x1 = min(m["y"] + m["h"], 960), min(m["x"] + m["w"], 960)      # 絵が 960 の外へはみ出す部品(髪の束など)は、中の分だけ
+        if y1 > y0 and x1 > x0: a[y0:y1, x0:x1] = im[y0 - m["y"]:y1 - m["y"], x0 - m["x"]:x1 - m["x"]]
         return a
 
 
@@ -194,11 +197,11 @@ def hair_edge(det):
 # ---------- 目印を集める ----------
 async def rig_rest(pg, info):
     """あいの正面の目印(パペットの絵から、見本と同じ決まりで拾う)"""
-    await pg.puppet("kf")
-    await pg.pose("kf")
-    front = np.asarray((await pg.shot("kf")).convert("RGB"))
-    await pg.pose("kf", {"mouthOpen": 1})
-    opened = np.asarray((await pg.shot("kf")).convert("RGB"))
+    await pg.puppet(KFKEY)
+    await pg.pose(KFKEY)
+    front = np.asarray((await pg.shot(KFKEY)).convert("RGB"))
+    await pg.pose(KFKEY, {"mouthOpen": 1})
+    opened = np.asarray((await pg.shot(KFKEY)).convert("RGB"))
     g, go = kd.detect(front), kd.detect(opened)
     g["mouth_open"] = go["mouth"]
     # 目の箱は絵(まつ毛+白目の不透明な所)から。パペットの絵は前髪の線が太く、色で拾うと箱が上へ広がるため
@@ -863,7 +866,8 @@ async def build(args):
     out = {"_doc": "tools/kf_tool.py build が keyforms.src.json と見本から解いて書く。手で直さない(直すのは keyforms.src.json)",
            "deformers": {}, "parts": src["parts"]}
     for name, spec in src["deformers"].items():
-        o = {k: spec[k] for k in ("type", "parent", "box", "cols", "rows", "pivot") if k in spec}
+        o = {k: spec[k] for k in ("extrap", "straight") if k in spec}      # runtime/deformers.js の warpAt が読む(箱の外へ伸ばす・縁をまっすぐな線より内に入れない)。src に書いてある時だけ写す
+        o.update({k: spec[k] for k in ("type", "parent", "box", "cols", "rows", "pivot") if k in spec})
         o["forms"] = {k: v for k, v in spec.get("forms", {}).items()} if spec["type"] != "rotation" else {}
         out["deformers"][name] = o
     log, cres = [], {}
@@ -1107,12 +1111,12 @@ async def check(args):
     T = json.loads((MODEL / "keyforms.targets.json").read_text())
     lms = T["landmarks"]
     async with Page() as pg:
-        await pg.puppet("kf")
+        await pg.puppet(KFKEY)
         rows = []
         for key, (ax, ay) in {**KEYS, **DIAG}.items():
             items = [l for l in lms if l["key"] == key and not l.get("pin")]
             if not items: continue
-            got = await pg.points("kf", [[l["layer"], l["p"][0], l["p"][1]] for l in items], {"angleX": ax, "angleY": ay})
+            got = await pg.points(KFKEY, [[l["layer"], l["p"][0], l["p"][1]] for l in items], {"angleX": ax, "angleY": ay})
             for l, gxy in zip(items, got):
                 rows.append((key, l, gxy))
     print("\n| 向き | 目印 | パーツ | 目標 | あい | ずれ px | 見本そのもの | 見本とのずれ px |\n|---|---|---|---|---|---|---|---|")
@@ -1142,7 +1146,7 @@ async def folds():
     step = 6
     print("\n折り返しの点検(面積の倍率: 1 = 元のまま、0 に近い = つぶれ、負 = 裏返り)\n| レイヤー | " + " | ".join(poses) + " |\n|---|" + "---|" * len(poses))
     async with Page() as pg:
-        await pg.puppet("kf")
+        await pg.puppet(KFKEY)
         for layer in ("face", "front hair", "hair top", "back hair", "neck", "ears", "eyelash", "eyewhite", "nose", "mouth_close"):
             if layer not in src["parts"] or layer not in info.meta: continue
             a = info.alpha(layer) > 128
@@ -1153,7 +1157,7 @@ async def folds():
             for name, (ax, ay) in poses.items():
                 q = {}
                 for dx, dy in ((0, 0), (step, 0), (0, step)):
-                    q[(dx, dy)] = np.array(await pg.points("kf", [[layer, float(x + dx), float(y + dy)] for x, y in P], {"angleX": ax, "angleY": ay}))
+                    q[(dx, dy)] = np.array(await pg.points(KFKEY, [[layer, float(x + dx), float(y + dy)] for x, y in P], {"angleX": ax, "angleY": ay}))
                 ex, ey = q[(step, 0)] - q[(0, 0)], q[(0, step)] - q[(0, 0)]
                 det = (ex[:, 0] * ey[:, 1] - ex[:, 1] * ey[:, 0]) / step ** 2
                 cells.append(f"最小 {det.min():.2f}" + (f"・裏返り {int((det < 0).sum())}" if (det < 0).any() else "") + (f"・つぶれ {int(((det >= 0) & (det < 0.12)).sum())}" if ((det >= 0) & (det < 0.12)).any() else ""))
@@ -1166,11 +1170,11 @@ async def match(args):
     box = (280, 40, 690, 520)
     tiles = []
     async with Page() as pg:
-        await pg.puppet("kf")
+        await pg.puppet(KFKEY)
         for key, (ax, ay) in KEYS.items():
             ref = kd.load_ref(ROOT / src["refs"]["keys"][key], kd.ref_map(src["refs"], key))
-            await pg.pose("kf", {"angleX": ax, "angleY": ay, "mouthOpen": 1})
-            rig = np.asarray((await pg.shot("kf")).convert("RGB"))
+            await pg.pose(KFKEY, {"angleX": ax, "angleY": ay, "mouthOpen": 1})
+            rig = np.asarray((await pg.shot(KFKEY)).convert("RGB"))
             ca, cb = kd.classify(ref), kd.classify(rig)
             simp = lambda c: np.where(np.isin(c, (kd.SKIN, kd.SHADE, kd.WHITE)), kd.SKIN, np.where(np.isin(c, (kd.DARK, kd.OTHER)), kd.OTHER, c))
             sa, sb = simp(ca), simp(cb)
@@ -1190,16 +1194,64 @@ async def match(args):
     sheet.save(args.out); print("書いた:", args.out, sheet.size)
 
 
+def _diff(a, b, path, out, num):
+    """二つの json の違う所を out に([パス, 一言])足す。デフォーマの forms の数値の違いだけは num に([パス, 最大の差])分ける
+    (forms は、build のあとに diagv・手の直しなどで少し動かした物で、build では再現しない。項目が消える・増える・型や長さが変わるのは out)"""
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in list(a) + [k for k in b if k not in a]:
+            if k not in b: out.append((f"{path}.{k}", "今のファイルにだけある(作り直すと消える)"))
+            elif k not in a: out.append((f"{path}.{k}", "作り直した方にだけある"))
+            else: _diff(a[k], b[k], f"{path}.{k}", out, num)
+    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b) and all(isinstance(x, (int, float)) for x in a + b):
+        d = [abs(x - y) for x, y in zip(a, b)]
+        if max(d, default=0) > 1e-9:
+            (num if ".forms." in path else out).append((path, f"数 {sum(1 for x in d if x > 1e-9)}/{len(d)} 個が違う(最大 {max(d):.3g})", max(d)))
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b): out.append((path, f"長さが違う({len(a)} と {len(b)})"))
+        else:
+            for i, (x, y) in enumerate(zip(a, b)): _diff(x, y, f"{path}[{i}]", out, num)
+    elif a != b:
+        if ".forms." in path and isinstance(a, dict | float | int) and isinstance(b, dict | float | int): num.append((path, f"{a} と {b}", 0))
+        else: out.append((path, f"{json.dumps(a, ensure_ascii=False)[:60]} と {json.dumps(b, ensure_ascii=False)[:60]}"))
+
+
+def check_out(args):
+    """今の cubism.json は、keyforms.src.json から build で作り直した物と、項目が同じか。モデルを models/outchk_<名前> へ写して、そこで build を流して比べる
+    (本物の models/<名前> は書き換えない。Chrome 9477 と serve 8791 が要る。画面に出さないパペットの名前は out_chk)。
+    項目の消える・増える・値の違い(forms 以外)は「違う」(終了コード 1)。forms の数値の違いは、既定では知らせだけ(--strict で違い扱い)。同じなら 0、作り直しの失敗は 2"""
+    tmp = MODEL.parent / ("outchk_" + kf_model.NAME)
+    if tmp.exists(): shutil.rmtree(tmp)
+    shutil.copytree(MODEL, tmp)
+    try:
+        env = {**os.environ, "AI_RIG_MODEL": tmp.name, "AI_RIG_KFKEY": "out_chk"}
+        r = subprocess.run([sys.executable, str(Path(__file__)), "build"], env=env, capture_output=True, text=True)
+        if r.returncode != 0: print("作り直しが失敗:\n" + (r.stdout + r.stderr)[-1500:]); return 2
+        now_t, new_t = OUT.read_text(), (tmp / "cubism.json").read_text()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    out, num = [], []; _diff(json.loads(now_t), json.loads(new_t), "", out, num)
+    if args.strict: out += [(p, w) for p, w, _ in num]; num = []
+    if not out:
+        extra = f"(forms の数値は {len(num)} 個の形で違う・最大 {max(m for _, _, m in num):.3g}px。build のあとに diagv や手で動かした分)" if num else ""
+        print(f"{kf_model.NAME}: 同じ{extra}" if num or now_t != new_t else f"{kf_model.NAME}: 同じ(作り直しても 1 バイトも変わらない)"); return 0
+    print(f"{kf_model.NAME}: 違う項目 {len(out)} 個(今のファイル と 作り直した物)")
+    for pth, why in out[:80]: print(f"  {pth.lstrip('.')}: {why}")
+    if len(out) > 80: print(f"  …ほか {len(out) - 80} 個")
+    return 1
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["build", "check", "match", "folds", "tree", "diagv"])
+    ap.add_argument("cmd", choices=["build", "check", "match", "folds", "tree", "diagv", "check-out"])
     ap.add_argument("--all", action="store_true", help="表に全部の目印を出す")
     ap.add_argument("--over", type=float, default=3.0, help="表に出すずれの下限 px")
     ap.add_argument("--out", default="match.png")
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--symmetric", action="store_true", help="build: 左右の形を、横 a と裏返した横 b の真ん中にそろえる(デフォーマの箱が x=482 で左右対称の時)")
+    ap.add_argument("--strict", action="store_true", help="check-out: forms の数値の違いも「違う」にする")
     ap.add_argument("--debug", help="輪郭の合わせ具合の絵を出すフォルダ(赤 = 見本の線、青 = あいの線、緑 = 目印の目標)")
     a = ap.parse_args()
     if a.cmd == "tree": sys.exit(1 if tree() else 0)
     if a.cmd == "diagv": sys.exit(diagv())
+    if a.cmd == "check-out": sys.exit(check_out(a))
     asyncio.run({"build": build, "check": check, "match": match, "folds": lambda _: folds()}[a.cmd](a))
