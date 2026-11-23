@@ -3271,6 +3271,49 @@
     "subject": "作業ツリー(commit していない今のファイル)",
     "date": "2026-11-23"
    }
+  },
+  {
+   "id": "F39-arm-length",
+   "finding": "F39",
+   "basis": "じゅん「ええやん!」「お?めっちゃよくなってね?」(前と今の動画 arm_length_before_after・上げた姿の絵 arm_up_now・8793。2026-11-24)",
+   "what": "腕の長さ(ai6 の rig.json arms: 腕全体を短くする割合 shorten・下ろした姿は変えない from・曲げても前腕を縮めない bend.short = 0)",
+   "measure": {
+    "kind": "json",
+    "file": "../ai6/rig.json",
+    "paths": [
+     "arms.r.shorten.upper",
+     "arms.r.shorten.fore",
+     "arms.r.shorten.from.0",
+     "arms.r.shorten.from.1",
+     "arms.l.shorten.upper",
+     "arms.l.shorten.fore",
+     "arms.r.bend.short.0",
+     "arms.r.bend.short.1",
+     "arms.r.bend.short.2",
+     "arms.r.bend.short.3",
+     "arms.r.bend.short.4"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.18,
+    0.18,
+    0.0,
+    45.0,
+    0.18,
+    0.18,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-24"
+   }
   }
  ]
 }
