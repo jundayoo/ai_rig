@@ -65,7 +65,7 @@ const bare = transparent || q.get('ui') === '0';
 const fixedSize = q.has('size') ? parseInt(q.get('size'), 10) : null;
 const seed = q.has('seed') ? parseInt(q.get('seed'), 10) : 1;
 const frozenT = q.has('t') ? parseFloat(q.get('t')) : null;
-const BGS = { gray: '#e6e6e6', white: '#ffffff', green: '#00b140', dark: '#202428', blue: '#cfe3ff' };
+const BGS = { gray: '#e6e6e6', white: '#ffffff', green: '#00b140', dark: '#202428', black: '#000000', blue: '#cfe3ff' };      // black = 真っ黒(じゅん「背景黒を作って」2026-11-23。?bg=black でも選べる)
 
 if (bare) document.body.classList.add('bare');
 if (transparent) document.body.classList.add('transparent');
