@@ -512,22 +512,18 @@ export class Puppet {
   //   idle { px, py, speed } = じっとしていても、束ごとに別々にゆらゆら(横 px・縦 py。毛先での量)。自動の動き(auto)の時だけ
   //   follow { hz [遅い束, 速い束], zeta, gain } = 揺れた時、束ごとに違う速さのばねで後を追う(行き過ぎ・遅れが束ごとにずれる)。追う相手 = その束の所の、今までの揺れ(springMix の毛先の量)。止まれば 0
   //   bounce { hz, zeta, gain, max, in { angleY, bodyY, breath, angleZ } } = 毛先の縦のはずみ(巻いた毛先がぽよんと上下する): 入力(値 × 重み px)をばねが追い、遅れ(ばね − 入力)× gain を縦に足す。束ごとに速さを少しずらす
-  // まつげの横揺れ(rig.json の eyes.lashWave。F62。じゅん「まつげの横揺れがほしい 少しだけなびくみたいな」)
-  //   まつげの先(上の線より上)だけを、横へ少しずらす。量 = 首と体の横の動きに遅れてついて行く ばね(動いた向きと逆へなびいて、戻る)+ まばたきの勢い + じっとしている時のそよぎ
-  //   { px = いちばん先での最大の量, hz, zeta = ばね, in { angleX, bodyX, angleZ, blink } = 入力ごとの効き, idle { px, speed } = そよぎ, tip = 上の線から何 px 上で量がいっぱいになるか, outer = 目じり側の倍率 }
+  // まつげの先のなびき(rig.json の eyes.lashWave。F62。じゅん「まつげの横揺れがほしい 少しだけなびくみたいな」→ 参考動画の数字に合わせた)
+  //   目が開いた直後、まつげの先(目の真ん中から横に離れた所 = 目じりの毛先)は、まだ内側・上へたたまれていて、遅れてゆっくり外へ開いていく(跳ね返らない)。
+  //   量 = まぶたの開きを遅れて追う ばね(hz, zeta)と、今の開きの差 × px。先ほど大きい(目の真ん中から from px で 0・to px でいっぱい)。dy = 上へ動く割合(横に対して)
   _lashStep(dt) {
     const W = this.rig.eyes?.lashWave;
     if (!W || W.on === false) { this._lash = null; return; }
-    const v = this.values, I = W.in || {};
-    const st = this._lash || (this._lash = { f: { x: 0, v: 0 }, t0: 0, b: { x: 0, v: 0 }, o0: 1, out: 0 });
-    const tgt = (I.angleX ?? 1) * v.angleX + (I.bodyX ?? 0.5) * v.bodyX + (I.angleZ ?? 0.5) * v.angleZ;
-    follow(st.f, tgt, W.hz ?? 2.2, W.zeta ?? 0.3, dt);
-    // まばたき: まぶたが動いた勢いで、先が外へ払われる
-    const o = (v.eyeOpenL + v.eyeOpenR) / 2;
-    follow(st.b, o, (W.hz ?? 2.2) * 1.6, W.zeta ?? 0.3, dt);
-    const idle = this.auto && W.idle ? (W.idle.px || 0) * this.noiseHair(this.time * (W.idle.speed ?? 0.5) + 311) : 0;
-    st.out = clamp((st.f.x - tgt) * (W.px ?? 2) * 2.5, -(W.px ?? 2), W.px ?? 2) + idle;
-    st.blink = clamp((st.b.x - o) * (I.blink ?? 1) * (W.px ?? 2) * 1.5, -(W.px ?? 2), W.px ?? 2);
+    const v = this.values, st = this._lash || (this._lash = [{ x: 1, v: 0, d: 0 }, { x: 1, v: 0, d: 0 }]);
+    for (let i = 0; i < 2; i++) {
+      const o = Math.min(1, i ? v.eyeOpenL : v.eyeOpenR);
+      follow(st[i], o, W.hz ?? 1.6, W.zeta ?? 1, dt);
+      st[i].d = clamp(o - st[i].x, 0, W.max ?? 1);      // 開いた直後に + (閉じる時は動かさない)
+    }
   }
 
   _fluffStep(dt) {
@@ -1595,12 +1591,12 @@ export class Puppet {
         if (c.lid === 'upper') {
           // 上の線から band px 下までは、絵の形のまま線と一緒に下がる(まつげの帯。絵が崩れない)。それより下(目じりの縦の所)は、下まぶたとの間に収める(下へ飛び出さない)
           const yr = g.T + (E.lid.band ?? 8), top = yr + g.U - g.T;
-          // 横揺れ(eyes.lashWave): 上の線より上 = まつげの先ほど大きく、横へなびく。目じり側を大きく。まばたきの勢いは外へ払う向き
+          // まつげの先のなびき(eyes.lashWave): 目じりの毛先ほど大きく、開いた直後は内側・上へ。そこからゆっくり外へ開く
           const LW = this._lash, WC = E.lashWave;
           if (LW && WC) {
-            const R = mx0 >= E.sideSplitX, ctr = r.irisFx ? r.irisFx.centers[R ? 1 : 0][0] : (R ? 541 : 423);
-            const tipw = clamp((g.T + 1 - my0) / (WC.tip ?? 10), 0, 1), outer = (R ? mx0 > ctr : mx0 < ctr) ? (WC.outer ?? 1.6) : 1;
-            x += tipw * outer * (LW.out + LW.blink * (R ? 1 : -1));
+            const R = mx0 >= E.sideSplitX, ctr = r.irisFx ? r.irisFx.centers[R ? 1 : 0][0] : (R ? 541 : 423), dxc = mx0 - ctr;
+            const w = smooth(WC.from ?? 14, WC.to ?? 40, Math.abs(dxc)) * LW[R ? 1 : 0].d * (WC.px ?? 4);
+            x -= Math.sign(dxc) * w; y -= w * (WC.dy ?? 1);
           }
           y = y <= yr ? y + g.U - g.T : g.B > yr + 1 ? top + (y - yr) / (g.B - yr) * Math.max(0, g.L - top) : top;
         }

@@ -1,0 +1,39 @@
+{
+ "size": 560,
+ "fps": 60,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "A 今のあい",
+   "rev": null,
+   "js": "p.view=[352,220,260,260];"
+  },
+  {
+   "label": "B 参考動画の数字に合わせた",
+   "rev": null,
+   "js": "p.view=[352,220,260,260];const W=p.rig.irisFx.sway;Object.assign(W.iris,{hz:2.1,zeta:1,hz2:2.1,zeta2:1,size:0.09,v:-0.22,h:0,min:0.7,max:1});Object.assign(W.pupil,{hz:1.07,zeta:1,hz2:1.07,zeta2:1,size:0.24,v:-0.44,h:0,min:0.6,max:1});Object.assign(W.hl,{hz:1.25,zeta:1,hz2:1.25,zeta2:1,size:-0.5,v:0,h:0,min:0.6,max:1,py:3.7,px:0});W.lash={hz:1.07,zeta:1,hz2:1.07,zeta2:1,mid:-1.3,ends:0,inner:0.35,max:1};p._sway=null;p.rig.eyes.lashWave={on:true,px:4.2,hz:1.6,zeta:1,dy:1,from:14,to:40,max:1};"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "0.35 秒閉じてから開く(参考動画と同じ条件)× 3",
+   "set": {
+    "eyeOpenL": "(0 if 1.0<=t<1.0+0.35 else 1)*(0 if 3.0<=t<3.0+0.35 else 1)*(0 if 5.0<=t<5.0+0.35 else 1)",
+    "eyeOpenR": "(0 if 1.0<=t<1.0+0.35 else 1)*(0 if 3.0<=t<3.0+0.35 else 1)*(0 if 5.0<=t<5.0+0.35 else 1)"
+   }
+  },
+  {
+   "t": 7,
+   "say": "ふつうの速いまばたき × 3",
+   "set": {
+    "eyeOpenL": "(0 if 7.5<=t<7.5+0.06 else 1)*(0 if 9.0<=t<9.0+0.06 else 1)*(0 if 10.5<=t<10.5+0.06 else 1)",
+    "eyeOpenR": "(0 if 7.5<=t<7.5+0.06 else 1)*(0 if 9.0<=t<9.0+0.06 else 1)*(0 if 10.5<=t<10.5+0.06 else 1)"
+   }
+  },
+  {
+   "t": 12,
+   "end": true
+  }
+ ]
+}
