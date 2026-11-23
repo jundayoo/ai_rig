@@ -1595,7 +1595,9 @@ export class Puppet {
           const LW = this._lash, WC = E.lashWave;
           if (LW && WC) {
             const R = mx0 >= E.sideSplitX, ctr = r.irisFx ? r.irisFx.centers[R ? 1 : 0][0] : (R ? 541 : 423), dxc = mx0 - ctr;
-            const w = smooth(WC.from ?? 14, WC.to ?? 40, Math.abs(dxc)) * LW[R ? 1 : 0].d * (WC.px ?? 4);
+            // 毛の部分だけ(hair): まつげの帯は動かさず、上の線より上に出ている毛ほど大きく
+            const hairW = WC.hair ? clamp((g.T + (WC.hair[0] ?? 6) - my0) / (WC.hair[1] ?? 10), 0, 1) : 1;
+            const w = smooth(WC.from ?? 14, WC.to ?? 40, Math.abs(dxc)) * hairW * LW[R ? 1 : 0].d * (WC.px ?? 4);
             x -= Math.sign(dxc) * w; y -= w * (WC.dy ?? 1);
           }
           y = y <= yr ? y + g.U - g.T : g.B > yr + 1 ? top + (y - yr) / (g.B - yr) * Math.max(0, g.L - top) : top;
