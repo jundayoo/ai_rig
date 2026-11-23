@@ -1,0 +1,487 @@
+{
+ "_doc": "腕と手の切り方(道具 tools/kf_arms.py が読む)。座標は ai4 の画面(960)の px。画面の下(y>960)は袖口と手。seam = 袖の付け根の線(上から下。道具が絵の暗い線へ ±7px 寄せる)、seamExt = 描き足した絵での続き、blendY = 今の絵から描き足した絵へ移る行の範囲(元の絵は 913 行まで。その下は引き延ばしだったので使わない)、matchBox = 描き足した絵の細かいずれを測る箱、armBox / handBox = 描き足した絵から袖・手を拾う箱、shoulder / elbow / wrist = 関節(回す中心)、elbowR / shoulderR = つなぎ目の重なりの半径、stub = 下ろした手の手首を袖口の中へ延ばす行数、seamOff = 切る線を腕の側へ寄せる px(線そのものは胴に残す)、hands.cell = 手の一覧の中のマス [x0,y0,x1,y1]、hands.height = 手(手首こみ)の高さ px、after = このレイヤーのすぐ上に腕を入れる。reg は register が書く。hands.lineGrow = 手の線を太らせる量(一覧の絵の px。縮めた後に体の線の太さと合うように)。hoodY = 切る線のうちフードの下の縁に沿う区間の終わりの y(ここより上は、肩の円の中でも線の内側を腕に入れない)。refs = 角度ごとの見本(生成した絵。腕をまっすぐ伸ばして肩から上げた姿。side = 動かした腕)。道具 refs が今の腕と比べる。shape = 袖の形の測り方(root / tip = 変形を弱める範囲(軸に沿った位置 t)、rootFrom = これより付け根側は胴と混ざるので測らない)、webFromDy = 脇の布を測り始める行(肩の点からの下への px)、webCap = これより大きい差は腕が通っている行として測らない、webWidth = 胴の縁からこの幅の布を伸ばす、webRamp = 脇の布を 0 から立ち上げる行の範囲(肩の点からの px。急に始めると胴の線に段ができる)。blend = 袖をなめらかに曲げる幅(関節から前後この px の間で回る量を 0 → 全部。大きいほどゆるく曲がる)。afterUpper = 上腕側の袖を入れる所(このレイヤーのすぐ上 = 胴の後ろ)。rim = 前腕の縁取り(width = 明るい帯の幅 px、dark / light = 布の色に掛ける倍率(線 / 帯)、alpha = 帯の濃さ、angle = 肘がこの角度の間で縁取りが 0 → 全部出る)。refs の joint = pose は、身振りの止めた姿のお手本(gesture = 比べる身振り、hand = 手の形)",
+ "art": {
+  "torso": "source/hands/torso_noarms.png",
+  "ext": "source/hands/arms_extended.png",
+  "hands": "source/hands/hands_sheet.png"
+ },
+ "blendY": [
+  893,
+  911
+ ],
+ "seamOff": 2,
+ "after": "string-l",
+ "hands": {
+  "height": 190,
+  "open": {
+   "cell": [
+    0,
+    0,
+    768,
+    512
+   ]
+  },
+  "peace": {
+   "cell": [
+    0,
+    512,
+    768,
+    1024
+   ]
+  },
+  "lineGrow": 3
+ },
+ "r": {
+  "seam": [
+   [
+    280,
+    508
+   ],
+   [
+    300,
+    524
+   ],
+   [
+    322,
+    541
+   ],
+   [
+    336,
+    580
+   ],
+   [
+    341,
+    640
+   ],
+   [
+    340,
+    700
+   ],
+   [
+    338,
+    750
+   ],
+   [
+    330,
+    800
+   ],
+   [
+    318,
+    850
+   ],
+   [
+    305,
+    900
+   ],
+   [
+    297,
+    935
+   ]
+  ],
+  "seamExt": [
+   [
+    297,
+    900
+   ],
+   [
+    283,
+    960
+   ],
+   [
+    268,
+    1040
+   ],
+   [
+    268,
+    1085
+   ],
+   [
+    262,
+    1100
+   ],
+   [
+    260,
+    1190
+   ]
+  ],
+  "matchBox": [
+   175,
+   780,
+   330,
+   905
+  ],
+  "armBox": [
+   140,
+   880,
+   318,
+   1190
+  ],
+  "handBox": [
+   150,
+   1165,
+   262,
+   1335
+  ],
+  "shoulder": [
+   298,
+   560
+  ],
+  "elbow": [
+   258,
+   855
+  ],
+  "wrist": [
+   212,
+   1150
+  ],
+  "elbowR": 62,
+  "shoulderR": 56,
+  "stub": 28,
+  "hoodY": 541,
+  "blend": {
+   "shoulder": 50,
+   "elbow": 78
+  }
+ },
+ "l": {
+  "seam": [
+   [
+    687,
+    508
+   ],
+   [
+    667,
+    524
+   ],
+   [
+    645,
+    541
+   ],
+   [
+    631,
+    580
+   ],
+   [
+    626,
+    640
+   ],
+   [
+    627,
+    700
+   ],
+   [
+    629,
+    750
+   ],
+   [
+    637,
+    800
+   ],
+   [
+    649,
+    850
+   ],
+   [
+    662,
+    900
+   ],
+   [
+    670,
+    935
+   ]
+  ],
+  "seamExt": [
+   [
+    662,
+    900
+   ],
+   [
+    680,
+    960
+   ],
+   [
+    695,
+    1040
+   ],
+   [
+    693,
+    1085
+   ],
+   [
+    700,
+    1100
+   ],
+   [
+    702,
+    1190
+   ]
+  ],
+  "matchBox": [
+   637,
+   780,
+   792,
+   905
+  ],
+  "armBox": [
+   649,
+   880,
+   827,
+   1190
+  ],
+  "handBox": [
+   705,
+   1165,
+   817,
+   1335
+  ],
+  "shoulder": [
+   669,
+   560
+  ],
+  "elbow": [
+   709,
+   855
+  ],
+  "wrist": [
+   755,
+   1150
+  ],
+  "elbowR": 62,
+  "shoulderR": 56,
+  "stub": 28,
+  "hoodY": 541,
+  "blend": {
+   "shoulder": 50,
+   "elbow": 78
+  }
+ },
+ "reg": {
+  "torso": [
+   [
+    0.733049,
+    4.2e-05,
+    -1.110965
+   ],
+   [
+    -4.2e-05,
+    0.733049,
+    40.713054
+   ]
+  ],
+  "ext": [
+   [
+    0.891216,
+    -0.001483,
+    0.715883
+   ],
+   [
+    0.001483,
+    0.891216,
+    41.295228
+   ]
+  ],
+  "extShift": {
+   "r": [
+    0,
+    1
+   ],
+   "l": [
+    0,
+    1
+   ]
+  },
+  "refs": {
+   "source/hands/shoulder_ref_045.png": [
+    [
+     1.121003,
+     -0.007526,
+     -467.754107
+    ],
+    [
+     0.007526,
+     1.121003,
+     28.528801
+    ]
+   ],
+   "source/hands/shoulder_ref_090.png": [
+    [
+     1.182658,
+     -0.007033,
+     -633.606363
+    ],
+    [
+     0.007033,
+     1.182658,
+     28.647379
+    ]
+   ],
+   "source/hands/shoulder_ref_135.png": [
+    [
+     1.016559,
+     -0.002975,
+     -301.53564
+    ],
+    [
+     0.002975,
+     1.016559,
+     32.168152
+    ]
+   ],
+   "source/hands/shoulder_ref_170.png": [
+    [
+     0.977554,
+     -0.005411,
+     -23.989655
+    ],
+    [
+     0.005411,
+     0.977554,
+     -185.156845
+    ]
+   ],
+   "source/hands/elbow_ref_045.png": [
+    [
+     0.892145,
+     -0.001454,
+     -0.126804
+    ],
+    [
+     0.001454,
+     0.892145,
+     40.733853
+    ]
+   ],
+   "source/hands/elbow_ref_090.png": [
+    [
+     0.892255,
+     -0.005354,
+     -37.983204
+    ],
+    [
+     0.005354,
+     0.892255,
+     39.34382
+    ]
+   ],
+   "source/hands/elbow_ref_140.png": [
+    [
+     0.894741,
+     -0.001382,
+     -1.653355
+    ],
+    [
+     0.001382,
+     0.894741,
+     39.366641
+    ]
+   ],
+   "source/hands/pose_ref_wave.png": [
+    [
+     1.016849,
+     -0.009676,
+     8.639532
+    ],
+    [
+     0.009676,
+     1.016849,
+     30.379084
+    ]
+   ],
+   "source/hands/pose_ref_peace.png": [
+    [
+     1.018865,
+     0.00622,
+     2.532302
+    ],
+    [
+     -0.00622,
+     1.018865,
+     38.080438
+    ]
+   ]
+  }
+ },
+ "refs": [
+  {
+   "file": "source/hands/shoulder_ref_045.png",
+   "side": "r",
+   "joint": "shoulder"
+  },
+  {
+   "file": "source/hands/shoulder_ref_090.png",
+   "side": "r",
+   "joint": "shoulder"
+  },
+  {
+   "file": "source/hands/shoulder_ref_135.png",
+   "side": "r",
+   "joint": "shoulder"
+  },
+  {
+   "file": "source/hands/shoulder_ref_170.png",
+   "side": "r",
+   "joint": "shoulder"
+  },
+  {
+   "file": "source/hands/elbow_ref_045.png",
+   "side": "r",
+   "joint": "elbow",
+   "nominal": 45
+  },
+  {
+   "file": "source/hands/elbow_ref_090.png",
+   "side": "r",
+   "joint": "elbow",
+   "nominal": 90
+  },
+  {
+   "file": "source/hands/elbow_ref_140.png",
+   "side": "r",
+   "joint": "elbow",
+   "nominal": 140
+  },
+  {
+   "file": "source/hands/pose_ref_wave.png",
+   "side": "r",
+   "joint": "pose",
+   "gesture": "wave",
+   "hand": 1
+  },
+  {
+   "file": "source/hands/pose_ref_peace.png",
+   "side": "l",
+   "joint": "pose",
+   "gesture": "peace",
+   "hand": -1
+  }
+ ],
+ "shape": {
+  "root": [
+   -0.2,
+   -0.11
+  ],
+  "tip": [
+   0.82,
+   0.95
+  ],
+  "rootFrom": 0.1,
+  "webFromDy": 40,
+  "webCap": 110,
+  "webWidth": 45,
+  "webRamp": [
+   -30,
+   25
+  ]
+ },
+ "afterUpper": "back hair",
+ "rim": {
+  "width": 14,
+  "dark": 0.45,
+  "light": 1.9,
+  "alpha": 0.42,
+  "angle": [
+   25,
+   80
+  ]
+ }
+}

@@ -193,7 +193,7 @@ const exprBtns = exprNames.map((n, i) => {
   return b;
 });
 // 衣装の切り替え(同じキャラの服違いのモデルへ、ページを開き直す)。じゅん「Tシャツに着替えるのはどこ？」(2026-11-21)
-const COSTUMES = [['ai4', 'パーカー'], ['ai4t', 'T シャツ'], ['ai5', 'ウェーブ髪']];
+const COSTUMES = [['ai4', 'パーカー'], ['ai4t', 'T シャツ'], ['ai5', 'ウェーブ髪'], ['ai6', '毛先カール']];
 {
   const cur = q.get('model') || 'ai4', box = document.getElementById('costumes');
   if (!COSTUMES.some(([m]) => m === cur)) box.remove();
