@@ -3172,6 +3172,39 @@
     "subject": "作業ツリー(commit していない今のファイル)",
     "date": "2026-11-23"
    }
+  },
+  {
+   "id": "F64-neck-up",
+   "finding": "F64",
+   "basis": "じゅん「はい完璧」(8793 の実物と縁のアップ neck_edge_straight。2026-11-23)",
+   "what": "首の絵を上へ伸ばした大きさ(ai6 の model.json の首の層: 位置・大きさ・上へ伸ばした量・左右へ広げた量)",
+   "measure": {
+    "kind": "json",
+    "file": "../ai6/model.json",
+    "paths": [
+     "layers.16.x",
+     "layers.16.y",
+     "layers.16.w",
+     "layers.16.h",
+     "layers.16.neckUp",
+     "layers.16.neckUpX"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    414.0,
+    269.0,
+    138.0,
+    214.0,
+    70.0,
+    21.0
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-23"
+   }
   }
  ]
 }
