@@ -1,0 +1,102 @@
+{
+ "size": 560,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "A 今のまま",
+   "rev": null,
+   "js": "p.view=[222,0,520,520];"
+  },
+  {
+   "label": "D 下を向くと頭のてっぺんが見える(少し)",
+   "rev": null,
+   "js": "p.view=[222,0,520,520];((function(p,name,D,ya,yb){const d=p.kf.byName[name];const n=d.T.n,F=d.T.F;if(!d.__F0)d.__F0=F.slice();const O=d.__F0;const cols=d.cols,rows=d.rows,y0=d.y0,y1=d.y0+d.h;\nconst sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};\nfor(const ix of [0,1,2]){const iy=0;for(let j=0;j<=rows;j++){const y=y0+(y1-y0)*j/rows,w=1-sm(ya,yb,y);for(let i=0;i<=cols;i++){const k=(j*(cols+1)+i)*2+1,a=(iy*3+ix)*n+k;F[a]=O[a]+D*w;}}}return n}))(p,'frontHair',20,120,260);"
+  },
+  {
+   "label": "E 下を向くと頭のてっぺんが見える(しっかり)",
+   "rev": null,
+   "js": "p.view=[222,0,520,520];((function(p,name,D,ya,yb){const d=p.kf.byName[name];const n=d.T.n,F=d.T.F;if(!d.__F0)d.__F0=F.slice();const O=d.__F0;const cols=d.cols,rows=d.rows,y0=d.y0,y1=d.y0+d.h;\nconst sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};\nfor(const ix of [0,1,2]){const iy=0;for(let j=0;j<=rows;j++){const y=y0+(y1-y0)*j/rows,w=1-sm(ya,yb,y);for(let i=0;i<=cols;i++){const k=(j*(cols+1)+i)*2+1,a=(iy*3+ix)*n+k;F[a]=O[a]+D*w;}}}return n}))(p,'frontHair',32,120,260);"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "マウス追従: 真ん中",
+   "auto": true,
+   "look": [
+    0,
+    0.0001
+   ]
+  },
+  {
+   "t": 1.5,
+   "say": "マウスを真下へ",
+   "auto": true,
+   "look": [
+    0,
+    -1
+   ]
+  },
+  {
+   "t": 4.0,
+   "say": "マウスを右下の角へ",
+   "auto": true,
+   "look": [
+    1,
+    -1
+   ]
+  },
+  {
+   "t": 6.5,
+   "say": "マウスを左下の角へ",
+   "auto": true,
+   "look": [
+    -1,
+    -1
+   ]
+  },
+  {
+   "t": 9.0,
+   "say": "マウスを真下へ",
+   "auto": true,
+   "look": [
+    0,
+    -1
+   ]
+  },
+  {
+   "t": 11.0,
+   "say": "マウスを真ん中へ",
+   "auto": true,
+   "look": [
+    0,
+    0.0001
+   ]
+  },
+  {
+   "t": 13.0,
+   "say": "マウスを右下の角へ",
+   "auto": true,
+   "look": [
+    1,
+    -1
+   ]
+  },
+  {
+   "t": 15.5,
+   "say": "マウスを真ん中へ",
+   "auto": true,
+   "look": [
+    0,
+    0.0001
+   ]
+  },
+  {
+   "t": 17.5,
+   "say": null,
+   "end": true
+  }
+ ],
+ "stillsAt": []
+}
