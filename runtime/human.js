@@ -54,7 +54,7 @@ export const HUMAN_DEFAULTS = {
     // 口は小さく「うーん」(mouth = 開き・vowel = 口の形)
     think: { gaze: [0.9, 0.8], z: 0.42, headX: 0.22, headY: 0.16, bodyZ: 0.38, bodyX: 0.3, bodyY: 0.15, recenter: 0.1, mouth: 0.22, vowel: 'u', hold: [2.4, 3.8], nod: -0.16 },
     // あくび: 息を吸いながら顔が上がり、口が大きく開いて目が閉じる → 口が閉じて、しばらく眠そうな目(sleepy の表情)→ 元へ
-    yawn: { vowel: 'yawn', open: 1, in: 2.0, hold: 0.9, out: 1.5, headY: 0.55, down: 0.25, headZ: 0.22, bodyY: 0.95, bodyZ: 0.45, bodyX: 0.3, slump: 0.65,      // 体は大きく(じゅん「もっと体がうごいたほうがリアル」): 反る bodyY・横へ傾く bodyZ・ひねる bodyX・首も少しかしげる headZ・吐く時に前へ slump
+    yawn: { vowel: 'yawn', open: 1, in: 2.0, hold: 0.9, out: 1.5, headY: 0.78, down: 0.25, headZ: 0.22, bodyY: 0.95, bodyZ: 0.45, bodyX: 0.3, slump: 0.65,      // 体は大きく(じゅん「もっと体がうごいたほうがリアル」): 反る bodyY・横へ傾く bodyZ・ひねる bodyX・首も少しかしげる headZ・吐く時に前へ slump
       sleepy: 'yawn', sleepyHold: 1.6 },      // vowel yawn = あくびの口の形(mouthParts.geom.yawn)・sleepy yawn = 眠そうな目 + 目じりの涙の粒(表情 yawn)。どちらもスプライトシートから
   },
 };
