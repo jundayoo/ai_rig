@@ -192,7 +192,11 @@
    ],
    "edgeMin": 0,
    "glue": "body",
-   "tiltDrop": 1
+   "tiltDrop": 1,
+   "hangClampX": [
+    256,
+    716
+   ]
   },
   "ear": {
    "head": 1,
@@ -730,12 +734,12 @@
   "front long-l": {
    "role": "frontLong",
    "spring": "longL",
-   "hangX": 336
+   "hangX": 350
   },
   "front long-r": {
    "role": "frontLong",
    "spring": "longR",
-   "hangX": 632
+   "hangX": 637
   },
   "braid": {
    "role": "frontHair",

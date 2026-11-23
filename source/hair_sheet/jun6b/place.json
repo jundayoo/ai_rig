@@ -88,7 +88,7 @@
    "cfg": {
     "role": "frontLong",
     "spring": "longL",
-    "hangX": 336
+    "hangX": 350
    }
   },
   "frontR": {
@@ -99,7 +99,7 @@
    "cfg": {
     "role": "frontLong",
     "spring": "longR",
-    "hangX": 632
+    "hangX": 637
    }
   },
   "bangs": {
@@ -277,7 +277,12 @@
     0.75
    ],
    "edgeMin": 0,
-   "glue": "body"
+   "glue": "body",
+   "tiltDrop": 1,
+   "hangClampX": [
+    256,
+    716
+   ]
   }
  },
  "_rolesDoc": "roles: rig.json の roles に足す役。frontLong = 前に垂れる束(F54。じゅん「首かしげたらかしげた方向の房は長くなる 逆に反対側は短くなる」「体を左右にするとその房は体に密着してるはずだから一緒に動くはず」): 後ろ髪と同じ(頭について行く割合 = y 400 より上 1 → 498 より下 0)で、体の側の親を body(体の左右・前後。服と同じ)にし、tiltDrop 1 = かしげで根元(layers の hangX, 役の hangY)が上下する分だけ、垂れた所も上下する。backHair = 後ろ髪の体の側の親を body(体の左右・前後)に(F55。じゅん「からだが動いても後ろ髪が全く動いてない!笑 / これって親子デフォーマがちゃんと組まれてないってことじゃない?」。前は bodyFollow で止まっていた)",

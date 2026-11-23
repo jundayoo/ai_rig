@@ -2874,7 +2874,7 @@
   {
    "id": "F54-front-locks",
    "finding": "F54",
-   "basis": "じゅん「合格!」(前と今を並べた動画 locks_before_after。2026-11-23)",
+   "basis": "じゅん「合格!」(前と今を並べた動画 locks_before_after。2026-11-23) / 束の根元の x は、じゅんの決定で測り直した値に書き直した(「房の上下が激しい気がする」→ 前と今の動画 tilt_amount_before_after を見て「測り直した値にする」2026-11-23。330・620 → 354・578)",
    "what": "前に垂れる束の役(ai6 の rig.json roles.frontLong: かしげで上下する割合 tiltDrop・垂れ始めの高さ・頭について行く割合の坂、束の根元の x)。体の側の親は body(服と同じ)",
    "measure": {
     "kind": "json",
@@ -2899,8 +2899,8 @@
     1.0,
     498.0,
     0.0,
-    330.0,
-    620.0
+    354.0,
+    578.0
    ],
    "recorded": {
     "rev": "work",
