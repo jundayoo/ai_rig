@@ -1,0 +1,94 @@
+{
+ "size": 560,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "A 今のまま",
+   "rev": null,
+   "js": "p.view=[222,0,520,520];"
+  },
+  {
+   "label": "B 縦の伸びを半分に",
+   "rev": null,
+   "js": "p.view=[222,0,520,520];((function(p,t){const D=p.kf.defs;const L=Array.isArray(D)?D:Object.values(D);let c=0;for(const d of L){if(d.type==='rotation'||!d.T)continue;const pr=d.params||['angleX','angleY'];if(pr[0]!=='angleX'||pr[1]!=='angleY')continue;const n=d.T.n,F=d.T.F;if(!d.__F0)d.__F0=F.slice();const O=d.__F0;const at=(ix,iy,k)=>O[(iy*3+ix)*n+k];for(const ix of [0,2]){const iy=0;for(let k=1;k<n;k+=2){const add=at(ix,1,k)+at(1,iy,k)-at(1,1,k);F[(iy*3+ix)*n+k]=O[(iy*3+ix)*n+k]+(add-O[(iy*3+ix)*n+k])*t;}}c++;}return c}))(p,0.5);"
+  },
+  {
+   "label": "C 伸びなし(下と同じ縦)",
+   "rev": null,
+   "js": "p.view=[222,0,520,520];((function(p,t){const D=p.kf.defs;const L=Array.isArray(D)?D:Object.values(D);let c=0;for(const d of L){if(d.type==='rotation'||!d.T)continue;const pr=d.params||['angleX','angleY'];if(pr[0]!=='angleX'||pr[1]!=='angleY')continue;const n=d.T.n,F=d.T.F;if(!d.__F0)d.__F0=F.slice();const O=d.__F0;const at=(ix,iy,k)=>O[(iy*3+ix)*n+k];for(const ix of [0,2]){const iy=0;for(let k=1;k<n;k+=2){const add=at(ix,1,k)+at(1,iy,k)-at(1,1,k);F[(iy*3+ix)*n+k]=O[(iy*3+ix)*n+k]+(add-O[(iy*3+ix)*n+k])*t;}}c++;}return c}))(p,1);"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "正面",
+   "set": {
+    "angleX": 0,
+    "angleY": 0
+   }
+  },
+  {
+   "t": 1.0,
+   "say": "正面 → 右下へ",
+   "set": {
+    "angleX": "min(1,(t-1.0)/1.2)",
+    "angleY": "-min(1,(t-1.0)/1.2)"
+   }
+  },
+  {
+   "t": 2.5,
+   "say": "右下で止まる",
+   "set": {
+    "angleX": 1,
+    "angleY": -1
+   }
+  },
+  {
+   "t": 4.0,
+   "say": "右下 → 下 → 左下",
+   "set": {
+    "angleX": "cos((t-4.0)*pi/2.5)",
+    "angleY": -1
+   }
+  },
+  {
+   "t": 6.5,
+   "say": "左下で止まる",
+   "set": {
+    "angleX": -1,
+    "angleY": -1
+   }
+  },
+  {
+   "t": 8.0,
+   "say": "左下 → 左(横)",
+   "set": {
+    "angleX": -1,
+    "angleY": "-1+min(1,(t-8.0)/1.6)"
+   }
+  },
+  {
+   "t": 10.0,
+   "say": "ぐるっと回す",
+   "set": {
+    "angleX": "-cos((t-10.0)*2*pi/4)",
+    "angleY": "-sin((t-10.0)*2*pi/4)"
+   }
+  },
+  {
+   "t": 14.0,
+   "say": "正面へ戻る",
+   "set": {
+    "angleX": "-max(0,1-(t-14.0)/1.2)",
+    "angleY": 0
+   }
+  },
+  {
+   "t": 15.5,
+   "say": null,
+   "end": true
+  }
+ ],
+ "stillsAt": []
+}
