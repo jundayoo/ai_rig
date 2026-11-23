@@ -7,7 +7,7 @@
   python3 tools/kf_health.py --models ai4,ai4t            # 体の点検・紐の揺れ・絵の差を見るモデル(省くと models/ の下で body.src.json があるもの)
 
 - この道具自身は標準ライブラリだけで動く。中で、ほかの道具を `uv run ... python tools/kf_xxx.py` で 1 つずつ順に呼ぶ(同時には流さない)
-- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・腕の下ろした姿と袖の縁・絵の足りない所の判定の試し
+- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・cubism.json は作り直しても同じ(build で消える設定の点検)・腕の下ろした姿と袖の縁・絵の足りない所の判定の試し・見回り(kf_sweep.py --quick)
 - 1 つ失敗しても、残りは最後まで流す。各コマンドは 10 分で時間切れ(外れ扱い)
 - 最後に表を出す。外れが 1 個でもあれば終了コード 1。外れた物は、その道具の出力の最後の 15 行を表の後に出す
 - 前の版との絵の差は「知らせ」だけで、合否にしない
@@ -130,6 +130,21 @@ def check_arms():
     return ("OK" if rc == 0 else "外れ"), head60(row) if row else last_line(out)[:60], out, False
 
 
+def check_out(model):
+    """cubism.json は、keyforms.src.json から作り直しても項目が同じか(build で消える設定が無いか。kf_tool.py check-out)"""
+    rc, out, to = run(["env", f"AI_RIG_MODEL={model}"] + py("kf_tool.py", "check-out"))
+    if to: return "外れ", "時間切れ", out, True
+    return ("OK" if rc == 0 else "外れ"), head60(last_line(out)) if rc == 0 else head60(next((l.strip() for l in out.splitlines() if "違う項目" in l), last_line(out))), out, False
+
+
+def check_sweep(models):
+    """全身の見回りの早い版(kf_sweep.py --quick。首の縁の段・髪の層のまっすぐな切れ目・ツノ・目に重なる半透明の髪)"""
+    rc, out, to = run(py("kf_sweep.py", "--quick", "--models", ",".join(models)))
+    if to: return "外れ", "時間切れ", out, True
+    row = next((l.strip() for l in out.splitlines() if l.startswith("見回り")), None)
+    return ("OK" if rc == 0 else "外れ"), head60(row) if row else last_line(out)[:60], out, False
+
+
 def check_pixdiff(rev, model):
     rc, out, to = run(py("kf_pixdiff.py", rev, model))
     if to: return "外れ", "時間切れ", out, True
@@ -139,6 +154,7 @@ def check_pixdiff(rev, model):
 def main():
     ap = argparse.ArgumentParser(description="commit 前の点検を全部流して表にする")
     ap.add_argument("--quick", action="store_true", help="構文・テスト・親子の木だけ")
+    ap.add_argument("--full", action="store_true", help="時間のかかる項目も流す(cubism.json は作り直しても同じ か。1 キャラ 70 秒ほど)")
     ap.add_argument("--before", help="前の版(絵の差を知らせる)")
     ap.add_argument("--models", help="例: ai4,ai4t")
     a = ap.parse_args()
@@ -155,10 +171,14 @@ def main():
         for m in models:
             items.append((f"紐の揺れ {m}", lambda m=m: check_body("sway", m)))
     items.append(("親子の木", check_tree))
+    if a.full:      # 1 キャラ 70 秒ほどかかるので、ふだんの健診では流さない(--full の時だけ。build まわりを触った時に流す)
+        for m in models:
+            if (ROOT / "models" / m / "keyforms.src.json").exists(): items.append((f"cubism.json は作り直しても同じ {m}", lambda m=m: check_out(m)))
     if not a.quick and (ROOT / "models/ai4/arms.src.json").exists():
         items.append(("腕の下ろした姿と袖の縁", check_arms))
     if not a.quick:
         items.append(("絵の足りない所の判定の試し", check_reveal))
+        items.append(("見回り(quick)", lambda: check_sweep(models)))
         if a.before:
             for m in models:
                 items.append((f"絵の差 {a.before} {m}", lambda m=m: check_pixdiff(a.before, m)))

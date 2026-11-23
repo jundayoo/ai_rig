@@ -122,6 +122,8 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
    # 目標の動画とあいの目まわり(まばたき・開く時の跳ね・黒目の中の揺れ・層の視差・表情の切り替え)→ docs/qa/motion/goal_eyes.md
 ```
 
+- `kf_sweep.py`(全身の見回り。F63・F64 で じゅんが実物で見つけた物を先に見つける): キャラをいろいろな姿(首の向き 9 × かしげ 3 × 目の開閉・体の向きを首に合わせた物・マウス追従の四隅を 4 秒・揺さぶりの途中 3 コマ = 69 姿。頭のてっぺんの上まで撮る)にして、4 種類を拾う。① 縁の段: 首だけを映して左右の縁を行ごとに拾い、1〜2 行で、まわりの傾きから外れて横へ跳ぶ量(0.8px から。顔に隠れている行も見る・首の付け根のぼけた縁と角は見ない)② まっすぐな切れ目: 髪の層の絵の中の「1 画素で 0 → 不透明に変わる、まっすぐな辺」(四角く消した跡・箱の端で切れた所)に印を付け、その辺が、上の層に隠れず・外側と色が違って最終の絵に出ている長さ(5px から)③ ツノ: 目より上の、髪の層を合わせた影絵の輪郭から、幅 61px より細く上へ突き出す高さ(12px から)④ 半透明の重なり: 目より手前の髪の層の半透明(濃さ 20〜200 / 255。縁の 1 画素の帯は除く)の面が、目(まつげ・白目・黒目)に重なる画素(10 画素のかたまりから)。`AI_RIG_MODEL=ai6 $R tools/kf_sweep.py --out <フォルダ>`(`--models ai4,ai4t,ai5,ai6` で続けて・`--rev <版>` でその版・`--only 1,3` で種類を絞る)。出力 = 見つけた所ごとの切り抜き(4 倍・赤い枠。種類 1 は「最終の絵 | 首だけ」)・`report.md`(姿・種類・層・座標・数字)・`report.json`。何も無ければ「見つからない 0 件」、見つけたら終了コード 1。`--quick` = 15 姿の早い版(`kf_health.py` の「見回り(quick)」)。`--selftest` = わざと壊した 4 つの版(首の縁に段 `1f7aad2`・房が頭の上へ突き抜けた版・房の上の端を四角く消した `d1b098e`・目じりに半透明 `d23df3a`)で 4 種類とも拾えるか(しきい値を変えたら必ず流す)。画面に出さないパペット(key `sweep…`・1 キャラ 1 体)で撮り、層を 1 つだけ映す・印の絵に差し替える、はそのパペットの中だけ(モデルのファイルは書き換えない)。拾わない物: 縁がぼけた平らな端(頭の上へ出れば ③ が拾う)・位置のずれが無い「折れ」だけの縁(絵師が描いた角と数字で見分けられない)・横へ出る毛
+- `kf_where.py`(絵か、デフォーマか): 画面の 1 点 `--at X,Y`(960×960 の px)と姿 `--pose '{"angleX":1}'`(省くと正面)を指すと、① その点に描かれている層(上から・不透明度・色。8px 以内に縁がある層も)② 各層の元の絵の座標を逆算して、正面と指定の姿の切り抜きを並べ、縁の段(px)を比べる(正面にもある = 絵 / 姿だけ = 動かし方)③ 親のデフォーマの鎖・箱の外か・効いている設定(head の坂・glue・tiltDrop・turnSquash・lid・fluff など)④ angleX・angleY・angleZ・bodyX・bodyY を 0 → 1 にした時の、縦 6px おき 20 点の動き(2px 以上の急な変わりに ◀)を、report.md と標準出力に出す。`--rev <版>` でその版、`--layer 名前` で層を 1 枚に絞る。出力は既定で docs/qa/where/。画面に出さないパペット(key `where`)で撮り、揺れもの(ばね)は止めた形。`AI_RIG_MODEL=ai6 $R tools/kf_where.py --at 440,360 --pose '{"angleX":1,"angleZ":1,"bodyX":0.9}'`
 - `kf_detectsheet.py`: 目の箱・黒目・まぶた・鼻・口・あごの先・あごの線・顔の肌の輪郭・髪の境目・髪の外の線・keyforms の目印の目標(自動 = 緑の + / 手 = 紫の ×)。あごのまわりは右下に拡大し、白い輪 = 顔の肌のいちばん低い所。拾えない点と怪しい点(あごの先がいちばん低い所から離れている = F21 の型)は赤字で一覧。`--rev` でその版の `kf_detect.py` と見本で拾う(直す前の拾い方を見る)。Chrome は使わない
 - `kf_report.py`: ① 9 方向とマウス追従の角 4 つ(rig.json の `auto.follow` の式どおりの angleZ・目線)を「見本 / 前 / 後 / 差」で ② `kf_tool.py check`(目印のずれ・折り返し)・`kf_qa.py` の numbers shape ratios gaps fareye diag outline lockgap mirror cheek maxref alive・`kf_neck_art.py check` を前と後で流して 1 つの表に ③ 前 → 後で動いた数字だけを大きい順に。物差し(道具のコード)はどちらも作業ツリーの今の物、設定と見本はそれぞれの版の物。`--only cheek,diag` で絞る。1 回 1 分くらい
 - `kf_golden.py`: `docs/findings/golden.json` に「どの台帳番号の・何の数字を・どの版で・どれだけの幅で守るか」を書く。測り方は 3 種類(既存の点検の表のセル / パペットの点の位置や動き / 設定ファイルの値。書き方は道具の先頭)。直しを入れる前後に `check` を流し、崩れた項目は台帳の `jun_ok` を見て、わざと変えたのか戻りなのかを決める。わざと変えてじゅんの OK をもらったら `record` し直す
@@ -148,6 +150,7 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
 - `kf_backhair_art.py`(F22): **不採用(2026-11-21。道具は残すが、後ろ髪の絵にはかけていない = layers/back_hair.png は元の絵 back_hair.orig.png と同じ。じゅん「だから一旦かげを修正した所は元に戻してもいいかも　おかしいし」。影を色で塗るやり方は、筋の無いもやに見える)**。中身: 首を振ると見えてくる、隠れていた後ろ髪の影を塗り直す(`measure` / `apply` / `check`)。塗るのは顔の横の帯だけ・色は隣の見えている髪からスポイト・筋の濃淡は残して底上げ・範囲は前の層の輪郭で切らない。`check` が塗りの上手さ(境目の差・段差・筋の残り・色の差・線の続き・正面の見た目の差)を数字で出す。設定は `keyforms.src.json` の `backHairArt`、元の絵は `layers/back_hair.orig.png`。首の絵は同じ考え方で `kf_neck_art.py`
 - `kf_neck_jaw.py`(F07): 斜め上(右上・左上)の、あごの下と首のつなぎ目を、見本とあいで同じ物差しで測る(あごの線に沿って: つなぎ目の幅・あごの先から首の前の縁までのすき間・首の後ろの縁の上がり・耳たぶまでの距離・首の縁の見える長さ・あごの先 → 襟・影の三角、行ごとの縁の輪郭 = 後ろの縁と前の縁の位置・幅・上の端が何 px 外へ開くか)。`--before <版> [--rev <版>] --out 絵.png` = 測った所を描いた 見本 / 前 / 後、`--sheet 絵.png` = 右上・左上・上・右・追従の角の 3 段、`--graph 絵.png` = 縁の輪郭のグラフ(高さ × 位置。見本・前・後を重ねる)、`check` = 見本から許す幅の中か(外れ = 終了コード 1)。`--poses side` = 横向き(右・左)で同じ事(既定は斜め上)。あごの先の真下の行で測る `kf_neck_compare.py` の首の幅は、あごの先が首の外に出る斜めでは、つなぎ目を測れない
 - `kf_motion.py`: 四角(0 コマ目の座標)ごとに点を追い、頭に対する 比・遅れ(秒)・行き過ぎ・止まった後の揺れ残り(秒)・かしげ(度)を出す。あいのパペットにも同じ振り方(頭の振れ ÷ 目と目の間 をそろえた往復 → 止める)をさせて同じ数字を出し、`pairs` の組で並べる。他の人のモデルの動画は数字だけ(コマの絵は保存しない)。四角の例: `docs/qa/motion/x_pink_twintail_regions.json`
+- `kf_refmotion.py track|blob|auto|selftest`: 動きの参考動画(じゅんが「この動きがいい」と送ってくれた、他人のモデルの目のアップなど)を測る。落ち着いた姿(既定 = 最後のコマ)を基準に、名前ごとの 量(倍率か px。`--scale` であいの px)・元へ戻るまでの秒(ずれが頂点の 10% 以下)・跳ね返りの有無 → ばねの目安(なし = zeta 1・hz ≒ 0.75 ÷ 秒。目安)を `report.md` に出す。`track --box 名前=x0,y0,x1,y1` = 箱の中身を型に位置を追う / `blob --hsv 名前=h0,h1,s0,v0[,s1,v1] [--within 子=親[:上]] [--near …] [--norm 子]` = 色で拾った塊の幅・高さ・中心・広さ / `auto` = 目のアップとして虹彩・瞳孔・上の光・上まつげを自動で拾う(拾えない物は「拾えない」と書く。まつげの端が髪につながる絵は `track` に箱を渡す) / `selftest` = 合成の動画で、入れた値と 15% 以内か。`--from 秒` = 目が開いた後から見る(auto は自動)。他の人の動画は数字だけ(確認用の絵は一時フォルダ。`--out` がリポジトリの中でも絵は書かない)。`uv run -q --with opencv-python-headless --with numpy --with pillow python tools/kf_refmotion.py auto <動画>`
 
 ### キャラを選ぶ(道具をほかのキャラで使う)
 
@@ -251,6 +254,20 @@ $R tools/kf_lipsync.py graph --audio <wav/mp3> --text '<読みがな>' [--before
 3. じゅんに見せて OK をもらった所を `kf_golden.py add --from <版> …`(か、最初は `record --from <版>` で既定の項目)で記録する
 4. 以後、直すたびに `kf_golden.py check --rev work`(崩れが無いか)と `kf_report.py --before HEAD --after work`(何が動いたか)を流してから commit する
 5. 髪の動きの参考動画があれば `kf_motion.py` で参考とあいを並べ、比・遅れ・揺れ残りの差を見て揺れものの設定を決める
+
+部品の絵を作り直す時(形を守らせたい生成。F63): `tools/kf_partgen.py`。ほしい形をキャラの座標で作って白い型にし、キャラの絵と一緒に生成(Codex の無料の image_gen)に渡して、型を作った時と同じ写しで置く。指定は `source/part_gen/<名前>/spec.json`(書き方は道具の先頭。例 = `tips2a_frontL`・`tips2a_frontR`)。順番は `shape`(型と、キャラに重ねた確認の絵。ここで人が見る)→ `gen` → `check`(型の中 95% 以上・型から 8px より外 2% 以下)→ `put --dry`(差し替えずに 前 / 今 を 6 姿で並べた絵)→ じゅんの OK → `put`(層の絵と model.json を差し替え。前の絵は `<層の絵>.prev.png`)。`uv run` には `--with scikit-image` も付ける。
+
+### 仕草をデータで作る(`tools/kf_act.py`)
+人間らしい通常モード(`runtime/human.js`)の仕草(あくび・考える顔など)を、コードを書き換えずに作る・直す道具。AI が使う(人が触る画面は無い)。
+- **データの形**: `rig.json` の `auto.human.acts.custom.<名前>` = `{ label, dur 秒, weight 出やすさ, tracks: { headY: [[秒, 値], …], … }, vowel 口の形, exprs: [[始め, 終わり, 表情]], blinks: [秒] }`。行 = `headX` 首 左右 / `headY` 首 上下(上が +)/ `headZ` かしげ / `bodyX` 体の向き / `bodyY` 反る + かがむ − / `bodyZ` 体の傾き / `breath` 胸 / `mouth` 口 / `lid` まぶた(1 = 開く)/ `gazeX`・`gazeY` 目線。値はキーの間をなめらかにつなぎ(行き過ぎない 3 次の線。`trackAt`)、**線のとおりに出す**(ばねで追わない)。行に無い項目は動かさない。終わる(`dur`)と、ばねで元へ戻る
+- `play(名前)`(`puppet.playAct`)と、ふだんのくじ引き(`weight`。書かなければ 1)の両方で出る。**コードの仕草と同じ名前(`yawn` など)で入れると、データの方が勝つ**。custom が無ければ、今までと 1 コマも変わらない
+- コマンド(`export`・`edit`・`list`・`save` は `python3 tools/kf_act.py …` でよい。`plot`・`preview` は `uv run -q --with websockets --with pillow --with numpy python tools/kf_act.py …`。中で node が `runtime/human.js` を読む):
+  - `export <仕草> [--out json] [--model ai6]`: コードの仕草(tilt・nod・think・sigh・yawn・smile・tiltSmile)を、同じ動きになるデータに書き出す(`human.js` の `actToTracks`。口・首・体が 0.05 以内で合う = テスト)
+  - `edit <json> [--out json] --set headY@2.0=0.9 --del headY@2.0 --drop headZ --scale headY=1.3 --shift 0.5 --stretch 1.2 --antic headY=0.25 --expr 1.0-2.5=smile --blink 0.3 --name/--label/--weight/--dur/--vowel`: キーを直す。ため(`--antic`)= 最初の動きの前に、逆向きへ最初の山の何割かの小さなキーを入れる(全体は `--antic-sec` 0.3 秒だけ後ろへ)
+  - `plot <json> [--before json] [--out 絵.png]`: 行ごとの線の絵(キーに点。前は灰色)
+  - `preview <json> --model ai6 [--before json] [--out 動画.mp4] [--frames 絵.png]`: その仕草だけを出して撮る(画面に出さないパペット。Chrome 9477 と 8791 が要る)。`--frames` = 0.25 秒おきのコマ。`--before` = 前と今を並べる
+  - `save <json> --model <キャラ… | all> [--name 名前]`・`save --model … --remove <名前>`: `rig.json` の `auto.human.acts.custom` だけを書き換える(ほかの項目・並び・字はそのまま。書く前に「外が変わっていない」を確かめる)
+  - `list [--model ai6]`: 今ある仕草(コード + データ)と、出やすさ・長さ
 
 ## スタジオ(AI が操作して、じゅんが見る画面)
 

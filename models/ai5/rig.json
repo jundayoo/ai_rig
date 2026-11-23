@@ -536,6 +536,10 @@
    "hangClampX": [
     256,
     716
+   ],
+   "tiltDropFade": [
+    820,
+    930
    ]
   },
   "ear": {

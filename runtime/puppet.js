@@ -1768,7 +1768,7 @@ export class Puppet {
         // tiltDrop(前に垂れる束。F54): 首をかしげると、頭から垂れた束は根元(hangX, hangY)と同じだけ上下する(かしげた側は下がって長く見え、反対側は上がって短く見える)。
         // 頭について行かない所(1 − w)に、根元がかしげで動く縦の量 × tiltDrop を足す。横は体の側のまま(束は体に乗っている)
         // 根元の横の位置 = hangX(束)。無ければその点の x を、髪が頭を離れる高さでの髪の幅 hangClampX [左, 右] の中に収めた値(後ろ髪。毛先が広がっていても、根元は頭の幅より外に無い)
-        if (c.tiltDrop && S.ang) { const hx = c.hangX ?? (c.hangClampX ? clamp(x, c.hangClampX[0], c.hangClampX[1]) : x); out[1] += (1 - w) * c.tiltDrop * ((hx - S.pivot[0]) * S.sin + ((c.hangY ?? y) - S.pivot[1]) * (S.cos - 1)); }
+        if (c.tiltDrop && S.ang) { const hx = c.hangX ?? (c.hangClampX ? clamp(x, c.hangClampX[0], c.hangClampX[1]) : x); out[1] += (1 - w) * c.tiltDrop * (c.tiltDropFade ? 1 - smooth(c.tiltDropFade[0], c.tiltDropFade[1], y) : 1) * ((hx - S.pivot[0]) * S.sin + ((c.hangY ?? y) - S.pivot[1]) * (S.cos - 1)); }      // tiltDropFade [y0, y1] = 絵の下の端の近くでは上下させない(持ち上がると、絵の下のまっすぐな切れ目が画面に入る。見回りが ai5 で見つけた)
       }
       return out;
     }
