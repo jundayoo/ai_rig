@@ -1,0 +1,100 @@
+{
+ "size": 560,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "A 今のまま",
+   "rev": null,
+   "js": "p.view=[262,10,440,440];"
+  },
+  {
+   "label": "B 後ろ髪の頭頂を下げる(15px)",
+   "rev": null,
+   "js": "p.view=[262,10,440,440];((function(p,name,D,ya,yb){const d=p.kf.byName[name];const n=d.T.n,F=d.T.F;if(!d.__F0)d.__F0=F.slice();const O=d.__F0;const cols=d.cols,rows=d.rows,y0=d.y0,y1=d.y0+d.h;const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};for(const ix of [0,1,2]){const iy=0;for(let j=0;j<=rows;j++){const y=y0+(y1-y0)*j/rows,w=1-sm(ya,yb,y);for(let i=0;i<=cols;i++){const k=(j*(cols+1)+i)*2+1,a=(iy*3+ix)*n+k;F[a]=O[a]+D*w;}}}return n}))(p,'backHair',15,150,330);"
+  },
+  {
+   "label": "C B + 前髪のてっぺんも下げる(後ろ髪 28px・前髪 12px)",
+   "rev": null,
+   "js": "p.view=[262,10,440,440];((function(p,name,D,ya,yb){const d=p.kf.byName[name];const n=d.T.n,F=d.T.F;if(!d.__F0)d.__F0=F.slice();const O=d.__F0;const cols=d.cols,rows=d.rows,y0=d.y0,y1=d.y0+d.h;const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};for(const ix of [0,1,2]){const iy=0;for(let j=0;j<=rows;j++){const y=y0+(y1-y0)*j/rows,w=1-sm(ya,yb,y);for(let i=0;i<=cols;i++){const k=(j*(cols+1)+i)*2+1,a=(iy*3+ix)*n+k;F[a]=O[a]+D*w;}}}return n}))(p,'backHair',28,150,330);((function(p,name,D,ya,yb){const d=p.kf.byName[name];const n=d.T.n,F=d.T.F;if(!d.__F0)d.__F0=F.slice();const O=d.__F0;const cols=d.cols,rows=d.rows,y0=d.y0,y1=d.y0+d.h;const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};for(const ix of [0,1,2]){const iy=0;for(let j=0;j<=rows;j++){const y=y0+(y1-y0)*j/rows,w=1-sm(ya,yb,y);for(let i=0;i<=cols;i++){const k=(j*(cols+1)+i)*2+1,a=(iy*3+ix)*n+k;F[a]=O[a]+D*w;}}}return n}))(p,'frontHair',12,120,260);"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "正面",
+   "set": {
+    "angleX": 0,
+    "angleY": 0
+   }
+  },
+  {
+   "t": 1.0,
+   "say": "正面 → 下へ",
+   "set": {
+    "angleY": "-min(1,(t-1.0)/1.0)"
+   }
+  },
+  {
+   "t": 2.2,
+   "say": "下で止まる",
+   "set": {
+    "angleY": -1
+   }
+  },
+  {
+   "t": 3.7,
+   "say": "下 → 右下",
+   "set": {
+    "angleX": "min(1,(t-3.7)/1.2)",
+    "angleY": -1
+   }
+  },
+  {
+   "t": 5.2,
+   "say": "右下で止まる",
+   "set": {
+    "angleX": 1,
+    "angleY": -1
+   }
+  },
+  {
+   "t": 6.7,
+   "say": "右下 → 左下",
+   "set": {
+    "angleX": "cos((t-6.7)*pi/2.5)",
+    "angleY": -1
+   }
+  },
+  {
+   "t": 9.2,
+   "say": "左下で止まる",
+   "set": {
+    "angleX": -1,
+    "angleY": -1
+   }
+  },
+  {
+   "t": 10.4,
+   "say": "ぐるっと回す",
+   "set": {
+    "angleX": "-cos((t-10.4)*2*pi/4)",
+    "angleY": "-sin((t-10.4)*2*pi/4)"
+   }
+  },
+  {
+   "t": 14.4,
+   "say": "上下にうなずく",
+   "set": {
+    "angleX": 0,
+    "angleY": "-0.5+0.5*cos((t-14.4)*2*pi/1.5)"
+   }
+  },
+  {
+   "t": 17.4,
+   "say": null,
+   "end": true
+  }
+ ],
+ "stillsAt": []
+}
