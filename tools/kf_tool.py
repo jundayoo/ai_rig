@@ -38,6 +38,7 @@ keyforms.src.json(手で書く元。models/<キャラ>/):
              grid { step } = 止める点をデフォーマの箱に step px おきに自動で置く、rim { step, w } = 絵の外の輪郭の上にも置く(重み w)
   pins の field: "as:<層>": その層(先に解けるデフォーマの部品)の同じ点と同じ位置にする(頭のてっぺんの髪の左右の端・毛先 → 後ろ髪の同じ所。線を切らない)
   treeAllow  { デフォーマ: 理由 }(頭について行く部品なのに、わざと頭のデフォーマの子にしない物。点検は kf_tool.py tree)
+  diag.vertical { 斜めのキー: 割合 }(その斜めのキーの縦の動きだけを、2 軸の足し合わせへ寄せる。F51。今ある cubism.json にかけるだけなら `kf_tool.py diagv`)
   refs.diag  { "1,1": 見本, ... }(斜めの見本。ある向きは、斜めのキーを見本から直接解く。上下・左右のキーは解き直さない)
   diag       { position: "ref"(頭の動く量も見本どおり)か "additive"(動く量は足し合わせのまま、形だけ見本), lidW: まぶたの線の目印の重み }
 """
@@ -942,7 +943,8 @@ async def build(args):
             add += [{**l, "name": l["name"] + "(反転)", "key": key, "p": mp(l["p"]), "q": mp(l["q"]), **({"ref": mp(l["ref"])} if l.get("ref") else {})} for l in all_l if l["key"] == partner]
             if partner in cres: cres[key] = cres[partner]
         all_l += add
-    OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")).replace('},"', '},\n"').replace('],"', '],\n"') + "\n")
+    diag_vertical(src, out)
+    OUT.write_text(_dump_out(out))
     # 止める点(pin)は数が多い(格子で自動に置く物は千個を超える)ので 1 行に 1 個、ほかの目印は今までどおりの書き方
     import textwrap
     def _r(v): return [round(float(x), 2) for x in v] if isinstance(v, (list, tuple, np.ndarray)) else v
@@ -952,6 +954,50 @@ async def build(args):
     (MODEL / "keyforms.targets.json").write_text('{\n "landmarks": [\n' + ",\n".join(ent) + '\n ],\n "contours": ' + textwrap.indent(cont, " ").lstrip() + "\n}\n")
     print("書いた:", OUT.relative_to(ROOT), f"({OUT.stat().st_size} bytes)")
     await check(args)
+
+
+def _dump_out(out):
+    return json.dumps(out, ensure_ascii=False, separators=(",", ":")).replace('},"', '},\n"').replace('],"', '],\n"') + "\n"
+
+
+def diag_vertical(src, out):
+    """diag.vertical { 斜めのキー: 割合 }: その斜めのキーの「縦の動き」だけを、2 軸(横のキー + 縦のキー)の足し合わせへ寄せる(1 = 縦は足し合わせそのもの)。横の動き・頭の回転は見本から解いたまま。
+    斜め下の見本は、下向きの見本より頭が縦に長い(てっぺんは動かず、あごだけ下がる)。そのまま解くと、斜め下だけ頭が伸びる(じゅん「斜め下向いたときに髪の毛と顔が伸びる」F51 → 比べ動画で「C 伸びなし」= 1)。
+    diag.verticalKeep [デフォーマ] = 形をそのまま残すデフォーマ(目: 斜め下の目の形は、斜めの見本から解いた形で じゅんの OK がある。F16)。親の縦の動きの平均だけ受ける。
+    入れた割合は cubism.json の _diagVertical に書く(同じ形に 2 回かけないための印)"""
+    DG = src.get("diag", {}); DV = DG.get("vertical", {}); keep = DG.get("verticalKeep", []); D = out["deformers"]
+    def sample(o, dy, x, y):      # デフォーマ o の格子の値 dy(行 × 列)を、点 (x, y) で読む(箱の外は端の値)
+        x0, y0, x1, y1 = o["box"]; u = np.clip((x - x0) / (x1 - x0), 0, 1) * o["cols"]; v = np.clip((y - y0) / (y1 - y0), 0, 1) * o["rows"]
+        i = np.minimum(u.astype(int), o["cols"] - 1); j = np.minimum(v.astype(int), o["rows"] - 1); fu = u - i; fv = v - j
+        return dy[j, i] * (1 - fu) * (1 - fv) + dy[j, i + 1] * fu * (1 - fv) + dy[j + 1, i] * (1 - fu) * fv + dy[j + 1, i + 1] * fu * fv
+    for key, t in DV.items():
+        ax, ay = key.split(","); delta = {}
+        for name, o in D.items():
+            if o.get("type") == "rotation" or key not in o["forms"] or name in keep: continue
+            f = np.array(o["forms"][key], float); z = np.zeros_like(f); a = np.array(o["forms"].get(f"{ax},0", z), float); b = np.array(o["forms"].get(f"0,{ay}", z), float)
+            d = (a[1::2] + b[1::2] - f[1::2]) * t; f[1::2] += d; o["forms"][key] = [round(float(v), 2) for v in f]; delta[name] = d.reshape(o["rows"] + 1, o["cols"] + 1)
+        # verticalKeep [デフォーマ]: 形(じゅんが OK した斜めの形)をそのまま残すデフォーマ。親が縦に動いた分のうち、場所ごとの違い(= 形の変わり)を打ち消して、全体の平均の動きだけ受ける
+        for name in keep:
+            o = D[name]
+            if key not in o["forms"]: continue
+            gx, gy = np.meshgrid(np.linspace(o["box"][0], o["box"][2], o["cols"] + 1), np.linspace(o["box"][1], o["box"][3], o["rows"] + 1)); anc = np.zeros(gx.shape); par = o.get("parent")
+            while par:
+                if par in delta: anc += sample(D[par], delta[par], gx, gy)
+                par = D[par].get("parent") if par in D else None
+            f = np.array(o["forms"][key], float); f[1::2] -= (anc - anc.mean()).ravel(); o["forms"][key] = [round(float(v), 2) for v in f]
+    if DV: out["_diagVertical"] = DV
+    return DV
+
+
+def diagv():
+    """今ある cubism.json に、keyforms.src.json の diag.vertical だけをかける(build で全部を解き直さない: 解き直すと、後から変えた部品(口など)の拾い方の違いで、ほかのキーも少し変わる)。
+    もう同じ割合でかけてあれば何もしない。違う割合でかけてある時は、元の形が残っていないので止まる(build で解き直す)"""
+    src = json.loads(SRC.read_text()); DV = src.get("diag", {}).get("vertical", {}); out = json.loads(OUT.read_text())
+    if not DV: print("diag.vertical が無い"); return 1
+    if out.get("_diagVertical") == DV: print(f"もうかけてある: {DV}"); return 0
+    if "_diagVertical" in out: print(f"違う割合でかけてある({out['_diagVertical']})。元の形が無いので、build で解き直す"); return 1
+    if _dump_out(out) != OUT.read_text(): print("cubism.json の書き方が、この道具の書き方と違う(書き直すと並びが変わる)。止める"); return 1
+    diag_vertical(src, out); OUT.write_text(_dump_out(out)); print(f"かけた: {DV}(models/{kf_model.NAME}/cubism.json)"); return 0
 
 
 def tree(src=None, quiet=False):
@@ -1138,7 +1184,7 @@ async def match(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["build", "check", "match", "folds", "tree"])
+    ap.add_argument("cmd", choices=["build", "check", "match", "folds", "tree", "diagv"])
     ap.add_argument("--all", action="store_true", help="表に全部の目印を出す")
     ap.add_argument("--over", type=float, default=3.0, help="表に出すずれの下限 px")
     ap.add_argument("--out", default="match.png")
@@ -1147,4 +1193,5 @@ if __name__ == "__main__":
     ap.add_argument("--debug", help="輪郭の合わせ具合の絵を出すフォルダ(赤 = 見本の線、青 = あいの線、緑 = 目印の目標)")
     a = ap.parse_args()
     if a.cmd == "tree": sys.exit(1 if tree() else 0)
+    if a.cmd == "diagv": sys.exit(diagv())
     asyncio.run({"build": build, "check": check, "match": match, "folds": lambda _: folds()}[a.cmd](a))

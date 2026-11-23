@@ -161,6 +161,20 @@ def fit(args):
     out.save(args.out); print(f"書いた: {args.out}(左 = 見本を顔に重ねた絵 / 右 = 部品を組んだ絵)"); return 0
 
 
+def _src_set(path, section, name, obj):
+    """keyforms.src.json の section(deformers / parts)の name を obj にする。字のまま足す・入れ替える(読んで書き直すと、手で整えた並びが全部変わる)"""
+    import re
+    t = path.read_text(); a = t.index(f'\n "{section}": {{'); m = re.compile(r'\n "[^"]+": ').search(t, a + 5); b = m.start() if m else len(t); sec = t[a:b]
+    body = json.dumps(obj, ensure_ascii=False, indent=1).replace("\n", "\n  "); k = sec.find(f'\n  "{name}": ')
+    if k >= 0:
+        e = re.compile(r'\n  [}\]],?(?=\n)|(?<=[^{\[]),?(?=\n  "|\n })').search(sec, k + 4)      # その項目の終わり(同じ深さの閉じかっこ)
+        e2 = sec.index("\n  }", k + 4) + 4; tail = "," if sec[e2:e2 + 1] == "," else ""
+        sec = sec[:k] + f'\n  "{name}": ' + body + tail + sec[e2 + len(tail):]
+    else:
+        h = sec.index("{") + 1; sec = sec[:h] + f'\n  "{name}": ' + body + "," + sec[h:]
+    path.write_text(t[:a] + sec + t[b:]); json.loads(path.read_text())      # 読めるか確かめる
+
+
 def add(args):
     import re
     D = _dir(args); place = json.loads((D / "place.json").read_text()); model, rig = _cfg(); R = place["rig"]; lay = model["layers"]; M = 80      # M = キャンバスの外に残す余白(体が動いた時に、切れ目が見えないように)
@@ -178,6 +192,16 @@ def add(args):
             if f'"{name}":' not in t:
                 m = re.search(r'(\n?[ \t]*)"front hair":( ?)(\{[^{}]*\})', t); t = t[:m.end()] + f',{m.group(1)}"{name}":{m.group(2)}' + (json.dumps(part, ensure_ascii=False, separators=(",", ":")) if ind is None else txt) + t[m.end():]; pth.write_text(t)
         rig["layers"][name] = c["cfg"]; print(f"{name}: 箱 ({x0}, {y0}, {im.width}, {im.height})・親 {c['deformer']}{'(体について行く)' if c.get('body') else ''}・{'差し替え' if old else '新しい層'}")
+    # 足すデフォーマ(place.json の deformers。飾りなど、親の箱からはみ出す部品に、自分のデフォーマを持たせる): cubism.json と keyforms.src.json の両方に書く
+    for dn, dd in place.get("deformers", {}).items():
+        cj = MODEL / "cubism.json"; c = json.loads(cj.read_text()); c["deformers"][dn] = {k: v for k, v in dd.items() if not k.startswith("_")}
+        import kf_tool; cj.write_text(kf_tool._dump_out(c))
+        _src_set(MODEL / "keyforms.src.json", "deformers", dn, dd); print(f"デフォーマ {dn}: {dd['type']}・親 {dd.get('parent')}")
+    for k in place["order"]:      # 部品の親を、今の place.json のとおりに(前に入れた時と変わっていたら直す)
+        c = R[k]; part = {"deformer": c["deformer"], **({"body": True} if c.get("body") else {})}
+        cj = MODEL / "cubism.json"; cc = json.loads(cj.read_text())
+        if cc["parts"].get(c["layer"]) != part:
+            import kf_tool; cc["parts"][c["layer"]] = part; cj.write_text(kf_tool._dump_out(cc)); _src_set(MODEL / "keyforms.src.json", "parts", c["layer"], part)
     for n in place.get("hide", []):
         for l in lay:
             if l["name"] == n: l["visible"] = False
