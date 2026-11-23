@@ -406,6 +406,7 @@ export class Puppet {
   //   line  { hw, curve[] } = 閉じた口の線: 半分の幅・線の高さ(u = −1〜1 を等分した点)
   //   inner { cx, hw, up, down, top[], bottom[] } = 開いた口(あ)の形: 半分の幅・付け根から上の端 / 下の端まで・上の縁と下の縁の高さ(付け根から。u ごと)
   //   geom.<母音> = [[開き, 半分の幅, 上へ, 下へ], …](px。今の口パクの絵から測った口の穴の大きさ)。開き 0 = [線の半分の幅, 0, 0](閉じた口)。間は線でつなぐ
+  //   flat.<形> = この開きで、付け根の線の反りを 0 にする(細い口では反りが強く出て、上が平らな「おわん形」になる。あくびの丸い口用)
   //   teeth.<母音> = 歯を出すか(う・お の口は歯が見えない)、bendOpen = 開ききった時に、付け根の線の反りをどれだけ残すか
   //   forms.<表情> { layer, cx, hw, curve[], hole? } = 表情の口(その表情の口の絵 layer から測った形)。線の口(への字・波打つ口・にっこり)= 閉じた口の線を、その形 curve・幅 hw に曲げる。
   //     穴の口(丸い口)= hole [半分の幅, 上へ, 下へ] に開く。表情の重み(口の部品の重み)で、ふつうの形から混ぜる。forms のある表情は、口の絵 layer を出さず、その表情のまま喋れる(線の形の上に開く)。
@@ -1353,7 +1354,7 @@ export class Puppet {
       } else g = this._mpGeom(this.vowel, v.mouthOpen, hw0);
       if (holes) for (const [w, h] of holes) g = [lerp(g[0], h[0], w), lerp(g[1], h[1], w), lerp(g[2], h[2], w), g[3] * (1 - w)];
       const op = clamp((g[1] + g[2]) / (I.up + I.down), 0, 1);      // 縦の開き(開いた口「あ」を 1 として)
-      S.mp = { hw: g[0], uf: g[1] / I.up, df: g[2] / I.down, teeth: g[3], kb: lerp(1, P.bendOpen ?? 0.3, op), kt: op * clamp(1.5 * g[0] / I.hw, 0.5, 1), curve, cx, hy: curve[(curve.length - 1) >> 1] };      // kt = 舌の縦の縮み(細い口では、舌をさらに低く: 丸い口・う・お の絵は舌が小さい)
+      S.mp = { hw: g[0], uf: g[1] / I.up, df: g[2] / I.down, teeth: g[3], kb: lerp(1, P.bendOpen ?? 0.3, op) * (P.flat?.[this.vowel] != null ? 1 - smooth(0, P.flat[this.vowel], op) : 1), kt: op * clamp(1.5 * g[0] / I.hw, 0.5, 1), curve, cx, hy: curve[(curve.length - 1) >> 1] };      // kt = 舌の縦の縮み(細い口では、舌をさらに低く: 丸い口・う・お の絵は舌が小さい)
     }
     // モーフ: 表情ごとの「目」の重み
     S.morphW = null;
