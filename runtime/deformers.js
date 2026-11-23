@@ -97,7 +97,7 @@ export function buildTree(defsJson) {
     } else {
       const n = (d.cols + 1) * (d.rows + 1) * 2;
       byName[name] = {
-        name, type: 'warp', params, pointwise: d.children === 'deform', cols: d.cols, rows: d.rows, x0: d.box[0], y0: d.box[1], w: d.box[2] - d.box[0], h: d.box[3] - d.box[1], gain: d.gain ?? 1, extrap: d.extrap || null,
+        name, type: 'warp', params, pointwise: d.children === 'deform', cols: d.cols, rows: d.rows, x0: d.box[0], y0: d.box[1], w: d.box[2] - d.box[0], h: d.box[3] - d.box[1], gain: d.gain ?? 1, extrap: d.extrap || null, straight: d.straight ?? null,
         T: kfTable(d.forms, new Float32Array(n)), cur: new Float32Array(n), px: NaN, py: NaN, parent: null,
         linear: d.linear ? [Float32Array.from((d.forms || {})['1,0'] || new Array(n).fill(0)), Float32Array.from((d.forms || {})['0,1'] || new Array(n).fill(0))] : null,
       };
@@ -140,6 +140,14 @@ export function warpAt(d, x, y, o, jac, plusOff) {
   const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
   o[0] = (c[a] * w00 + c[a + 2] * w10 + c[b] * w01 + c[b + 2] * w11) * d.gain;
   o[1] = (c[a + 1] * w00 + c[a + 3] * w10 + c[b + 1] * w01 + c[b + 3] * w11) * d.gain;
+  // straight = 行の番号 r(首。F64。じゅんが縁に引いた線): r 行目より上では、左右の縁を「r 行目の 1 マスの傾きのまま上へまっすぐ続けた線」より内側へ入れない。
+  // 上の方のマスは頭について横へ引かれるので、そのままだと縁が途中で内側へ折れる。外側(左半分は左・右半分は右)へ出る時だけ、縁に近いほど強く、まっすぐな線へ寄せる
+  if (d.straight != null && v < d.straight) {
+    const r = d.straight, f2 = v - r, a2 = (r * (d.cols + 1) + i) * 2, b2 = a2 + (d.cols + 1) * 2;      // f2 < 0 = r 行目の上へ外挿
+    const sx = ((c[a2] * (1 - fu) + c[a2 + 2] * fu) * (1 - f2) + (c[b2] * (1 - fu) + c[b2 + 2] * fu) * f2) * d.gain;
+    const side = uu < 0.5 ? -1 : 1, dx = sx - o[0];
+    if (dx * side > 0) o[0] += dx * clamp(Math.abs(uu - 0.5) * 2, 0, 1) * clamp((r - v) / 0.5, 0, 1);
+  }
   if (d.plus && !plusOff) {          // 足すキー(plus): 同じ点で読んで足す
     const e = _p, f = jac ? _pj : null;
     warpAt(d.plus, x, y, e, f, true);

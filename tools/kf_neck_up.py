@@ -23,8 +23,10 @@ def main():
     for f in sorted({kf_model.DIR / L["file"], (kf_model.DIR / L["file"]).with_suffix(".orig.png")}):
         if not f.exists(): continue
         a = np.asarray(Image.open(f).convert("RGBA"), np.float32); k = a.shape[1] / L["w"]; pad, row, fade, span = round(PAD * k), round(ROW * k), round(FADE * k), round(SPAN * k)
-        msk = a[..., 3] > 128; top = int(np.nonzero(msk.any(1))[0].min()); r0 = top + row
+        msk = a[..., 3] > 128; top = int(np.nonzero(msk.any(1))[0].min())
         e = lambda y: (int(np.nonzero(msk[y])[0].min()), int(np.nonzero(msk[y])[0].max()))
+        # つなぐ行 r0 = 首がいちばん広い行(上の丸い角のすぐ下)。ここより上を作り直す。少し下の行でつなぐと、広い所が 1px 出っ張って縁に段ができる(じゅんが見つけた段)
+        cand = range(top + round(6 * k), top + round(40 * k)); wd = [e(y)[1] - e(y)[0] for y in cand]; r0 = [y for y, w in zip(cand, wd) if w == max(wd)][-1]
         (l0, r0x), (l1, r1x) = e(r0), e(r0 + span); sl, sr = max(0, (l1 - l0) / span), max(0, (r0x - r1x) / span)      # 上へ 1 行ごとに、左右の縁が外へ広がる量(元の首の傾き)
         n = pad + r0; px = int(np.ceil(max(sl, sr) * n)) + 2; padx = max(padx, int(np.ceil(px / k)))
         px = round(padx * k); W = a.shape[1]; out = np.zeros((a.shape[0] + pad, W + 2 * px, 4), np.float32); out[pad:, px:px + W] = a

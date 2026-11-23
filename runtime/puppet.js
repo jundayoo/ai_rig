@@ -1488,7 +1488,8 @@ export class Puppet {
     const h = c.head;
     if (typeof h === 'number') return h;
     const [[y0, w0], [y1, w1]] = h;
-    return lerp(w0, w1, clamp((y - y0) / (y1 - y0), 0, 1));
+    // headEase(役ごと): 坂の両端をなめらかに(まっすぐな坂だと、坂の始まりで縁が折れる。首。F64)
+    return c.headEase ? lerp(w0, w1, smooth(y0, y1, y)) : lerp(w0, w1, clamp((y - y0) / (y1 - y0), 0, 1));
   }
 
   // 黒目の中だけの動き(瞳孔の拡大 → ぐるぐる → 黒目ごとの大きさ → うるうる → 目線)。out に [x, y]

@@ -511,7 +511,8 @@
     "angleX": 0.3,
     "angleZ": 0.5
    },
-   "glue": "bodyFollow"
+   "glue": "bodyFollow",
+   "headEase": true
   },
   "backHair": {
    "head": [
