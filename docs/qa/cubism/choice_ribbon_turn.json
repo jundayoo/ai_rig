@@ -1,0 +1,61 @@
+{
+ "size": 560,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "A 今のまま",
+   "rev": null,
+   "js": "p.view=[330,130,460,460];"
+  },
+  {
+   "label": "B 右を向くと 7 割の幅",
+   "rev": null,
+   "js": "p.view=[330,130,460,460];p.byName['ribbon'].cfg.turnSquash={x:612,away:0.7,toward:1.06,side:1};"
+  },
+  {
+   "label": "C 右を向くと 5 割の幅",
+   "rev": null,
+   "js": "p.view=[330,130,460,460];p.byName['ribbon'].cfg.turnSquash={x:612,away:0.5,toward:1.1,side:1};"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "正面 → 右を向く",
+   "set": {
+    "angleX": "clamp((t-0.8)*1.2,0,1)",
+    "bodyX": "clamp((t-0.8)*1.2,0,1)*0.9"
+   }
+  },
+  {
+   "t": 3,
+   "say": "左を向く",
+   "set": {
+    "angleX": "clamp(1-(t-3)*1.2,-1,1)",
+    "bodyX": "clamp(1-(t-3)*1.2,-1,1)*0.9"
+   }
+  },
+  {
+   "t": 6,
+   "say": "右 ↔ 左",
+   "set": {
+    "angleX": "-cos((t-6)*2.2)",
+    "bodyX": "-cos((t-6)*2.2)*0.9"
+   }
+  },
+  {
+   "t": 11.5,
+   "say": "マウス追従: 右下の角",
+   "auto": true,
+   "look": [
+    1,
+    -1
+   ]
+  },
+  {
+   "t": 14,
+   "end": true
+  }
+ ]
+}

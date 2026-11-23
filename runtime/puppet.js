@@ -1582,6 +1582,11 @@ export class Puppet {
   // 1 点の行き先。最後に、体の傾き(body.sway)を全部の層にかける: 絵の下の端(bottomY)を止めたまま、上へ行くほど横へずらす(headY で px)。
   // 下の端は動かさない(回すと下の角が持ち上がって、絵の無い所が見える)。揺れもの(髪・紐)を振る元の動きにも入る
   _deformPoint(x, y, c, S, out) {
+    // turnSquash(層ごと。F65。じゅん「リボンの右側が右向いても奥に行く感じがしない もっと細くなるはず」):
+    //   頭の横に付いた飾りは、その側へ首を振ると奥へ回るので、横に細くなる(反対へ振ると手前へ来て、少し広くなる)。
+    //   { x = 付け根の x(ここは動かさない), away = その側へ振り切った時の横の倍率, toward = 反対へ振り切った時の倍率, side = 1 画面の右側に付いている / −1 左側 }
+    const TQ = c.turnSquash;
+    if (TQ) { const t = S.v.angleX * (TQ.side ?? 1), f = t >= 0 ? lerp(1, TQ.away ?? 0.6, t) : lerp(1, TQ.toward ?? 1.08, -t); x = TQ.x + (x - TQ.x) * f; }
     this._deformPointBase(x, y, c, S, out);
     // 木だけで動くアートメッシュ(体の側の服・紐、頭の側)は、木の根の「体の傾き」で動いているので、ここでは足さない(腕と、木の無いモデルだけ)
     if (S.swayPx && !(c._tree && !c.arm) && !(c._kf && this.kf.full && !S.legacy)) { const B = this.rig.body.sway; out[0] += S.swayPx * Math.max(0, (B.bottomY - out[1]) / (B.bottomY - B.headY)); }
