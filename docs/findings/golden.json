@@ -3095,6 +3095,83 @@
     "subject": "作業ツリー(commit していない今のファイル)",
     "date": "2026-11-23"
    }
+  },
+  {
+   "id": "F62-lash-hairs",
+   "finding": "F62",
+   "basis": "じゅん「いいね!その少しで十分や!」(動画 lash_rise_before_after と 8793 の実物。2026-11-23)",
+   "what": "まつげの毛 5 本(ai6 の rig.json eyes.lashHairs: 寝かせる角度・立つ速さ・幅・毛ごとの根元と毛先、まつげの網目の細かさ)。じゅんが赤い点を打った毛だけを動かす",
+   "measure": {
+    "kind": "json",
+    "file": "../ai6/rig.json",
+    "paths": [
+     "eyes.lashHairs.deg",
+     "eyes.lashHairs.hz",
+     "eyes.lashHairs.zeta",
+     "eyes.lashHairs.width.0",
+     "eyes.lashHairs.width.1",
+     "eyes.lashHairs.root",
+     "eyes.lashHairs.mirror",
+     "layers.eyelash.cell",
+     "eyes.lashHairs.hairs.0.0",
+     "eyes.lashHairs.hairs.0.1",
+     "eyes.lashHairs.hairs.0.2",
+     "eyes.lashHairs.hairs.0.3",
+     "eyes.lashHairs.hairs.1.0",
+     "eyes.lashHairs.hairs.1.1",
+     "eyes.lashHairs.hairs.1.2",
+     "eyes.lashHairs.hairs.1.3",
+     "eyes.lashHairs.hairs.2.0",
+     "eyes.lashHairs.hairs.2.1",
+     "eyes.lashHairs.hairs.2.2",
+     "eyes.lashHairs.hairs.2.3",
+     "eyes.lashHairs.hairs.3.0",
+     "eyes.lashHairs.hairs.3.1",
+     "eyes.lashHairs.hairs.3.2",
+     "eyes.lashHairs.hairs.3.3",
+     "eyes.lashHairs.hairs.4.0",
+     "eyes.lashHairs.hairs.4.1",
+     "eyes.lashHairs.hairs.4.2",
+     "eyes.lashHairs.hairs.4.3"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    32.0,
+    1.6,
+    1.0,
+    3.0,
+    7.0,
+    0.3,
+    965.0,
+    3.0,
+    381.0,
+    287.0,
+    369.5,
+    289.0,
+    385.0,
+    281.0,
+    375.0,
+    279.0,
+    390.0,
+    274.5,
+    380.0,
+    270.5,
+    399.0,
+    266.5,
+    393.5,
+    261.0,
+    415.0,
+    265.0,
+    414.0,
+    259.5
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-23"
+   }
   }
  ]
 }
