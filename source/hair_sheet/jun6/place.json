@@ -1,5 +1,5 @@
 {
- "_doc": "部品ごとの 倍率 s と、基準の点(anchor: top = てっぺんの真ん中 / center = 絵の箱の真ん中)を置く位置 x, y(キャラの px)。rot = 基準の点のまわりに回す角度(度)、taper = 横の幅の倍率 [上, 下]。under = 体より下に重ねる。order = 下から重ねる順",
+ "_doc": "部品ごとの 倍率 s と、基準の点(anchor: top = てっぺんの真ん中 / center = 絵の箱の真ん中)を置く位置 x, y(キャラの px)。rot = 基準の点のまわりに回す角度(度)、taper = 横の幅の倍率 [上, 下]、sy = 縦だけ余分に伸ばす倍率、calm = 巻き(うねり)を弱める割合。under = 体より下に重ねる。order = 下から重ねる順。rig = 部品 → 層の名前・親のデフォーマ・層の設定(kf_hairsheet.py add が使う)、hide = 見えなくする層、springs = 足す揺れのばね(値は部長が最初に置いた物。じゅんに見てもらって直す)",
  "order": [
   "back",
   "frontL",
@@ -16,40 +16,195 @@
    "y": 42,
    "under": true,
    "taper": [
-    0.9,
-    1.04
-   ]
+    [
+     0,
+     0.72
+    ],
+    [
+     0.07,
+     0.8
+    ],
+    [
+     0.2,
+     1.0
+    ],
+    [
+     1,
+     1.04
+    ]
+   ],
+   "sy": 1.08
   },
   "frontL": {
    "s": 1.34,
    "anchor": "top",
-   "x": 404,
-   "y": 95
+   "x": 386,
+   "y": 95,
+   "calm": 0.35,
+   "sy": 1.06
   },
   "frontR": {
    "s": 1.34,
    "anchor": "top",
-   "x": 560,
-   "y": 95
+   "x": 578,
+   "y": 95,
+   "calm": 0.35,
+   "sy": 1.06
   },
   "bangs": {
-   "s": 0.98,
+   "s": 0.9,
    "anchor": "top",
    "x": 482,
    "y": 46
   },
   "braid": {
-   "s": 0.85,
+   "s": 0.82,
    "anchor": "top",
-   "x": 550,
+   "x": 526,
    "y": 58,
-   "rot": -9
+   "rot": -17
   },
   "ribbon": {
    "s": 0.85,
    "anchor": "center",
-   "x": 666,
-   "y": 342
+   "x": 658,
+   "y": 336
+  }
+ },
+ "rig": {
+  "back": {
+   "layer": "back hair",
+   "deformer": "backHair",
+   "body": true,
+   "cfg": {
+    "role": "backHair",
+    "springMix": {
+     "left": "tailL",
+     "right": "tailR",
+     "x": [
+      315,
+      651
+     ]
+    }
+   }
+  },
+  "frontL": {
+   "layer": "front long-l",
+   "deformer": "backHair",
+   "body": true,
+   "before": "hair top",
+   "cfg": {
+    "role": "backHair",
+    "spring": "longL"
+   }
+  },
+  "frontR": {
+   "layer": "front long-r",
+   "deformer": "backHair",
+   "body": true,
+   "before": "hair top",
+   "cfg": {
+    "role": "backHair",
+    "spring": "longR"
+   }
+  },
+  "bangs": {
+   "layer": "front hair",
+   "deformer": "frontHair",
+   "cfg": {
+    "role": "frontHair",
+    "springMix": {
+     "left": "sideL",
+     "right": "sideR",
+     "x": [
+      410,
+      556
+     ]
+    }
+   }
+  },
+  "braid": {
+   "layer": "braid",
+   "deformer": "frontHair",
+   "before": "m_brow_angry",
+   "cfg": {
+    "role": "frontHair",
+    "spring": "braid"
+   }
+  },
+  "ribbon": {
+   "layer": "ribbon",
+   "deformer": "frontHair",
+   "before": "m_brow_angry",
+   "cfg": {
+    "role": "frontHair",
+    "spring": "braid"
+   }
+  }
+ },
+ "hide": [
+  "hair top"
+ ],
+ "springs": {
+  "longL": {
+   "rootY": 150,
+   "tipY": 940,
+   "rootX": 350,
+   "hz": 0.9,
+   "damping": 0.3,
+   "gain": 1,
+   "maxPx": 80,
+   "exp": 1.6,
+   "idlePx": 2.0,
+   "chain": 5,
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0.6
+   }
+  },
+  "longR": {
+   "rootY": 150,
+   "tipY": 940,
+   "rootX": 615,
+   "hz": 0.96,
+   "damping": 0.3,
+   "gain": 1,
+   "maxPx": 80,
+   "exp": 1.6,
+   "idlePx": 2.0,
+   "chain": 5,
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0.6
+   }
+  },
+  "braid": {
+   "rootY": 70,
+   "tipY": 400,
+   "rootX": 545,
+   "hz": 1.4,
+   "damping": 0.35,
+   "gain": 0.6,
+   "maxPx": 14,
+   "exp": 1.4,
+   "idlePx": 0.5,
+   "chain": 3,
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0
+   }
   }
  }
 }

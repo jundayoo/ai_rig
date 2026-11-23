@@ -1,0 +1,81 @@
+{
+ "size": 640,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "ウェーブ髪のあい(ai5)",
+   "rev": null,
+   "js": ""
+  },
+  {
+   "label": "頭のアップ",
+   "rev": null,
+   "js": "p.view=[262,20,440,440];"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "じっとしている(ふだんの揺れ)",
+   "auto": true
+  },
+  {
+   "t": 3.0,
+   "say": "首を左右に振る",
+   "set": {
+    "angleX": "sin((t-3.0)*2*pi/2)"
+   }
+  },
+  {
+   "t": 7.0,
+   "say": "首を上下に振る",
+   "set": {
+    "angleX": 0,
+    "angleY": "sin((t-7.0)*2*pi/1.5)"
+   }
+  },
+  {
+   "t": 10.0,
+   "say": "首をかしげる",
+   "set": {
+    "angleY": 0,
+    "angleZ": "sin((t-10.0)*2*pi/3)"
+   }
+  },
+  {
+   "t": 13.0,
+   "say": "体を左右に向ける",
+   "set": {
+    "angleZ": 0,
+    "bodyX": "sin((t-13.0)*2*pi/4)"
+   }
+  },
+  {
+   "t": 17.0,
+   "say": "止まる(揺れが収まる)",
+   "set": {
+    "bodyX": 0
+   },
+   "auto": true
+  },
+  {
+   "t": 19.5,
+   "say": "表情: うるうる",
+   "once": "p.setExpression('cry');",
+   "auto": true
+  },
+  {
+   "t": 22.0,
+   "say": "ふつうの顔に戻る",
+   "once": "p.setExpression(null);",
+   "auto": true
+  },
+  {
+   "t": 24.0,
+   "say": null,
+   "end": true
+  }
+ ],
+ "stillsAt": []
+}
