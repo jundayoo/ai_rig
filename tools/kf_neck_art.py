@@ -65,6 +65,7 @@ def shape(a, c):
     """首の絵の形から: 中(縁から edge px 以上内側)・付け根の始まりの行 yc・縁からの距離 d・幅"""
     m = a[..., 3] > 128; d = ndi.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1]
     w = m.sum(1); ys = np.nonzero(w)[0]; y0, y1 = ys.min(), ys.max()
+    y0 += next((l.get("neckUp", 0) for l in json.loads((MODEL / "model.json").read_text())["layers"] if l["name"] == "neck"), 0)      # 上へ伸ばした分(kf_neck_up.py。F64)は、首の高さに数えない
     lower = np.arange(y0 + int((y1 - y0) * 0.6), y1 + 1); wmax = w[lower].max()
     yc = int(lower[w[lower] >= wmax * 0.98].max())                      # 幅が狭まり始める行(これより下が付け根)
     width = float(np.median(w[ys]))

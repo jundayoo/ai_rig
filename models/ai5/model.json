@@ -171,11 +171,12 @@
    "name": "neck",
    "file": "layers/neck.png",
    "x": 435,
-   "y": 339,
+   "y": 269,
    "w": 96,
-   "h": 144,
+   "h": 214,
    "visible": true,
-   "opacity": 1.0
+   "opacity": 1.0,
+   "neckUp": 70
   },
   {
    "name": "ears",
