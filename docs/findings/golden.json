@@ -3030,6 +3030,71 @@
     "subject": "作業ツリー(commit していない今のファイル)",
     "date": "2026-11-23"
    }
+  },
+  {
+   "id": "F57-yawn-mouth",
+   "finding": "F57",
+   "basis": "じゅん「あくびいい感じ!」(8793 の実物。2026-11-23)",
+   "what": "あくびの口の形(ai6 の rig.json mouthParts: geom.yawn の 5 段 [開き, 半分の幅, 上, 下]・歯を出し始める開き teethFrom・反りを消す開き flat)。スプライトシートのコマから測った値",
+   "measure": {
+    "kind": "json",
+    "file": "../ai6/rig.json",
+    "paths": [
+     "mouthParts.geom.yawn.0.0",
+     "mouthParts.geom.yawn.0.1",
+     "mouthParts.geom.yawn.0.2",
+     "mouthParts.geom.yawn.0.3",
+     "mouthParts.geom.yawn.1.0",
+     "mouthParts.geom.yawn.1.1",
+     "mouthParts.geom.yawn.1.2",
+     "mouthParts.geom.yawn.1.3",
+     "mouthParts.geom.yawn.2.0",
+     "mouthParts.geom.yawn.2.1",
+     "mouthParts.geom.yawn.2.2",
+     "mouthParts.geom.yawn.2.3",
+     "mouthParts.geom.yawn.3.0",
+     "mouthParts.geom.yawn.3.1",
+     "mouthParts.geom.yawn.3.2",
+     "mouthParts.geom.yawn.3.3",
+     "mouthParts.geom.yawn.4.0",
+     "mouthParts.geom.yawn.4.1",
+     "mouthParts.geom.yawn.4.2",
+     "mouthParts.geom.yawn.4.3",
+     "mouthParts.teethFrom.yawn",
+     "mouthParts.flat.yawn"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    0.04,
+    6.0,
+    1.5,
+    1.5,
+    0.12,
+    4.8,
+    3.2,
+    3.6,
+    0.3,
+    5.6,
+    6.0,
+    7.0,
+    0.6,
+    14.9,
+    15.3,
+    24.2,
+    1.0,
+    24.2,
+    21.6,
+    42.2,
+    0.4,
+    0.1
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-23"
+   }
   }
  ]
 }
