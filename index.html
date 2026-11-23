@@ -42,6 +42,7 @@
     <button id="voicefile" title="音声ファイルを選ぶと、再生しながら口パク(もう 1 回押すと止まる)">音声ファイルで口パク</button>
     <input id="voicefileInput" type="file" accept="audio/*,video/*" hidden>
     <button id="release">手動の値を解除</button>
+    <button id="fullscreen" title="パネルを隠して画面いっぱいに映す(F キーでも。戻る時は F か Esc)">全画面 (F)</button>
   </div>
   <div class="btns" id="costumes"></div>
   <div class="btns" id="exprs"></div>
@@ -224,7 +225,13 @@ for (const [g, label] of ACTS) {
   exprBox.appendChild(b);
 }
 if (exprNames.length < 2 && !GESTURES.length && !ACTS.length) exprBox.remove();
+// 全画面(じゅん「フルスクリーンもつくって」2026-11-23): パネルを隠して、画面いっぱいに映す。ボタンか F キー。戻る時は F か Esc
+const fsOn = () => !!document.fullscreenElement;
+const toggleFs = () => { if (fsOn()) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+document.getElementById('fullscreen').onclick = toggleFs;
+document.addEventListener('fullscreenchange', () => { document.body.classList.toggle('bare', fsOn() || bare); dispatchEvent(new Event('resize')); });
 addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) toggleFs();
   const i = e.key === '-' ? 10 : +e.key;
   if ((e.key === '-' || (e.key >= '0' && e.key <= '9')) && i < exprNames.length) puppet.setExpression(exprNames[i]);
   const gk = GESTURES.find(([, , key]) => key === e.key.toLowerCase());
