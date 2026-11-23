@@ -1,0 +1,15 @@
+Create a SET of 3 images using ONLY your built-in image_gen tool, one image_gen call per image, in this order. Each one is an EDIT of the attached image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+The attached image (1024x1024) shows an anime girl, front view, head to waist, with very long wavy blonde hair, a braid and a black-and-cyan ribbon on the viewer's right side of her head.
+
+EDIT (all three images): change ONLY how wavy the long hair is. The long hair (the back hair behind her and the two long locks hanging in front of her shoulders) must be STRAIGHT and smooth from the roots down, and curl ONLY near the tips. Same hair length, same hair volume and overall silhouette width as now, same blonde color, same shading style and thin brown line art.
+ 1. Tips only, subtle: the hair hangs straight almost all the way; only the last 10-15% of the length curls gently inward.
+ 2. Tips, loose curls: straight down to about chest level; the last 25-30% of the length forms loose, soft curls.
+ 3. Tips, bouncy curls: straight down to about chest level; the last 25-30% forms bigger, rounder, bouncy curls (ringlet-like), clearly curled but neat.
+
+KEEP (pixel-identical in all three): her face, eyes, the bangs and the short side hair framing the face, the braid, the ribbon, her clothes, her pose, the exact framing, scale and position, and the background. Only the long hair below the chin level changes.
+No text, no labels, no watermark.
+
+When finished, print done.
