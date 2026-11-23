@@ -41,6 +41,8 @@ export const HUMAN_DEFAULTS = {
   },
   acts: {
     every: [8, 18],               // 仕草の間隔(秒)
+    // 予備動作(ため): 本番の前に、逆向きへ小さく動く(じゅん「予備動作なさすぎ」2026-11-23)。antic = 量の倍率(0 で無し)。秒は仕草ごと
+    antic: 1,
     // 出やすさ。微笑み(smile・tiltSmile)は既定では出さない: 何も無いのに急に にこっ とするのは謎(じゅん 2026-11-23)。きっかけ(話しかけられた等)がある時に外から出す物
     list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0 },
     // 体も一緒に動かす(じゅん「体の動きもしっかりね」2026-11-23): bodyZ = 体の傾き・bodyX = 体の向き・bodyY = 反る +/かがむ −
@@ -52,7 +54,7 @@ export const HUMAN_DEFAULTS = {
     // 口は小さく「うーん」(mouth = 開き・vowel = 口の形)
     think: { gaze: [0.9, 0.8], z: 0.42, headX: 0.22, headY: 0.16, bodyZ: 0.38, bodyX: 0.3, bodyY: 0.15, recenter: 0.1, mouth: 0.22, vowel: 'u', hold: [2.4, 3.8], nod: -0.16 },
     // あくび: 息を吸いながら顔が上がり、口が大きく開いて目が閉じる → 口が閉じて、しばらく眠そうな目(sleepy の表情)→ 元へ
-    yawn: { vowel: 'yawn', open: 1, in: 0.9, hold: 1.2, headY: 0.3, bodyY: 0.6, bodyZ: 0.25, slump: 0.4, sleepy: 'yawn', sleepyHold: 1.6 },      // vowel yawn = あくびの口の形(mouthParts.geom.yawn)・sleepy yawn = 眠そうな目 + 目じりの涙の粒(表情 yawn)。どちらもスプライトシートから
+    yawn: { vowel: 'yawn', open: 1, in: 2.0, hold: 0.9, out: 1.5, headY: 0.55, down: 0.2, bodyY: 0.6, bodyZ: 0.25, slump: 0.4, sleepy: 'yawn', sleepyHold: 1.6 },      // vowel yawn = あくびの口の形(mouthParts.geom.yawn)・sleepy yawn = 眠そうな目 + 目じりの涙の粒(表情 yawn)。どちらもスプライトシートから
   },
 };
 
@@ -131,11 +133,25 @@ export class Human {
     } else if (name === 'yawn') {
       const Y = A.yawn, t1 = Y.in, t2 = Y.in + Y.hold;
       this.vowel = Y.vowel;
-      const zs = this.rand() < 0.5 ? -1 : 1;
-      keys.push([0, { mouth: Y.open, y: Y.headY, by: Y.bodyY, bz: zs * Y.bodyZ, br: 1 }], [t1 * 0.45, { lid: 0 }], [t1, { expr: Y.sleepy }],
-        [t2, { mouth: 0, y: -0.4 * Y.headY, by: -Y.slump, bz: 0, br: 0 }], [t2 + 0.45, { lid: 1 }], [t2 + 1.0, { y: 0, by: 0 }],
-        [t2 + 0.45 + Y.sleepyHold, { expr: null, blink: true }]);
-      dur = t2 + 0.45 + Y.sleepyHold + 0.6;
+      // ゆっくり口を開けながら上を向いていき、口を閉じながら下を向いていく(じゅん 2026-11-23)。口と首と体を、同じ時間をかけて一緒に動かす
+      const zs = this.rand() < 0.5 ? -1 : 1, n = 10, ez = (u) => u * u * (3 - 2 * u);
+      for (let q = 1; q <= n; q++) { const u = ez(q / n); keys.push([t1 * q / n - t1 / n, { mouth: Y.open * u, y: Y.headY * u, by: Y.bodyY * u, bz: zs * Y.bodyZ * u, br: u }]); }
+      keys.push([t1 * 0.6, { lid: 0 }], [t1, { expr: Y.sleepy }]);
+      for (let q = 1; q <= n; q++) { const u = 1 - ez(q / n), d = 1 - u; keys.push([t2 + Y.out * q / n - Y.out / n, { mouth: Y.open * u, y: Y.headY * u - Y.down * d, by: Y.bodyY * u - Y.slump * d, bz: zs * Y.bodyZ * u, br: u }]); }
+      const t3 = t2 + Y.out;
+      keys.push([t3 + 0.15, { lid: 1 }], [t3 + 0.7, { y: 0, by: 0 }], [t3 + Y.sleepyHold, { expr: null, blink: true }]);
+      dur = t3 + Y.sleepyHold + 0.6;
+    }
+    // 予備動作: 本番のキーを後ろへずらし、最初に「ため」を入れる
+    const k = A.antic ?? 1;
+    if (k > 0) {
+      let a0 = 0, ant = null;
+      if (name === 'tilt' || name === 'tiltSmile') { a0 = 0.32; ant = { z: -0.3 * tiltDir * A.tilt.z * k, bz: -0.3 * tiltDir * A.tilt.bodyZ * k, blink: true }; }
+      else if (name === 'nod') { a0 = 0.2; ant = { y: 0.08 * k, by: 0.06 * k }; }
+      else if (name === 'think') { a0 = 0.45; ant = { g: [0, -0.35 * k], y: -0.1 * k, by: -0.1 * k, blink: true }; }          // いったん目を伏せてから、斜め上へ
+      else if (name === 'sigh') { a0 = 0.45; ant = { by: -0.18 * k, y: -0.07 * k }; }
+      else if (name === 'yawn') { a0 = 0.8; ant = { lid: 0.5, y: -0.12 * k, by: -0.2 * k, mouth: 0.1 }; }          // まぶたが重くなって少しうつむき、口がゆるむ → 吸い上げる
+      if (ant) { for (const q of keys) q[0] += a0; if (keys[0][1].blink && ant.blink) delete keys[0][1].blink; keys.unshift([0, ant]); dur += a0; }
     }
     keys.sort((a, b) => a[0] - b[0]);
     this.actName = name === 'tiltSmile' ? 'tilt' : name; this.actKeys = keys; this.actT0 = t; this.actDur = dur; this.actI = 0;

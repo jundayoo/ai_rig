@@ -195,3 +195,40 @@ test('体もしっかり動く: あくびは反って(0.4 以上)から前へ抜
     assert.ok(mx >= 0.2, `${name} の体の傾き ${mx.toFixed(2)}`);
   }
 });
+
+test('予備動作: かしげは、本番の前に逆向きへ小さく動く。あくびは、口が開く前に少しうつむいて目が重くなる', () => {
+  const R = run(600, 5, { pose: { hold: [9999, 9999] } });          // 姿勢の移り変わりを止めて、仕草だけを見る
+  const starts = (name) => { const o = []; for (let i = 1; i < R.length; i++) if (R[i].act === name && R[i - 1].act !== name) o.push(i); return o; };
+  for (const i of starts('tilt')) {
+    const z0 = R[i - 1].headZ; let peak = 0;
+    for (let j = i; j < i + 120; j++) if (Math.abs(R[j].headZ - z0) > Math.abs(peak)) peak = R[j].headZ - z0;
+    let ant = 0; for (let j = i; j < i + 24; j++) ant = Math.max(ant, -(R[j].headZ - z0) * Math.sign(peak));
+    assert.ok(ant >= 0.02, `ため ${ant.toFixed(3)}(本番 ${peak.toFixed(2)})`);
+  }
+  for (const i of starts('yawn')) {
+    const y0 = R[i - 1].headY; let dip = 0, lid = 1;
+    for (let j = i; j < i + 42; j++) { dip = Math.min(dip, R[j].headY - y0); lid = Math.min(lid, R[j].lid); assert.ok(R[j].mouth < 0.35, `ための間に口が開いた ${R[j].mouth.toFixed(2)}`); }
+    assert.ok(dip <= -0.05, `うつむき ${dip.toFixed(3)}`); assert.ok(lid <= 0.7, `まぶた ${lid.toFixed(2)}`);
+    let up = 0; for (let j = i; j < i + 240; j++) up = Math.max(up, R[j].headY - y0);
+    assert.ok(up >= 0.4, `上を向く量 ${up.toFixed(2)}`);
+  }
+});
+
+test('あくび: 口を開けながら上を向き、口を閉じながら下を向く(口と首が半分になる時刻の差 0.3 秒以内・開くのに 1 秒以上)', () => {
+  const R = run(600, 5, { pose: { hold: [9999, 9999] } });
+  let n = 0;
+  for (let i = 1; i < R.length; i++) {
+    if (!(R[i].act === 'yawn' && R[i - 1].act !== 'yawn')) continue;
+    let j = i; while (j < R.length && R[j].act === 'yawn') j++;
+    const seg = R.slice(i, j), y0 = R[i - 1].headY, mo = Math.max(...seg.map((r) => r.mouth)), hy = Math.max(...seg.map((r) => r.headY - y0));
+    const pk = seg.findIndex((r) => r.mouth >= mo * 0.98);
+    const tm = seg.find((r) => r.mouth >= 0.5 * mo).t, th = seg.find((r) => r.headY - y0 >= 0.5 * hy).t;
+    assert.ok(Math.abs(tm - th) <= 0.3, `開く時 口 ${tm.toFixed(2)} 首 ${th.toFixed(2)}`);
+    const t10 = seg.find((r) => r.mouth >= 0.15 * mo).t, t90 = seg.find((r) => r.mouth >= 0.9 * mo).t;
+    assert.ok(t90 - t10 >= 1, `開く時間 ${(t90 - t10).toFixed(2)}`);
+    const after = seg.slice(pk), tm2 = after.find((r) => r.mouth <= 0.5 * mo).t, th2 = after.find((r) => r.headY - y0 <= 0.5 * hy).t;
+    assert.ok(Math.abs(tm2 - th2) <= 0.3, `閉じる時 口 ${tm2.toFixed(2)} 首 ${th2.toFixed(2)}`);
+    n++;
+  }
+  assert.ok(n >= 1);
+});
