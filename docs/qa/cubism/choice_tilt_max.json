@@ -1,0 +1,67 @@
+{
+ "size": 560,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "A 今のまま(7 度)",
+   "rev": null,
+   "js": "p.view=[60,0,840,840];"
+  },
+  {
+   "label": "B 11 度",
+   "rev": null,
+   "js": "p.view=[60,0,840,840];p.rig.head.angleZ.deg=11;p._buildKf();"
+  },
+  {
+   "label": "C 15 度",
+   "rev": null,
+   "js": "p.view=[60,0,840,840];p.rig.head.angleZ.deg=15;p._buildKf();"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "正面 → 右へかしげる(いっぱいまで)",
+   "set": {
+    "angleZ": "clamp((t-0.8)*1.5,0,1)"
+   }
+  },
+  {
+   "t": 3,
+   "say": "左へかしげる(いっぱいまで)",
+   "set": {
+    "angleZ": "clamp(1-(t-3)*1.5,-1,1)"
+   }
+  },
+  {
+   "t": 6,
+   "say": "右 ↔ 左",
+   "set": {
+    "angleZ": "-cos((t-6)*2.6)"
+   }
+  },
+  {
+   "t": 11,
+   "say": "マウス追従: 右上の角(かしげ込み)",
+   "auto": true,
+   "look": [
+    1,
+    1
+   ]
+  },
+  {
+   "t": 13.5,
+   "say": "マウス追従: 左上の角",
+   "auto": true,
+   "look": [
+    -1,
+    1
+   ]
+  },
+  {
+   "t": 16,
+   "end": true
+  }
+ ]
+}
