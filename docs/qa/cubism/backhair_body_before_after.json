@@ -1,0 +1,64 @@
+{
+ "size": 640,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "前(後ろ髪が体について行かない)",
+   "rev": null,
+   "js": ""
+  },
+  {
+   "label": "今(後ろ髪も体の左右・前後の子)",
+   "rev": null,
+   "js": "{const L=p.byName['back hair'];L.cfg.glue='body';L.cfg._glue=p.kf.byName['body'];}"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "正面",
+   "set": {
+    "bodyX": 0,
+    "bodyY": 0
+   }
+  },
+  {
+   "t": 1.0,
+   "say": "体を左右に向ける",
+   "set": {
+    "bodyX": "sin((t-1.0)*2*pi/2.5)"
+   }
+  },
+  {
+   "t": 6.0,
+   "say": "体を前後に傾ける",
+   "set": {
+    "bodyX": 0,
+    "bodyY": "sin((t-6.0)*2*pi/2)"
+   }
+  },
+  {
+   "t": 10.0,
+   "say": "体をぐるっと回す",
+   "set": {
+    "bodyX": "sin((t-10.0)*2*pi/4)",
+    "bodyY": "cos((t-10.0)*2*pi/4)"
+   }
+  },
+  {
+   "t": 14.0,
+   "say": "正面へ戻る",
+   "set": {
+    "bodyX": 0,
+    "bodyY": 0
+   }
+  },
+  {
+   "t": 15.0,
+   "say": null,
+   "end": true
+  }
+ ],
+ "stillsAt": []
+}
