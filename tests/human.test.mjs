@@ -120,7 +120,9 @@ test('小さな仕草: 8〜18 秒おきに出て、全部の種類が出る。�
   for (let i = 1; i < R.length; i++) if (R[i].act && R[i].act !== R[i - 1].act) starts.push(i);
   assert.ok(starts.length >= 600 / 18 * 0.6 && starts.length <= 600 / 8, `仕草 ${starts.length} 回`);
   const kinds = new Set(starts.map((i) => R[i].act));
-  for (const k of ['tilt', 'nod', 'smile', 'sigh']) assert.ok(kinds.has(k), `${k} が出ない(出た物: ${[...kinds]})`);
+  for (const k of ['tilt', 'nod', 'sigh']) assert.ok(kinds.has(k), `${k} が出ない(出た物: ${[...kinds]})`);
+  assert.ok(!kinds.has('smile'), '急な微笑みは既定では出さない(じゅん「急なほほえみは謎やなw」)');
+  for (const r of R) assert.ok(!r.expr, `表情が勝手に出た @${r.t}`);
   // かしげ: 首のかしげ(headZ)が 0.3 以上変わる
   for (const i of starts.filter((j) => R[j].act === 'tilt')) {
     const z0 = R[i - 1].headZ; let mx = 0;
@@ -133,11 +135,6 @@ test('小さな仕草: 8〜18 秒おきに出て、全部の種類が出る。�
     for (let j = i; j < i + 60; j++) mn = Math.min(mn, R[j].headY - y0);
     assert.ok(mn <= -0.12, `うなずきの量 ${mn.toFixed(2)}`);
   }
-  // 微笑み: 表情 smile が 1〜3 秒
-  let on = null; const durs = [];
-  for (const r of R) { if (r.expr && on == null) on = r.t; else if (!r.expr && on != null) { durs.push(r.t - on); on = null; } }
-  assert.ok(durs.length >= 3);
-  for (const d of durs) assert.ok(d >= 1 && d <= 3, `微笑みの長さ ${d.toFixed(2)}`);
 });
 
 test('仕草の間は、よそ見をしない', () => {
@@ -148,4 +145,12 @@ test('マウス追従の間(busy)は、よそ見も仕草も出さず、終わ�
   const rows = run(120, 7, {}, (t) => t >= 30 && t < 90);
   for (const r of rows) if (r.t >= 31 && r.t < 90) { assert.equal(r.mode, 'cam'); assert.ok(!r.act, `仕草 @${r.t}`); assert.ok(!r.expr); assert.ok(!r.blink); }
   assert.ok(rows.some((r) => r.t > 92 && r.mode === 'away'), '追従の後によそ見が戻る');
+});
+
+test('微笑みは、設定で出やすさを入れた時だけ出る(1〜3 秒)', () => {
+  const rows = run(600, 5, { acts: { list: { smile: 2 } } });
+  let on = null; const durs = [];
+  for (const r of rows) { if (r.expr && on == null) on = r.t; else if (!r.expr && on != null) { durs.push(r.t - on); on = null; } }
+  assert.ok(durs.length >= 3);
+  for (const d of durs) assert.ok(d >= 1 && d <= 3, `微笑みの長さ ${d.toFixed(2)}`);
 });
