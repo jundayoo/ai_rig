@@ -292,6 +292,8 @@ export class Puppet {
       }
       for (const name of MO.base || []) if (this.byName[name]) this.byName[name].cfg.morphBase = true;
     }
+    // まぶたのデフォーマ(rig.json の eyes.lid。F61): 層ごとの役(upper 上まつげ・lower 下まつげ・white 白目・iris 黒目)
+    if (rig.eyes?.lid && rig.eyes.lid.on !== false) for (const [part, names] of Object.entries(rig.eyes.lid.parts)) for (const name of names) if (this.byName[name]) this.byName[name].cfg.lid = part;
     for (const [name, cfg] of Object.entries(rig.drops || {})) if (this.byName[name] && cfg.pivots) this.byName[name].cfg.drop = name;      // しずく(涙の粒)の層
     this.reset(opts.seed ?? 1);
   }
@@ -1545,6 +1547,20 @@ export class Puppet {
     if (S.swayPx && !(c._tree && !c.arm) && !(c._kf && this.kf.full && !S.legacy)) { const B = this.rig.body.sway; out[0] += S.swayPx * Math.max(0, (B.bottomY - out[1]) / (B.bottomY - B.headY)); }
     return out;
   }
+  // まぶたの線(eyes.lid): その列 x・開き s(0〜1)での、開いた上の線 T・下の線 B・今の上まぶた U・今の下まぶた L
+  _lid(x, s) {
+    const D = this.rig.eyes.lid, g = this._lidG || (this._lidG = { T: 0, B: 0, U: 0, L: 0, W: 1 });
+    const f = clamp((x - D.x0) / D.dx, 0, D.T.length - 1), i = Math.min(D.T.length - 2, Math.floor(f)), t = f - i;
+    const T = D.T[i] + (D.T[i + 1] - D.T[i]) * t, B = D.B[i] + (D.B[i + 1] - D.B[i]) * t, C = D.C[i] + (D.C[i + 1] - D.C[i]) * t;
+    const su = D.upper ? Math.pow(s, D.upper) : s, sl = smooth(0, D.lower ?? 0.5, s);      // 上まぶたの下り方・下まぶたが動き出す開き
+    g.T = T; g.B = B; g.U = C + (T - C) * su; g.L = C + (B - C) * sl; g.W = D.W ? D.W[i] + (D.W[i + 1] - D.W[i]) * t : 1;      // W = その列に白目があるか(0〜1)
+    return g;
+  }
+  // 黒目を白目で切り抜く時の、白目の元の絵での高さ(白目の動かし方の逆。まぶたの外なら白目の絵の外 = 消える)
+  _lidMaskY(x, y, s) {
+    const g = this._lid(x, s);
+    return g.L > g.U + 0.05 ? g.T + (y - g.U) / (g.L - g.U) * (g.B - g.T) : g.T - 99;
+  }
   _deformPointBase(x, y, c, S, out) {
     const r = this.rig, mx0 = x, my0 = y;
     // 部品ごとの動き(元の位置の座標で)
@@ -1553,7 +1569,18 @@ export class Puppet {
       const s = x >= E.sideSplitX ? S.eyeScaleL : S.eyeScaleR;
       if (c.iris) { this._irisLocal(x, y, S, out, c); x = out[0]; y = out[1]; }
       // 表情の目の中の黒目(exprEyes)は、その表情の白目と同じに: 白目が縮む層(eye: true)なら一緒に縮み、縮まない絵なら縮めない
-      if (!(c.iris && S.xe && !S.xe.sq)) y = E.lineY + (y - E.lineY) * s;
+      if (c.lid && !S.xe) {
+        // まぶたのデフォーマ(eyes.lid。F61): 縦に潰さない。上まぶたの線は 開いた線 T → 閉じ目の線 C へ列ごとに下り、上まつげはその分だけ下がる(太さはそのまま)。
+        // 白目は上下のまぶたの間に収まり、黒目は動かさずに白目で隠れる(切り抜きの座標は _lidMaskY)。下まぶたは終わりの方で少し上がる
+        const g = this._lid(x, s);
+        if (c.lid === 'upper') {
+          // 上の線から band px 下までは、絵の形のまま線と一緒に下がる(まつげの帯。絵が崩れない)。それより下(目じりの縦の所)は、下まぶたとの間に収める(下へ飛び出さない)
+          const yr = g.T + (E.lid.band ?? 8), top = yr + g.U - g.T;
+          y = y <= yr ? y + g.U - g.T : g.B > yr + 1 ? top + (y - yr) / (g.B - yr) * Math.max(0, g.L - top) : top;
+        }
+        else if (c.lid === 'lower') y += g.L - g.B;
+        else if (c.lid === 'white') y = g.B > g.T + 0.01 ? g.U + (y - g.T) / (g.B - g.T) * (g.L - g.U) : g.U;
+      } else if (!(c.iris && S.xe && !S.xe.sq)) y = E.lineY + (y - E.lineY) * s;
       // まつげのゆれ(irisFx.sway.lash): 黒目の層より外(まつげ・白目)の、目の線より上を、真ん中 / 両端でずらす。目じりを大きく
       const LW = S.sw?.lash;
       if (LW && !c.iris) {
@@ -1931,7 +1958,7 @@ export class Puppet {
       if (c.clip && !L.crest) { L.crest = new Float32Array(rest.length); L.bClip = gl.createBuffer(); }
       for (let k = 0; k < rest.length; k += 2) {
         this._irisLocal(rest[k], rest[k + 1], S, tmp, c);
-        L.mrest[k] = tmp[0]; L.mrest[k + 1] = tmp[1];
+        L.mrest[k] = tmp[0]; L.mrest[k + 1] = c.lid && !S.xe ? this._lidMaskY(tmp[0], tmp[1], tmp[0] >= this.rig.eyes.sideSplitX ? S.eyeScaleL : S.eyeScaleR) : tmp[1];
         if (L.crest) { L.crest[k] = tmp[2]; L.crest[k + 1] = tmp[3]; }
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, L.bMask);
@@ -2018,7 +2045,7 @@ export class Puppet {
     let a = L.meta.opacity ?? 1;
     if (c.patch) {
       const o = c.patch === 'eyeL' ? v.eyeOpenL : c.patch === 'eyeR' ? v.eyeOpenR : v.mouthOpen;
-      const f = c.patch === 'mouth' ? M.patchFade : E.patchFade;
+      const f = c.patch === 'mouth' ? M.patchFade : (E.lid && E.lid.on !== false && E.lid.patchFade) || E.patchFade;
       return a * (1 - smooth(f[0], f[1], o));
     }
     if (!L.meta.visible) return 0;
@@ -2027,7 +2054,8 @@ export class Puppet {
       const cx = L.meta.x + L.meta.w / 2;
       const o = cx >= E.sideSplitX ? v.eyeOpenL : v.eyeOpenR;
       const oo = L.meta.w > 200 ? Math.max(v.eyeOpenL, v.eyeOpenR) : o;
-      a *= smooth(E.eyeFade[0], E.eyeFade[1], oo);
+      const ef = (c.lid && E.lid.eyeFade) || E.eyeFade;
+      a *= smooth(ef[0], ef[1], oo);
     }
     if (c.mouth) a *= smooth(M.mouthFade[0], M.mouthFade[1], v.mouthOpen);
     // 手の差し替え(F39): 下ろした手・開いた手・ピースのうち、armR_hand / armL_hand の値に合う物だけ出す
