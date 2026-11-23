@@ -421,7 +421,8 @@ export class Puppet {
     let a = [0, hw0, 0, 0], b = R[0];
     for (const r of R) { b = r; if (o <= r[0]) break; a = r; }
     const t = b[0] > a[0] ? clamp((o - a[0]) / (b[0] - a[0]), 0, 1) : 1;
-    return [lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t), P.teeth?.[k] ?? 1];
+    const tf = P.teethFrom?.[k];      // teethFrom.<形> = 歯を出し始める開き(小さく開いている間は歯を出さない。あくび)
+    return [lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t), (P.teeth?.[k] ?? 1) * (tf != null ? smooth(tf, tf + 0.2, o) : 1)];
   }
   _mpBase(u, m) { return m.hy + (this._mpCurve(m.curve, u) - m.hy) * m.kb; }      // 付け根の線(閉じた口の線の形 = 表情の口ではその表情の形。開くほど平らに)
   _mpPoint(x, y, part, m, out) {
