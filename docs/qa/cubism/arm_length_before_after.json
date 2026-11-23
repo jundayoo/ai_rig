@@ -1,0 +1,53 @@
+{
+ "size": 560,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "前(腕が長い・曲げると前腕が縮む)",
+   "rev": "94ec26b~3",
+   "js": "p.view=[-300,60,1560,1560];"
+  },
+  {
+   "label": "今(腕全体を 2 割短く・前腕は縮めない)",
+   "rev": null,
+   "js": "p.view=[-300,60,1560,1560];"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "腕を横へ上げる",
+   "set": {
+    "armR_shoulder": "clamp((t-0.5)*45,0,70)",
+    "armL_shoulder": "clamp((t-0.5)*45,0,70)"
+   }
+  },
+  {
+   "t": 3,
+   "say": "肘を曲げる",
+   "set": {
+    "armR_shoulder": 70,
+    "armL_shoulder": 70,
+    "armR_elbow": "clamp((t-3)*60,0,110)",
+    "armL_elbow": "clamp((t-3)*60,0,110)",
+    "armR_hand": 1,
+    "armL_hand": 1
+   }
+  },
+  {
+   "t": 6,
+   "say": "下ろす",
+   "set": {
+    "armR_shoulder": "clamp(70-(t-6)*45,0,70)",
+    "armL_shoulder": "clamp(70-(t-6)*45,0,70)",
+    "armR_elbow": "clamp(110-(t-6)*70,0,110)",
+    "armL_elbow": "clamp(110-(t-6)*70,0,110)"
+   }
+  },
+  {
+   "t": 9,
+   "end": true
+  }
+ ]
+}

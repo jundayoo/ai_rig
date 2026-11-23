@@ -104,6 +104,9 @@ export function armPoint(x, y, seg, J, ang, out) {
   // J.bend(道具 kf_arms.py bend が肘を曲げた見本から測って書く): 肘の角度ごとの short・lift。肘を曲げると自動で足す
   //   (人の腕は、肘を曲げると前腕が手前へ来る。足さないと、前腕が真横へ大きく振れて、見本と合わない・画面の外へ出る)
   let sh = ang.short || 0, lf = ang.lift || 0;
+  // J.shorten { upper, fore }(0〜1): 腕そのものを短くする割合(いつも効く。F39。描き足した腕が体に対して約 2 割長かった)。上腕は肩 → 肘の向きに、前腕は肘 → 手首の向きに縮める
+  // from [a0, a1](度): 腕を下ろした姿(元の絵。じゅんの OK 済みの見た目)は変えない。肩か肘を a0 → a1 度動かす間に、短くする量を 0 → 全部 へ
+  if (J.shorten) { const F = J.shorten.from, k = F ? sstep(F[0], F[1], Math.max(Math.abs(ang.shoulder), Math.abs(ang.elbow))) : 1; sh += (J.shorten.fore || 0) * k; lf += (J.shorten.upper || 0) * k; }
   if (J.bend) { const e = Math.abs(ang.elbow); sh = Math.min(0.85, sh + at(J.bend.angle, J.bend.short, e)); lf = Math.min(0.7, lf + at(J.bend.angle, J.bend.lift, e)); }
   const gx = J.elbow[0] - J.shoulder[0], gy = J.elbow[1] - J.shoulder[1];                         // 上腕の軸(肩 → 肘)
   const au = seg === 'hand' ? 1 : Math.min(1, Math.max(0, ((p[0] - J.shoulder[0]) * gx + (p[1] - J.shoulder[1]) * gy) / (gx * gx + gy * gy)));
