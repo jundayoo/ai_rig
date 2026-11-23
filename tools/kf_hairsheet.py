@@ -206,10 +206,13 @@ def add(args):
         for l in lay:
             if l["name"] == n: l["visible"] = False
     rig["springs"].update(place.get("springs", {})); rig["roles"].update(place.get("roles", {}))
+    if place.get("fluff"): rig["fluff"] = place["fluff"]; rig["_fluffDoc"] = place.get("_fluffDoc", "")
     rig["_hairSheetDoc"] = (f"髪は、じゅんの髪パーツ分解の絵から作った(F50。tools/kf_hairsheet.py add。source/hair_sheet/{args.name}/)。部品ごとの 倍率・位置 は place.json。"
                             "front long-l / -r = 前に垂れる左右の束(後ろ髪と同じデフォーマ・体について行く)、braid = 編み込み、ribbon = リボン(前髪と同じデフォーマ)。hair top(頭頂の髪)は、前髪の部品が頭頂まであるので見えなくしてある")
     txt = (MODEL / "model.json").read_text(); _dump(MODEL / "model.json", model, 1 if txt.startswith("{\n \"") else 2); _dump(MODEL / "rig.json", rig, 1)
-    print(f"書いた: models/{kf_model.NAME}/(層 {len(place['order'])} 枚・model.json・cubism.json・keyforms.src.json・rig.json)"); return 0
+    print(f"書いた: models/{kf_model.NAME}/(層 {len(place['order'])} 枚・model.json・cubism.json・keyforms.src.json・rig.json)")
+    # 入れた後に、デフォーマの親子の木を必ず出す(じゅん「デフォーマやるときは、まず親子デフォーマを確認してからやって」): 親・体の側の親(グルー)・親の箱からのはみ出しを見る
+    print("\n--- デフォーマの親子(入れた後。親の箱からのはみ出し・グルーの親を見る)---"); import kf_tool; kf_tool.tree(); return 0
 
 
 def ref_hair(D):

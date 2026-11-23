@@ -498,6 +498,52 @@ export class Puppet {
     if (H) step(Q, H.follow ?? 1, H.hz ?? L.hz, H.zeta ?? L.zeta); else { Q.x = Q.y = Q.vx = Q.vy = 0; }
     this._swayStep(dt);
     this._dropsStep(dt);
+    this._fluffStep(dt);
+  }
+  // ---- 髪のふわふわ(rig.json の fluff.<層>。F56。じゅん「後ろ髪がペラっぺらやなー / 髪の毛巻いてふわふわしてるのに固定されちゃってるから違和感ある」。無ければ今までどおり) ----
+  // 今までの揺れ(springs)は、層を 1 枚の板として横にずらす(同じ高さの髪は全部同じだけ動く)= ペラペラに見える。層を横に bands 本の束に分けて、束ごとに少しずつ違う動きを足す。
+  //   x [左, 右]・bands = 束の数(束の真ん中の間は、なめらかにつなぐ)、y [動き始めの高さ, 毛先の高さ]・exp = 毛先ほど大きく(高さの割合 ^ exp)
+  //   idle { px, py, speed } = じっとしていても、束ごとに別々にゆらゆら(横 px・縦 py。毛先での量)。自動の動き(auto)の時だけ
+  //   follow { hz [遅い束, 速い束], zeta, gain } = 揺れた時、束ごとに違う速さのばねで後を追う(行き過ぎ・遅れが束ごとにずれる)。追う相手 = その束の所の、今までの揺れ(springMix の毛先の量)。止まれば 0
+  //   bounce { hz, zeta, gain, max, in { angleY, bodyY, breath, angleZ } } = 毛先の縦のはずみ(巻いた毛先がぽよんと上下する): 入力(値 × 重み px)をばねが追い、遅れ(ばね − 入力)× gain を縦に足す。束ごとに速さを少しずらす
+  _fluffStep(dt) {
+    const F = this.rig.fluff;
+    if (!F) { this._fluff = null; return; }
+    const Z = this._fluff || (this._fluff = {}), v = this.values, n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+    for (const name in F) {
+      const c = F[name], L = this.byName[name];
+      if (!L) continue;
+      const B = c.bands, st = Z[name] || (Z[name] = Array.from({ length: B }, (_, i) => ({ q: null, v: 0, e: 0, bq: null, bv: 0, be: 0, ix: 0, iy: 0, r: ((i * 0.6180339887 + (c.seed || 0) * 0.137) % 1) })));
+      const mx = L.cfg.springMix, sl = mx ? this.springs[mx.left] : (L.cfg.spring ? this.springs[L.cfg.spring] : null), sr = mx ? this.springs[mx.right] : sl;
+      const I = c.bounce?.in || {}, uy = (I.angleY || 0) * v.angleY + (I.bodyY || 0) * (v.bodyY || 0) + (I.breath || 0) * v.breath + (I.angleZ || 0) * Math.abs(v.angleZ);
+      for (let i = 0; i < B; i++) {
+        const s = st[i], bx = lerp(c.x[0], c.x[1], (i + 0.5) / B);
+        const tgt = sl ? (mx ? lerp(sl.out, sr.out, smooth(mx.x[0], mx.x[1], bx)) : sl.out) : 0;
+        if (s.q == null) { s.q = tgt; s.bq = uy; }      // 作った直後: 入力の値から始める(揺れない)
+        const fo = c.follow, bo = c.bounce;
+        const w1 = fo ? 2 * Math.PI * lerp(fo.hz[0], fo.hz[1], s.r) : 0, w2 = bo ? 2 * Math.PI * bo.hz * (0.85 + 0.3 * ((s.r * 7.3) % 1)) : 0;
+        for (let k = 0; k < n; k++) {
+          if (fo) { s.v += h * (w1 * w1 * (tgt - s.q) - 2 * fo.zeta * w1 * s.v); s.q += h * s.v; }
+          if (bo) { s.bv += h * (w2 * w2 * (uy - s.bq) - 2 * bo.zeta * w2 * s.bv); s.bq += h * s.bv; }
+        }
+        s.e = fo ? (s.q - tgt) * (fo.gain ?? 1) : 0;
+        s.be = bo ? clamp((s.bq - uy) * (bo.gain ?? 1), -(bo.max ?? 12), bo.max ?? 12) : 0;
+        const id = c.idle, t = this.time * (id?.speed ?? 0.5);
+        s.ix = id && this.auto ? (id.px || 0) * this.noiseHair(t + s.r * 97) : 0;
+        s.iy = id && this.auto ? (id.py || 0) * this.noiseHair(t * 1.3 + s.r * 53 + 11) : 0;
+      }
+    }
+  }
+  // ふわふわの層の、点 (x, y)(元の位置)に足す量。out に [dx, dy]
+  _fluffAt(name, x, y, out) {
+    const c = this.rig.fluff[name], st = this._fluff?.[name];
+    out[0] = out[1] = 0;
+    if (!st) return out;
+    const t = clamp((y - c.y[0]) / (c.y[1] - c.y[0]), 0, 1);
+    if (t <= 0) return out;
+    const k = Math.pow(t, c.exp ?? 1.5), B = c.bands, f = clamp((x - c.x[0]) / (c.x[1] - c.x[0]) * B - 0.5, 0, B - 1), i = Math.min(B - 2, Math.floor(f)), u = smooth(0, 1, f - i), a = st[Math.max(i, 0)], b = st[Math.min(i + 1, B - 1)];
+    out[0] = k * (lerp(a.e, b.e, u) + lerp(a.ix, b.ix, u)); out[1] = k * (lerp(a.be, b.be, u) + lerp(a.iy, b.iy, u));
+    return out;
   }
   // ---- しずくのプルプル(rig.json の drops.<層> { pivots, anchor, idle, jiggle, drip }。F48。無ければ動かない) ----
   // じゅん「涙もなんかもっといい感じにプルプルしたりできる?」。1 枚の層に粒がいくつあってもよい: pivots = 粒ごとの [真ん中 x, y, 半径 横, 縦](モデルの px)。
@@ -643,6 +689,7 @@ export class Puppet {
     this.blink = { next: lerp(A.blinkInterval[0], A.blinkInterval[1], rand()), t: -1 };
     this.gaze = { x: 0, y: 0, tx: 0, ty: 0, next: lerp(A.gaze.hold[0], A.gaze.hold[1], rand()) };
     this.follow = { active: false, tx: 0, ty: 0, x: 0, y: 0, ex: 0, ey: 0, idle: 0 };
+    this._fluff = null;
     this.springs = {};
     for (const [name, s] of Object.entries(this.rig.springs)) {
       this.springs[name] = { cfg: s, q: 0, v: 0, r: null, rv: 0, out: 0, phase: rand() * 100 };
@@ -1812,6 +1859,7 @@ export class Puppet {
     const sp = c.spring ? this.springs[c.spring] : null;
     // springMix: 左右のばねを x で混ぜる(後ろ髪の上と左右の房の継ぎ目を一緒に動かす)
     const mx = c.springMix ? [this.springs[c.springMix.left], this.springs[c.springMix.right]] : null;
+    const fl = this.rig.fluff && this.rig.fluff[L.name] && this._fluff;
     const swing = (s, y) => {
       const g = s.cfg;
       const t = clamp((y - g.rootY) / (g.tipY - g.rootY), 0, 1);
@@ -1831,6 +1879,7 @@ export class Puppet {
       this._deformPoint(x, y, c, S, tmp);
       if (sp) tmp[0] += swing(sp, y);
       if (mx) tmp[0] += lerp(swing(mx[0], y), swing(mx[1], y), smooth(c.springMix.x[0], c.springMix.x[1], x));
+      if (fl) { const d = this._fluffAt(L.name, x, y, this._fo || (this._fo = [0, 0])); tmp[0] += d[0]; tmp[1] += d[1]; }
       pos[k] = tmp[0]; pos[k + 1] = tmp[1];
     }
     const gl = this.gl;

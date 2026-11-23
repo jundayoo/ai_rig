@@ -1017,11 +1017,19 @@ def tree(src=None, quiet=False):
         if not layers: continue
         hw = max(float(info.head_w(l, np.array([info.meta[l]["y"]], float))[0]) for l in layers if l in info.meta)
         ch = chain_of(n); ok = head in ch or hw <= 0; allow = src.get("treeAllow", {}).get(n)
-        rows.append((n, " → ".join(reversed(ch)), hw, "OK" if ok else ("頭の子ではない(わざと: " + allow + ")" if allow else "外れ: 頭の下に無い")))
+        # 子のアートメッシュと、親の箱からのはみ出し(見えている層だけ。親がワープの時、はみ出した所は箱の端と同じ動きしかしない = 飾りが止まって見える。F52)
+        vis = {l["name"]: l for l in info.model["layers"] if l.get("visible", True)}; over = []
+        if D[n].get("type") != "rotation" and D[n].get("box"):
+            x0, y0, x1, y1 = D[n]["box"]
+            for l in layers:
+                if l not in vis: continue
+                m = vis[l]; o = [max(0, x0 - m["x"]), max(0, y0 - m["y"]), max(0, m["x"] + m["w"] - x1), max(0, m["y"] + m["h"] - y1)]
+                if max(o) > 0: over.append(f"{l} {o[0]:.0f} {o[1]:.0f} {o[2]:.0f} {o[3]:.0f}")
+        rows.append((n, " → ".join(reversed(ch)), hw, "OK" if ok else ("頭の子ではない(わざと: " + allow + ")" if allow else "外れ: 頭の下に無い"), "・".join(l for l in layers if l in vis) or "—", "、".join(over) or "なし"))
         if not ok and not allow: bad.append(n)
     if not quiet:
-        print(f"デフォーマの親子(頭の曲面 = {head})\n\n| デフォーマ | 親子(根 → 自分) | 頭について行く割合(部品の上の端) | 判定 |\n|---|---|---|---|")
-        for r in rows: print(f"| {r[0]} | {r[1]} | {r[2]:.2f} | {r[3]} |")
+        print(f"デフォーマの親子(頭の曲面 = {head})\n\n| デフォーマ | 親子(根 → 自分) | 頭について行く割合(部品の上の端) | 判定 | 子のアートメッシュ(見えている層) | 親の箱からのはみ出し px(左 上 右 下) |\n|---|---|---|---|---|---|")
+        for r in rows: print(f"| {r[0]} | {r[1]} | {r[2]:.2f} | {r[3]} | {r[4]} | {r[5]} |")
         body_tree(info, D)
     return bad
 
