@@ -1,0 +1,56 @@
+{
+ "size": 560,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "A 今のまま(横揺れなし)",
+   "rev": null,
+   "js": "p.view=[302,170,360,360];"
+  },
+  {
+   "label": "B 少しなびく(2px)",
+   "rev": null,
+   "js": "p.view=[302,170,360,360];p.rig.eyes.lashWave={on:true,px:2.2,hz:2.2,zeta:0.3,in:{angleX:1,bodyX:0.5,angleZ:0.5,blink:1},idle:{px:0.5,speed:0.6},tip:10,outer:1.8};"
+  },
+  {
+   "label": "C しっかりなびく(4px)",
+   "rev": null,
+   "js": "p.view=[302,170,360,360];p.rig.eyes.lashWave={on:true,px:4,hz:2.2,zeta:0.3,in:{angleX:1,bodyX:0.5,angleZ:0.5,blink:1},idle:{px:0.9,speed:0.6},tip:10,outer:1.8};"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "何もしていない(そよぎ・まばたき)",
+   "auto": true
+  },
+  {
+   "t": 6,
+   "say": "首を左右に振る",
+   "set": {
+    "angleX": "sin((t-6)*3.2)*0.9"
+   }
+  },
+  {
+   "t": 10,
+   "say": "首を速く振って止める",
+   "set": {
+    "angleX": "clamp(sin((t-10)*7),-1,1)*(1 if t<11.5 else 0)"
+   }
+  },
+  {
+   "t": 13,
+   "say": "まばたきを続ける",
+   "set": {
+    "angleX": 0,
+    "eyeOpenL": "abs(cos((t-13)*5))",
+    "eyeOpenR": "abs(cos((t-13)*5))"
+   }
+  },
+  {
+   "t": 16,
+   "end": true
+  }
+ ]
+}

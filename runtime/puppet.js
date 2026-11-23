@@ -504,6 +504,7 @@ export class Puppet {
     this._swayStep(dt);
     this._dropsStep(dt);
     this._fluffStep(dt);
+    this._lashStep(dt);
   }
   // ---- 髪のふわふわ(rig.json の fluff.<層>。F56。じゅん「後ろ髪がペラっぺらやなー / 髪の毛巻いてふわふわしてるのに固定されちゃってるから違和感ある」。無ければ今までどおり) ----
   // 今までの揺れ(springs)は、層を 1 枚の板として横にずらす(同じ高さの髪は全部同じだけ動く)= ペラペラに見える。層を横に bands 本の束に分けて、束ごとに少しずつ違う動きを足す。
@@ -511,6 +512,24 @@ export class Puppet {
   //   idle { px, py, speed } = じっとしていても、束ごとに別々にゆらゆら(横 px・縦 py。毛先での量)。自動の動き(auto)の時だけ
   //   follow { hz [遅い束, 速い束], zeta, gain } = 揺れた時、束ごとに違う速さのばねで後を追う(行き過ぎ・遅れが束ごとにずれる)。追う相手 = その束の所の、今までの揺れ(springMix の毛先の量)。止まれば 0
   //   bounce { hz, zeta, gain, max, in { angleY, bodyY, breath, angleZ } } = 毛先の縦のはずみ(巻いた毛先がぽよんと上下する): 入力(値 × 重み px)をばねが追い、遅れ(ばね − 入力)× gain を縦に足す。束ごとに速さを少しずらす
+  // まつげの横揺れ(rig.json の eyes.lashWave。F62。じゅん「まつげの横揺れがほしい 少しだけなびくみたいな」)
+  //   まつげの先(上の線より上)だけを、横へ少しずらす。量 = 首と体の横の動きに遅れてついて行く ばね(動いた向きと逆へなびいて、戻る)+ まばたきの勢い + じっとしている時のそよぎ
+  //   { px = いちばん先での最大の量, hz, zeta = ばね, in { angleX, bodyX, angleZ, blink } = 入力ごとの効き, idle { px, speed } = そよぎ, tip = 上の線から何 px 上で量がいっぱいになるか, outer = 目じり側の倍率 }
+  _lashStep(dt) {
+    const W = this.rig.eyes?.lashWave;
+    if (!W || W.on === false) { this._lash = null; return; }
+    const v = this.values, I = W.in || {};
+    const st = this._lash || (this._lash = { f: { x: 0, v: 0 }, t0: 0, b: { x: 0, v: 0 }, o0: 1, out: 0 });
+    const tgt = (I.angleX ?? 1) * v.angleX + (I.bodyX ?? 0.5) * v.bodyX + (I.angleZ ?? 0.5) * v.angleZ;
+    follow(st.f, tgt, W.hz ?? 2.2, W.zeta ?? 0.3, dt);
+    // まばたき: まぶたが動いた勢いで、先が外へ払われる
+    const o = (v.eyeOpenL + v.eyeOpenR) / 2;
+    follow(st.b, o, (W.hz ?? 2.2) * 1.6, W.zeta ?? 0.3, dt);
+    const idle = this.auto && W.idle ? (W.idle.px || 0) * this.noiseHair(this.time * (W.idle.speed ?? 0.5) + 311) : 0;
+    st.out = clamp((st.f.x - tgt) * (W.px ?? 2) * 2.5, -(W.px ?? 2), W.px ?? 2) + idle;
+    st.blink = clamp((st.b.x - o) * (I.blink ?? 1) * (W.px ?? 2) * 1.5, -(W.px ?? 2), W.px ?? 2);
+  }
+
   _fluffStep(dt) {
     const F = this.rig.fluff;
     if (!F) { this._fluff = null; return; }
@@ -1576,6 +1595,13 @@ export class Puppet {
         if (c.lid === 'upper') {
           // 上の線から band px 下までは、絵の形のまま線と一緒に下がる(まつげの帯。絵が崩れない)。それより下(目じりの縦の所)は、下まぶたとの間に収める(下へ飛び出さない)
           const yr = g.T + (E.lid.band ?? 8), top = yr + g.U - g.T;
+          // 横揺れ(eyes.lashWave): 上の線より上 = まつげの先ほど大きく、横へなびく。目じり側を大きく。まばたきの勢いは外へ払う向き
+          const LW = this._lash, WC = E.lashWave;
+          if (LW && WC) {
+            const R = mx0 >= E.sideSplitX, ctr = r.irisFx ? r.irisFx.centers[R ? 1 : 0][0] : (R ? 541 : 423);
+            const tipw = clamp((g.T + 1 - my0) / (WC.tip ?? 10), 0, 1), outer = (R ? mx0 > ctr : mx0 < ctr) ? (WC.outer ?? 1.6) : 1;
+            x += tipw * outer * (LW.out + LW.blink * (R ? 1 : -1));
+          }
           y = y <= yr ? y + g.U - g.T : g.B > yr + 1 ? top + (y - yr) / (g.B - yr) * Math.max(0, g.L - top) : top;
         }
         else if (c.lid === 'lower') y += g.L - g.B;
