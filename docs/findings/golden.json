@@ -3242,6 +3242,35 @@
     "subject": "作業ツリー(commit していない今のファイル)",
     "date": "2026-11-23"
    }
+  },
+  {
+   "id": "F65-ribbon-turn",
+   "finding": "F65",
+   "basis": "じゅん「いい感じ!」(8793 の実物。比べ動画 choice_ribbon_turn から B。2026-11-23)",
+   "what": "リボンが首を振った側で細くなる設定(ai6 の rig.json layers.ribbon.turnSquash: 付け根の x・正面での面の傾き・回る角度・付いている側)",
+   "measure": {
+    "kind": "json",
+    "file": "../ai6/rig.json",
+    "paths": [
+     "layers.ribbon.turnSquash.x",
+     "layers.ribbon.turnSquash.base",
+     "layers.ribbon.turnSquash.turn",
+     "layers.ribbon.turnSquash.side"
+    ]
+   },
+   "tol": 0.0,
+   "rel": 0.0,
+   "value": [
+    612.0,
+    25.0,
+    22.0,
+    1.0
+   ],
+   "recorded": {
+    "rev": "work",
+    "subject": "作業ツリー(commit していない今のファイル)",
+    "date": "2026-11-23"
+   }
   }
  ]
 }
