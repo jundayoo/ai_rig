@@ -488,11 +488,11 @@
    "deformer": "frontHair"
   },
   "front long-r": {
-   "deformer": "backHair",
+   "deformer": "frontHair",
    "body": true
   },
   "front long-l": {
-   "deformer": "backHair",
+   "deformer": "frontHair",
    "body": true
   },
   "back hair": {

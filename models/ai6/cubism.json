@@ -184,8 +184,8 @@
 "front hair":{"deformer":"frontHair"},
 "ribbon":{"deformer":"frontHair"},
 "braid":{"deformer":"frontHair"},
-"front long-r":{"deformer":"backHair","body":true},
-"front long-l":{"deformer":"backHair","body":true},
+"front long-r":{"deformer":"frontHair","body":true},
+"front long-l":{"deformer":"frontHair","body":true},
 "back hair":{"deformer":"backHair","body":true},
 "neck":{"deformer":"neck"},
 "hair top":{"deformer":"hairTop"}}}
