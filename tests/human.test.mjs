@@ -149,7 +149,7 @@ test('マウス追従の間(busy)は、よそ見も仕草も出さず、終わ�
 });
 
 test('微笑みは、設定で出やすさを入れた時だけ出る(1〜3 秒)', () => {
-  const rows = run(600, 5, { acts: { list: { smile: 2 } } });
+  const rows = run(600, 5, { acts: { list: { smile: 2, yawn: 0 } } });
   let on = null; const durs = [];
   for (const r of rows) { if (r.expr && on == null) on = r.t; else if (!r.expr && on != null) { durs.push(r.t - on); on = null; } }
   assert.ok(durs.length >= 3);
@@ -180,5 +180,18 @@ test('考える顔: 2 秒以上、斜め上を見る(目が上 + 首もついて
     assert.ok(up * DT >= 2, `上を見ている秒 ${(up * DT).toFixed(2)}`); assert.ok(hy > 0.04, `首 ${hy.toFixed(3)}`);
     const e = R[Math.min(R.length - 1, j)];
     assert.ok(Math.abs(e.eyeY) < 0.12 && Math.abs(e.eyeX) < 0.15, `戻った後の目 ${e.eyeX.toFixed(2)}, ${e.eyeY.toFixed(2)}`);
+  }
+});
+
+test('体もしっかり動く: あくびは反って(0.4 以上)から前へ抜ける(−0.2 以下)・胸がふくらむ。考える顔とかしげは体が傾く(0.2 以上)', () => {
+  const seg = (name) => { const o = []; for (let i = 1; i < R.length; i++) if (R[i].act === name && R[i - 1].act !== name) { let j = i; while (j < R.length && R[j].act === name) j++; o.push([i, j]); } return o; };
+  for (const [i, j] of seg('yawn')) {
+    let up = 0, dn = 0, br = 0;
+    for (let k = i; k < j; k++) { up = Math.max(up, R[k].bodyY); dn = Math.min(dn, R[k].bodyY); br = Math.max(br, R[k].breath); }
+    assert.ok(up >= 0.4, `反り ${up.toFixed(2)}`); assert.ok(dn <= -0.2, `前へ ${dn.toFixed(2)}`); assert.ok(br >= 0.8, `胸 ${br.toFixed(2)}`);
+  }
+  for (const name of ['think', 'tilt']) for (const [i, j] of seg(name)) {
+    let mx = 0; for (let k = i; k < j; k++) mx = Math.max(mx, Math.abs(R[k].bodyZ - R[i - 1].bodyZ));
+    assert.ok(mx >= 0.2, `${name} の体の傾き ${mx.toFixed(2)}`);
   }
 });

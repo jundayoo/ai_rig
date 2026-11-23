@@ -14,6 +14,7 @@
   add <表情…>:  顔の絵を base.png に位置合わせ(倍率と位置。変えていない所の線で)→ 層 m_eyes_<表情>(目と眉の 1 枚絵)・m_brow_<表情>(眉の線だけ。測る道具用)・
                 m_mouth_<表情>(口の線。画面に出す)・<表情>_tears(涙の粒。画面に出す)と、rig.json の expressions・exprBlink・layers、model.json、keyforms.src.json・cubism.json
 
+  tearlayer <表情…>: 涙の粒だけを部品にする(あくび用。目と口は今ある部品を動かして作る時)。層 <表情>_tears と、粒を出すだけの表情を書く
   drops <表情…>: 涙の粒のプルプルの設定(rig.json の drops。値はこの道具の DROPS)だけ書き直す(add も書く。目を部品にした後は add を流し直さない)
 
 表情の中身(頼み方・ラベル)は、この道具の NEW に書く。
@@ -79,6 +80,7 @@ No blush marks, no sweat, no anger marks.""",
     "yawn": {
         "label": "あくび",
         "tears": True,
+        "tearMin": 80,      # 涙の粒が小さい(うるうる の粒の 1/3 くらい)。粒と見なす広さの下限
         "edit": """EDIT: make her YAWN: a big, sleepy, cute yawn ("fuwaa~"), the peak moment of the yawn.
 - Eyebrows: relaxed and slightly raised in the middle (sleepy, soft), not angry, not worried.
 - Eyes: both eyes squeezed shut. Each closed eye is ONE dark curved lash line bending DOWNWARD like a gentle arc (the upper lashes pressed onto the lower lid), with her usual small lashes at the outer end. No whites, no irises visible.
@@ -183,7 +185,7 @@ def _tear_blobs(D, name):
     A = np.asarray(Image.open(D / f"face_{name}.png").convert("RGB").resize((GEN, GEN), Image.LANCZOS), np.float32) / 255
     mx = A.max(2); sat = (mx - A.min(2)) / np.maximum(mx, 1e-6); t = (A[..., 2] - A[..., 0] > 0.12) & (sat < 0.4) & (_lum(A) > 0.6)
     lab, n = ndi.label(t); sz = ndi.sum(t, lab, range(1, n + 1)) if n else []
-    return ndi.binary_fill_holes(ndi.binary_dilation(np.isin(lab, [i + 1 for i in range(n) if sz[i] > 300]), iterations=3))
+    return ndi.binary_fill_holes(ndi.binary_dilation(np.isin(lab, [i + 1 for i in range(n) if sz[i] > NEW.get(name, {}).get("tearMin", 300)]), iterations=3))
 
 
 def tears(args):
@@ -359,9 +361,33 @@ def add(args):
     return 1 if bad else 0
 
 
+def tearlayer(args):
+    """涙の粒だけを部品にする(目・眉・口の 1 枚絵は作らない)。あくび(F57)用: 目と口は今ある部品を動かして作り、粒だけを足す。
+    層 <表情>_tears と、粒を出すだけの表情 <表情>(NEW の "like" の表情の値を借りる。既定は half = 眠そうな目)を書く"""
+    model, rig = _cfg(); D = _dir(args); box = _box(model); bad = 0
+    for n in args.exprs:
+        N = NEW[n]; eye, mouth, face = _zones(model, True)
+        keep = _g(face & ~ndi.binary_dilation(eye | mouth, iterations=6), box) > 0.5
+        Aw, _, tfw = _align(D, f"face_{n}.png", keep); S = np.asarray(Image.open(D / f"tears_{n}.png").convert("RGBA").resize((GEN, GEN), Image.LANCZOS), np.float32) / 255
+        (s2, x2, y2), sc = _fit_sprite(S, _tear_blobs(D, n)); s1, (x1, y1) = tfw["scale"], tfw["shift"]
+        W = np.clip(_warp(S, s1 * s2, s1 * x2 + x1, s1 * y2 + y1, S.shape[:2]), 0, 1); W[W[..., 3] < 0.03] = 0
+        lab, k = ndi.label(W[..., 3] > 0.1); mn = N.get("tearMin", 300)
+        big = np.isin(lab, np.nonzero(ndi.sum(W[..., 3] > 0.1, lab, range(1, k + 1)) > mn)[0] + 1) if k else np.zeros(lab.shape, bool)
+        if ndi.label(big)[1] != 2: bad += 1; print(f"{n}: 涙の粒の絵のかたまりが {ndi.label(big)[1]} 個(2 個のはず。tears_{n}.png を見る)"); continue
+        rgba, b = _to_model(W, box, ndi.binary_dilation(big, iterations=2).astype(float))
+        _put(model, rig, f"{n}_tears", rgba, b, "cry_tears", {"role": "feature"}); _drops(model, rig, f"{n}_tears")
+        like = rig["expressions"].get(N.get("like", "half"), {})
+        e = rig["expressions"].setdefault(n, {}); e.update({"label": N["label"], "show": [f"{n}_tears"], "hide": []}); e["params"] = dict(like.get("params", {})); e["deform"] = {"show": [f"{n}_tears"], "hide": []}
+        tf = dict(tfw); tf["tears"] = {"scale": round(float(s2), 4), "shift": [round(float(x2), 1), round(float(y2), 1)], "score": sc}
+        rig.setdefault("exprNew", {})[n] = {"sheet": f"source/expr_new/{D.name}/face_{n}.png", "fit": tf, "tearsOnly": True}
+        print(f"{n}: 位置合わせ 倍率 {tf['scale']}・ずれ {tf['shift']}・線の重なり {tf['score']}・涙の粒の重なり {sc} → {n}_tears(粒の箱 {b})")
+    txt = (MODEL / "model.json").read_text(); _dump(MODEL / "model.json", model, 1 if txt.startswith("{\n \"") else 2); _dump(MODEL / "rig.json", rig, 1)
+    return 1 if bad else 0
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["prep", "gen", "tears", "add", "drops"]); ap.add_argument("exprs", nargs="+", choices=list(NEW)); ap.add_argument("--dir")
-    args = ap.parse_args(); return {"prep": prep, "gen": gen, "tears": tears, "add": add, "drops": drops}[args.cmd](args)
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["prep", "gen", "tears", "add", "drops", "tearlayer"]); ap.add_argument("exprs", nargs="+", choices=list(NEW)); ap.add_argument("--dir")
+    args = ap.parse_args(); return {"prep": prep, "gen": gen, "tears": tears, "add": add, "drops": drops, "tearlayer": tearlayer}[args.cmd](args)
 
 
 if __name__ == "__main__":

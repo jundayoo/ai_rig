@@ -697,6 +697,9 @@
   "mouth_gloss": {
    "role": "mouth",
    "cell": 2
+  },
+  "yawn_tears": {
+   "role": "feature"
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -1314,6 +1317,24 @@
    "iris": {
     "wobble": 1
    }
+  },
+  "yawn": {
+   "label": "あくび",
+   "show": [
+    "yawn_tears"
+   ],
+   "hide": [],
+   "params": {
+    "eyeTilt": 0.27,
+    "eyeSmile": 0.19,
+    "eyeOpen": 0.6
+   },
+   "deform": {
+    "show": [
+     "yawn_tears"
+    ],
+    "hide": []
+   }
   }
  },
  "reviewParents": {},
@@ -1557,6 +1578,11 @@
     "layer": "m_mouth_o",
     "ref": 0.75,
     "width": 0.78
+   },
+   "yawn": {
+    "layer": "m_mouth_a",
+    "ref": 0.9,
+    "width": 1
    }
   },
   "replace": [
@@ -3763,6 +3789,27 @@
      "score": 0.996
     }
    }
+  },
+  "yawn": {
+   "sheet": "source/expr_new/ai4/face_yawn.png",
+   "fit": {
+    "scale": 0.9982,
+    "shift": [
+     0.6,
+     1.2
+    ],
+    "score": 0.867,
+    "skin_err": 3.18,
+    "tears": {
+     "scale": 0.991,
+     "shift": [
+      5.7,
+      5.1
+     ],
+     "score": 0.943
+    }
+   },
+   "tearsOnly": true
   }
  },
  "_exprNewDoc": "exprNew: 後から足した表情の出どころ(tools/kf_exprnew.py add が書く)。sheet = 画像生成した顔の絵(ふつうの顔を下敷きに、目・眉・口だけ変えた 1 枚)、fit = その絵を下敷きに合わせた位置合わせ(scale・shift = 生成の絵の倍率とずれ、score = 変えていない所の線の重なり 0〜1、skin_err = 変えていない肌の色の差 / 255、tears = 涙の粒の絵の合わせ)。目と眉の 1 枚絵 m_eyes_<表情>・眉の線 m_brow_<表情> は画面に出さない手本(kf_expr.py が測る・kf_exprparts.py が下敷きにする)。口の線 m_mouth_<表情>(その表情の閉じ口。visemes.closedOnly)と <表情>_tears(涙の粒)は画面に出す",
@@ -3780,6 +3827,43 @@
      315.0,
      9.8,
      8.0
+    ]
+   ],
+   "anchor": 0.6,
+   "idle": {
+    "hz": 2.6,
+    "amp": 0.08,
+    "hz2": 7.3,
+    "amp2": 0.03,
+    "phase": 1.7
+   },
+   "jiggle": {
+    "hz": 4.5,
+    "zeta": 0.16,
+    "in": {
+     "angleX": 7,
+     "angleY": 6,
+     "bodyX": 4,
+     "eyeOpen": 3
+    },
+    "shear": 0.12,
+    "stretch": 0.06,
+    "max": 6
+   }
+  },
+  "yawn_tears": {
+   "pivots": [
+    [
+     392.1,
+     306.4,
+     5.9,
+     5.4
+    ],
+    [
+     571.2,
+     306.4,
+     6.0,
+     5.4
     ]
    ],
    "anchor": 0.6,
@@ -3984,6 +4068,26 @@
      11.0,
      8.62
     ]
+   ],
+   "yawn": [
+    [
+     0.3,
+     5.5,
+     3.0,
+     8.0
+    ],
+    [
+     0.6,
+     14.9,
+     15.3,
+     24.2
+    ],
+    [
+     1.0,
+     24.2,
+     21.6,
+     42.2
+    ]
    ]
   },
   "teeth": {
@@ -3991,7 +4095,8 @@
    "i": 1,
    "e": 1,
    "o": 0,
-   "u": 0
+   "u": 0,
+   "yawn": 1
   },
   "sheet": "source/mouth_parts/ai4/gen.png",
   "fit": {
@@ -4218,5 +4323,6 @@
   },
   "formsOn": true
  },
- "_mouthPartsDoc": "mouthParts: 口の部品(F49。じゅん「口のデフォーマはまだだっけ?」。tools/kf_mouthparts.py add が書く。手で直さない)。口を、母音ごとの 1 枚絵の入れ替えでなく、部品を曲げて作る。layers = 部品の層(line 閉じた口の線・inner 口の中・tongue 舌・teeth 上の歯・gloss 線の下の光。画像生成した「分解された口」)。cx = 口の真ん中、hinge = 付け根の高さ(閉じた口の線の真ん中)。line { hw 半分の幅, curve 線の高さ(u = −1〜1 を等分) }、inner { cx, hw, up 付け根から上の端, down 下の端, top / bottom 縁の高さ(付け根から) }。geom.<母音> = [[開き, 半分の幅, 上へ, 下へ], …](px。今の口パクの絵から測った口の穴の大きさ。開き 0 は閉じた口の線)、teeth.<母音> = 歯を出すか、bendOpen = 開ききった時に残す線の反り。動かし方は runtime/puppet.js(口の中は付け根の線の上に開く・線は上の縁に乗る・光は下の縁について行く・歯と舌は口の中の形で切り抜く)。on: false で、今までの絵の入れ替え(visemes)に戻る。sheet = 生成の絵、fit = 位置合わせ"
+ "_mouthPartsDoc": "mouthParts: 口の部品(F49。じゅん「口のデフォーマはまだだっけ?」。tools/kf_mouthparts.py add が書く。手で直さない)。口を、母音ごとの 1 枚絵の入れ替えでなく、部品を曲げて作る。layers = 部品の層(line 閉じた口の線・inner 口の中・tongue 舌・teeth 上の歯・gloss 線の下の光。画像生成した「分解された口」)。cx = 口の真ん中、hinge = 付け根の高さ(閉じた口の線の真ん中)。line { hw 半分の幅, curve 線の高さ(u = −1〜1 を等分) }、inner { cx, hw, up 付け根から上の端, down 下の端, top / bottom 縁の高さ(付け根から) }。geom.<母音> = [[開き, 半分の幅, 上へ, 下へ], …](px。今の口パクの絵から測った口の穴の大きさ。開き 0 は閉じた口の線)、teeth.<母音> = 歯を出すか、bendOpen = 開ききった時に残す線の反り。動かし方は runtime/puppet.js(口の中は付け根の線の上に開く・線は上の縁に乗る・光は下の縁について行く・歯と舌は口の中の形で切り抜く)。on: false で、今までの絵の入れ替え(visemes)に戻る。sheet = 生成の絵、fit = 位置合わせ",
+ "_yawnDoc": "あくびの口(F57): mouthParts.geom.yawn = あくびの 4 コマのスプライトシート(source/yawn_sheet/sheet.png)のコマ 1・2・3 の口の穴の大きさ [開き, 半分の幅, 付け根から上, 下](px。シートの px → あいの px は 横 0.929・縦 0.898 = 目の間隔で合わせた)。口の形の名前 yawn は、通常モードの仕草(auto.human の yawn)が使う。visemes.shapes.yawn は、口の部品を切った時(mouthParts.on: false)の代わりの絵(あ の口)"
 }

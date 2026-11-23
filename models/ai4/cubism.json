@@ -130,6 +130,7 @@
 "m_eyes_cry":{"deformer":"eyes"},
 "m_brow_cry":{"deformer":"eyes"},
 "cry_tears":{"deformer":"eyes"},
+"yawn_tears":{"deformer":"eyes"},
 "m_eyes_doya":{"deformer":"eyes"},
 "m_brow_doya":{"deformer":"eyes"},
 "m_eyes_sad":{"deformer":"eyes"},

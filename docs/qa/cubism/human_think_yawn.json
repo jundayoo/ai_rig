@@ -6,12 +6,12 @@
   {
    "label": "考える顔",
    "rev": null,
-   "js": "p.view=[130,0,700,700];p.rig.auto.human={on:true,acts:{every:[2.5,3],list:{tilt:0,nod:0,sigh:0,think:0,yawn:0,think:1}},gaze:{camHold:[99,99]}};p._hum=null;"
+   "js": "p.view=[60,0,840,840];p.rig.auto.human={on:true,acts:{every:[2.5,3],list:{tilt:0,nod:0,sigh:0,think:0,yawn:0,think:1}},gaze:{camHold:[99,99]}};p._hum=null;"
   },
   {
    "label": "あくび",
    "rev": null,
-   "js": "p.view=[130,0,700,700];p.rig.auto.human={on:true,acts:{every:[2.5,3],list:{tilt:0,nod:0,sigh:0,think:0,yawn:0,yawn:1}},gaze:{camHold:[99,99]}};p._hum=null;"
+   "js": "p.view=[60,0,840,840];p.rig.auto.human={on:true,acts:{every:[2.5,3],list:{tilt:0,nod:0,sigh:0,think:0,yawn:0,yawn:1}},gaze:{camHold:[99,99]}};p._hum=null;"
   }
  ],
  "timeline": [

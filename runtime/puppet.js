@@ -1168,6 +1168,7 @@ export class Puppet {
       // 呼吸
       this.breathPhase += dt * 2 * Math.PI / (A.breathPeriod * (1 + 0.08 * this.noiseZ(t * 0.07 + 40)));
       out.breath = 0.5 - 0.5 * Math.cos(this.breathPhase);
+      if (hu && hu.breath > out.breath) out.breath = hu.breath;          // あくび・深呼吸: 大きく吸う
       // まばたき
       const B = this.blink, bl = A.blink;
       if (B.t < 0 && (t >= B.next || (hu && hu.blink))) B.t = 0;

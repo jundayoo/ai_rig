@@ -1,0 +1,9 @@
+Edit the FIRST attached image using ONLY your built-in image_gen tool. Make ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG, NO transparency.
+
+Two images are attached. The FIRST is a crop of an anime girl's teary face (her hair is hidden on purpose) with one round teardrop at the outer lower corner of each eye. The SECOND is a mask of the same framing: WHITE = the only areas you may change (the two teardrops), BLACK = must stay pixel-identical to the first image.
+
+EDIT: remove both teardrops completely and redraw what was behind them: the lower eyelid line, the corner of the eye and the skin, in the same style. Nothing else changes: the eyes, irises, eyebrows, mouth and everything outside the white mask stay pixel-identical, the exact same square framing, scale and position. No tears anywhere, no text.
+
+When finished, print done.

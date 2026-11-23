@@ -325,6 +325,9 @@
   "cry_tears": {
    "deformer": "eyes"
   },
+  "yawn_tears": {
+   "deformer": "eyes"
+  },
   "m_eyes_doya": {
    "deformer": "eyes"
   },

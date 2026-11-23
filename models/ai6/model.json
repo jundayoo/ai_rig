@@ -528,6 +528,16 @@
    "opacity": 1.0
   },
   {
+   "name": "yawn_tears",
+   "file": "layers/yawn_tears.png",
+   "x": 384,
+   "y": 298,
+   "w": 195,
+   "h": 16,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "m_eyes_doya",
    "file": "layers/m_eyes_doya.png",
    "x": 356,
