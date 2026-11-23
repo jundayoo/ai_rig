@@ -9,14 +9,14 @@
    "js": "p.view=[330,130,460,460];"
   },
   {
-   "label": "B 右を向くと 7 割の幅",
+   "label": "B 少し(右で 0.75 倍・左で 1.08 倍)",
    "rev": null,
-   "js": "p.view=[330,130,460,460];p.byName['ribbon'].cfg.turnSquash={x:612,away:0.7,toward:1.06,side:1};"
+   "js": "p.view=[330,130,460,460];p.byName['ribbon'].cfg.turnSquash={x:612,base:25,turn:22,side:1};"
   },
   {
-   "label": "C 右を向くと 5 割の幅",
+   "label": "C しっかり(右で 0.55 倍・左で 1.10 倍)",
    "rev": null,
-   "js": "p.view=[330,130,460,460];p.byName['ribbon'].cfg.turnSquash={x:612,away:0.5,toward:1.1,side:1};"
+   "js": "p.view=[330,130,460,460];p.byName['ribbon'].cfg.turnSquash={x:612,base:25,turn:35,side:1};"
   }
  ],
  "timeline": [
