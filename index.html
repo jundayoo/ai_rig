@@ -75,6 +75,8 @@ if (!transparent) setBg(bgParam ? (BGS[bgParam] || bgParam) : BGS.gray);
 
 const canvas = document.getElementById('c');
 const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + (q.get('model') || 'ai4') + '/' });
+// 試し見: ?human=1 で、人間らしい通常モード(F57。rig.json の auto.human)を入れて見る。rig.json に入れる前の確認用
+if (q.get('human') === '1') { puppet.rig.auto.human = { ...(puppet.rig.auto.human || {}), on: true }; puppet._hum = null; }
 puppet.auto = q.get('auto') !== '0';
 if (!bare) mountPhysicsPanel(puppet, document.getElementById('physics'), q.get('model') || 'ai4');
 
