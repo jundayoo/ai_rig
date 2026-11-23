@@ -239,3 +239,12 @@ test('合図(play)で、仕草をすぐ 1 回出せる(よそ見の途中でも)
   h.play('yawn'); h.step(DT, t, {});
   assert.equal(h.actName, 'yawn'); assert.equal(h.mode, 'cam');
 });
+
+test('合図で出した仕草は、マウス追従の間(busy)でも最後までやる', () => {
+  const h = new Human({}, rng(4));
+  let t = 0; for (; t < 5; t += DT) h.step(DT, t, { busy: true });
+  h.play('yawn'); let mo = 0, n = 0;
+  for (const t1 = t + 8; t < t1; t += DT) { const o = h.step(DT, t, { busy: true }); mo = Math.max(mo, o.mouth); if (h.actName === 'yawn') n++; }
+  assert.ok(mo >= 0.8, `口 ${mo.toFixed(2)}`); assert.ok(n * DT >= 4, `あくびの長さ ${(n * DT).toFixed(1)}`);
+  assert.equal(h.actName, null);
+});

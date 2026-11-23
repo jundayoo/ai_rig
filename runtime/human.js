@@ -161,7 +161,7 @@ export class Human {
   }
 
   _endAct(t) {
-    const hadG = this.actG; this.actG = false;
+    const hadG = this.actG; this.actG = false; this._forced = false;
     this.actName = null; this.actKeys = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
     if (hadG && (this.g[0] || this.g[1])) this._shift(t, 0, 0, 'cam');
     this.aNext = t + this._r(this.c.acts.every);
@@ -180,7 +180,9 @@ export class Human {
   }
 
   step(dt, t, o = {}) {
-    const C = this.c, G = C.gaze, busy = !!o.busy;
+    // busy = マウス追従の間(仕草とよそ見を休む)。ただし合図(play)で出した仕草は、追従の間でも最後までやる(ボタンを押しに行くマウスで消えない)
+    if (this._force && o.busy) { if (this.actName) this._endAct(t); this._startAct(t, this._force); this._force = null; this._forced = true; }
+    const C = this.c, G = C.gaze, busy = !!o.busy && !this._forced;
     if (this.gNext == null) { this.gNext = t + this._r(G.camHold); this.pNext = t + this._r(C.pose.hold) * 0.5; this.aNext = t + this._r(C.acts.every) * 0.6; }
     this._blink = false;
 
@@ -210,7 +212,7 @@ export class Human {
     if (this._force && !busy) {          // 合図で出す: 今の仕草とよそ見を切り上げて、すぐ始める
       if (this.actName) this._endAct(t);
       if (this.mode !== 'cam') this._shift(t, 0, 0, 'cam');
-      this._startAct(t, this._force); this._force = null;
+      this._startAct(t, this._force); this._force = null; this._forced = true;
     }
     if (!busy && !this.actName && this.mode === 'cam' && t >= this.aNext && this.gNext - t > 0.6) this._startAct(t);
     if (this.actName) {
