@@ -1,0 +1,17 @@
+Create ONE image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine.
+
+The attached image is the reference: an anime girl (her hair is hidden on purpose) in a black hoodie with cyan lining and a cyan angular pattern on the sleeve. Her arm on the viewer's LEFT is raised out to the side with the elbow STRAIGHT.
+
+IMAGE: a SPRITE SHEET of this same girl, a 2x2 grid of 4 frames on a flat pure white background, each cell exactly the same size with a clear white gap between cells. Square image.
+Every cell shows the SAME framing, same size and same position of the head, body and hoodie as the reference. The UPPER ARM (shoulder to elbow) on the viewer's left stays in EXACTLY the same position and angle in all 4 cells. ONLY the elbow bends: the forearm and hand rotate UPWARD around the elbow. Everything else (face, body, the other arm, colors, line art) is identical in all cells and identical to the reference. Keep her hair hidden as in the reference.
+Frame order: top-left = 1, top-right = 2, bottom-left = 3, bottom-right = 4.
+1. Elbow straight (0 degrees), exactly like the reference.
+2. Elbow bent 45 degrees: forearm raised a little.
+3. Elbow bent 90 degrees: forearm pointing straight up from the elbow (an "L" shape).
+4. Elbow bent 135 degrees: forearm folded back toward the shoulder, hand near the shoulder/head height.
+Draw the sleeve fabric naturally at the elbow: soft folds on the inside of the bend, the cloth stretched smooth over the outside of the elbow, the elbow a soft rounded corner (not a ball, not a sharp point). The forearm keeps its full length and thickness in every frame. The cyan sleeve pattern follows the arm. The ribbed cuff and the open hand stay the same size.
+Same clean anime line art and soft cel shading as the reference. No text, no numbers, no labels, no watermark.
+
+When finished, print done.
