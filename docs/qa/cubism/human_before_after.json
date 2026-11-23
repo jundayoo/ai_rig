@@ -1,0 +1,38 @@
+{
+ "size": 560,
+ "fps": 30,
+ "seed": 11,
+ "variants": [
+  {
+   "label": "前(今のまま)",
+   "rev": null,
+   "js": "p.view=[130,0,700,700];"
+  },
+  {
+   "label": "今(人間らしい通常モード)",
+   "rev": null,
+   "js": "p.view=[130,0,700,700];p.rig.auto.human={on:true};p._hum=null;"
+  }
+ ],
+ "timeline": [
+  {
+   "t": 0,
+   "say": "何もしていない(通常モード)0〜15 秒",
+   "auto": true
+  },
+  {
+   "t": 15,
+   "say": "15〜30 秒",
+   "auto": true
+  },
+  {
+   "t": 30,
+   "say": "30〜45 秒",
+   "auto": true
+  },
+  {
+   "t": 45,
+   "end": true
+  }
+ ]
+}

@@ -5,6 +5,7 @@
 // - puppet.update(dt) は同じ dt の列なら同じ結果(乱数は種つき)
 import { armPoint, handAlpha, webShift } from './arms.js';
 import { GesturePlayer, follow } from './gestures.js';
+import { Human } from './human.js';
 import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt } from './deformers.js';
 
 export const PARAMS = {
@@ -680,6 +681,7 @@ export class Puppet {
     this.auto = this.auto ?? true;
     this.manual = this.manual ?? {};
     if (this.gest) { this.gest.list = []; this.gest.vals = {}; }   // 身振りも止める
+    this._hum = null;
     this._armSpr = null;
     this._bodyS = null;
     this.values = {};
@@ -1150,13 +1152,25 @@ export class Puppet {
     const FT = A.follow.tilt || { base: 0.25, up: 0 };
     const followZ = -F.x * followW * (FT.base + FT.up * Math.max(F.y * followW, 0));
 
+    // 人間らしい通常モード(rig.json の auto.human。on の時だけ。runtime/human.js。F57): 目線・姿勢・小さな仕草をここが決める。
+    // 無ければ今までどおり(首は波でゆらゆら・目線はランダム)。マウス追従の間は休む
+    const HU = this.auto && A.human && A.human.on !== false ? (this._hum || (this._hum = new Human(A.human, rng(this.seed * 7 + 9)))) : null;
+    const hu = HU ? HU.step(dt, t, { busy: followW > 0.02 }) : null;
+    const stillK = hu ? hu.still : 1;
+    if (hu) {
+      // 微笑み: 表情が何も出ていない時だけ出す。人が表情を変えたら手を引く
+      if (hu.expr && this.exprTarget == null) { this.setExpression(hu.expr); this._humExpr = hu.expr; }
+      else if (!hu.expr && this._humExpr && this.exprTarget === this._humExpr) { this.setExpression(null); this._humExpr = null; }
+      else if (this._humExpr && this.exprTarget !== this._humExpr) this._humExpr = null;
+    } else if (this._humExpr) { if (this.exprTarget === this._humExpr) this.setExpression(null); this._humExpr = null; }
+
     if (this.auto) {
       // 呼吸
       this.breathPhase += dt * 2 * Math.PI / (A.breathPeriod * (1 + 0.08 * this.noiseZ(t * 0.07 + 40)));
       out.breath = 0.5 - 0.5 * Math.cos(this.breathPhase);
       // まばたき
       const B = this.blink, bl = A.blink;
-      if (B.t < 0 && t >= B.next) B.t = 0;
+      if (B.t < 0 && (t >= B.next || (hu && hu.blink))) B.t = 0;
       let close = 0;
       if (B.t >= 0) {
         B.t += dt;
@@ -1186,18 +1200,21 @@ export class Puppet {
       out.mouthOpen = 0;
       // 首の揺らぎ
       const sw = A.sway, ts = t * sw.speed;
-      const sx = sw.angleX * this.noiseX(ts), sy = sw.angleY * this.noiseY(ts + 11), sz = sw.angleZ * this.noiseZ(ts + 23);
+      let sx = sw.angleX * this.noiseX(ts) * stillK, sy = sw.angleY * this.noiseY(ts + 11) * stillK, sz = sw.angleZ * this.noiseZ(ts + 23) * stillK;
+      if (hu) { sx += hu.headX; sy += hu.headY; sz += hu.headZ; }
       // 体の揺らぎ(auto.sway.bodyZ): 体ごとゆっくり左右に傾く。頭の位置が動く(首の揺らぎとは別の波)
-      if (sw.bodyZ) out.bodyZ = sw.bodyZ * this.noiseBody(t * (sw.bodySpeed ?? sw.speed) + 57);
+      if (sw.bodyZ) out.bodyZ = sw.bodyZ * this.noiseBody(t * (sw.bodySpeed ?? sw.speed) + 57) * stillK;
+      if (hu) out.bodyZ += hu.bodyZ;
       // 目線
       const G = this.gaze, ga = A.gaze;
-      if (t >= G.next) {
+      if (hu) { G.x = G.tx = hu.eyeX; G.y = G.ty = hu.eyeY; }
+      else if (t >= G.next) {
         if (rand() < ga.centerChance) { G.tx = 0; G.ty = 0; }
         else { G.tx = (rand() * 2 - 1) * ga.range[0]; G.ty = (rand() * 2 - 1) * ga.range[1]; }
         G.next = t + lerp(ga.hold[0], ga.hold[1], rand());
       }
       const kg = 1 - Math.exp(-dt / ga.tau);
-      G.x += (G.tx - G.x) * kg; G.y += (G.ty - G.y) * kg;
+      if (!hu) { G.x += (G.tx - G.x) * kg; G.y += (G.ty - G.y) * kg; }
       const mix = 1 - followW * (1 - A.follow.swayMix);
       out.angleX = sx * mix + F.x * followW;
       out.angleY = sy * mix + F.y * followW;
@@ -1217,17 +1234,19 @@ export class Puppet {
       const hx = 'angleX' in this.manual ? this.manual.angleX : out.angleX;
       let b = 0;
       if (AB.follow) b += Math.sign(hx) * clamp((Math.abs(hx) - AB.follow.from) / (1 - AB.follow.from), 0, 1) * (AB.follow.gain ?? 1);
-      if (AB.sway && this.auto) b += AB.sway * this.noiseBody(t * (AB.swaySpeed ?? 0.09) + 131);
+      if (AB.sway && this.auto) b += AB.sway * this.noiseBody(t * (AB.swaySpeed ?? 0.09) + 131) * stillK;
+      if (hu) b += hu.bodyX;
       out.bodyX = b;
       // 体の前後(bodyY。反る +・かがむ −)も同じ考え方: followY = 首を大きく上下に向けた時だけ体もついて来る・swayY = ふだんの揺れに少し混ぜる
       if (AB.followY || AB.swayY) {
         const hy = 'angleY' in this.manual ? this.manual.angleY : out.angleY;
         let c = 0;
         if (AB.followY) c += Math.sign(hy) * clamp((Math.abs(hy) - AB.followY.from) / (1 - AB.followY.from), 0, 1) * (AB.followY.gain ?? 1);
-        if (AB.swayY && this.auto) c += AB.swayY * this.noiseBody(t * (AB.swayYSpeed ?? 0.09) + 211);
+        if (AB.swayY && this.auto) c += AB.swayY * this.noiseBody(t * (AB.swayYSpeed ?? 0.09) + 211) * stillK;
         out.bodyY = c;
       }
     }
+    if (hu) out.bodyY += hu.bodyY;
     // 身振り: 腕の関節と手の差し替えを書く(表情・目線・口・首はそのまま動く。手で入れた値 set が勝つ)
     const gv = this.gest.step(dt);
     if (gv) for (const k in gv) {
