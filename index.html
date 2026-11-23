@@ -215,7 +215,15 @@ for (const [g, label, key] of GESTURES) {
   b.onclick = () => puppet.gesture(g);
   exprBox.appendChild(b);
 }
-if (exprNames.length < 2 && !GESTURES.length) exprBox.remove();
+// 人間らしい通常モードの仕草のボタン(F57。rig.json の auto.human がある時 = ?human=1 の時だけ)。押すと 1 回出す
+const ACTS = puppet.rig.auto.human ? [['yawn', 'あくび'], ['think', '考える顔'], ['tilt', 'かしげ'], ['nod', 'うなずき'], ['sigh', '深呼吸']] : [];
+for (const [g, label] of ACTS) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.onclick = () => puppet.playAct(g);
+  exprBox.appendChild(b);
+}
+if (exprNames.length < 2 && !GESTURES.length && !ACTS.length) exprBox.remove();
 addEventListener('keydown', (e) => {
   const i = e.key === '-' ? 10 : +e.key;
   if ((e.key === '-' || (e.key >= '0' && e.key <= '9')) && i < exprNames.length) puppet.setExpression(exprNames[i]);

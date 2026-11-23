@@ -232,3 +232,10 @@ test('あくび: 口を開けながら上を向き、口を閉じながら下を
   }
   assert.ok(n >= 1);
 });
+
+test('合図(play)で、仕草をすぐ 1 回出せる(よそ見の途中でも)', () => {
+  const h = new Human({}, rng(4));
+  let t = 0; for (; t < 20; t += DT) h.step(DT, t, {});
+  h.play('yawn'); h.step(DT, t, {});
+  assert.equal(h.actName, 'yawn'); assert.equal(h.mode, 'cam');
+});

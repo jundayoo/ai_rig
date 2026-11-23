@@ -654,6 +654,9 @@ export class Puppet {
   }
 
   // 口パクの母音(a / i / u / e / o)。開き具合は mouthOpen。rig.json に visemes がある時だけ効く
+  // 人間らしい通常モードの仕草を 1 回出す(rig.json の auto.human がある時だけ。名前は runtime/human.js の acts.list)
+  playAct(name) { if (this._hum) this._hum.play(name); }
+
   setVowel(v) { if (this.rig.visemes?.shapes[v]) this.vowel = v; }
 
   // カメラ目線の入り切り(rig.json に auto.cameraGaze がある時だけ効く)。自動でもマウス追従でも、首だけ動いて目は正面を見る

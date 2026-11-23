@@ -96,11 +96,14 @@ export class Human {
     this.pNext = t + this._r(P.hold);
   }
 
-  _startAct(t) {
+  // 仕草を今すぐ 1 回出す(画面のボタン・外からの合図)。名前 = tilt / nod / think / sigh / yawn / smile
+  play(name) { if (name in this.c.acts.list) this._force = name; }
+
+  _startAct(t, forced) {
     const A = this.c.acts, L = A.list;
     let sum = 0; for (const k in L) sum += L[k];
-    let r = this.rand() * sum, name = null;
-    for (const k in L) { r -= L[k]; if (r <= 0) { name = k; break; } }
+    let r = this.rand() * sum, name = forced || null;
+    if (!name) for (const k in L) { r -= L[k]; if (r <= 0) { name = k; break; } }
     name = name || Object.keys(L)[0];
     const keys = [];          // [秒, { z / y / by: 目標 }] か [秒, { expr }]・[秒, { blink: true }]
     let dur = 1;
@@ -204,6 +207,11 @@ export class Human {
     }
 
     // --- 小さな仕草(こちらを見ている時だけ。途中でよそ見はしない)
+    if (this._force && !busy) {          // 合図で出す: 今の仕草とよそ見を切り上げて、すぐ始める
+      if (this.actName) this._endAct(t);
+      if (this.mode !== 'cam') this._shift(t, 0, 0, 'cam');
+      this._startAct(t, this._force); this._force = null;
+    }
     if (!busy && !this.actName && this.mode === 'cam' && t >= this.aNext && this.gNext - t > 0.6) this._startAct(t);
     if (this.actName) {
       const ta = t - this.actT0;
