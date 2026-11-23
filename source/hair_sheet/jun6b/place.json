@@ -139,9 +139,9 @@
  ],
  "springs": {
   "longL": {
-   "rootY": 150,
-   "tipY": 940,
-   "rootX": 350,
+   "rootY": 290,
+   "tipY": 960,
+   "rootX": 336,
    "hz": 0.9,
    "damping": 0.3,
    "gain": 1,
@@ -159,9 +159,9 @@
    }
   },
   "longR": {
-   "rootY": 150,
-   "tipY": 940,
-   "rootX": 615,
+   "rootY": 255,
+   "tipY": 960,
+   "rootX": 632,
    "hz": 0.96,
    "damping": 0.3,
    "gain": 1,
@@ -179,9 +179,9 @@
    }
   },
   "braid": {
-   "rootY": 70,
-   "tipY": 400,
-   "rootX": 545,
+   "rootY": 55,
+   "tipY": 290,
+   "rootX": 560,
    "hz": 1.4,
    "damping": 0.35,
    "gain": 0.6,
