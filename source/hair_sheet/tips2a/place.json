@@ -20,14 +20,16 @@
   "frontL": {
    "s": 0.9375,
    "anchor": "origin",
-   "x": 298.1,
-   "y": 10.3
+   "x": 275.0,
+   "y": 201.0,
+   "guide": "guide_frontL.png"
   },
   "frontR": {
    "s": 0.9375,
    "anchor": "origin",
-   "x": 545.6,
-   "y": 57.2
+   "x": 551.0,
+   "y": 202.0,
+   "guide": "guide_frontR.png"
   },
   "bangs": {
    "s": 0.5344,

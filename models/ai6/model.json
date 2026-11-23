@@ -1022,20 +1022,20 @@
   {
    "name": "front long-l",
    "file": "layers/front_long-l.png",
-   "x": 298,
-   "y": 11,
-   "w": 112,
-   "h": 942,
+   "x": 275,
+   "y": 201,
+   "w": 106,
+   "h": 750,
    "visible": true,
    "opacity": 1.0
   },
   {
    "name": "front long-r",
    "file": "layers/front_long-r.png",
-   "x": 546,
-   "y": 57,
-   "w": 95,
-   "h": 876,
+   "x": 551,
+   "y": 202,
+   "w": 92,
+   "h": 720,
    "visible": true,
    "opacity": 1.0
   },

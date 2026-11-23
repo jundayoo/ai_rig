@@ -1,0 +1,17 @@
+Create ONE image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+FIRST ATTACHED IMAGE = the character (1024x1024): an anime girl, front view, head to waist. Use it for the hair COLOR, shading, highlights and thin brown line art style.
+SECOND ATTACHED IMAGE = a GUIDE MASK (1024x1024, same framing): the WHITE shape on black is the exact silhouette of one hair lock.
+
+TASK: produce one rig layer for a Live2D-style puppet. Output: a 1024x1024 PNG with a TRANSPARENT background that contains ONLY the LEFT FRONT LONG LOCK of hair (the long lock on the viewer's left side that hangs in front of the shoulder and chest and ends in a curl), painted so that it fills EXACTLY the white silhouette of the guide mask.
+
+RULES:
+- The silhouette of the mask is authoritative: same pixel position, size and outline. Hair everywhere inside the white shape, nothing outside it. Do not add horns, tips, wisps or extra strands outside the shape. Do not extend the lock above the top of the white shape.
+- The whole lock is SOLID, fully opaque hair from its top to its tip: no fade-out, no soft glow, no semi-transparent parts. The top end is a plain clean cut.
+- Paint it as one continuous lock of flowing blonde hair: strands run along the length of the lock, with the same colors, soft cel shading, light highlights and thin brown outline as the hair in the first image. The upper straight part is smooth plain hair.
+- Everything else must be fully transparent. No face, no body, no other hair, no background.
+No text, no labels, no borders, no watermark.
+
+When finished, print done.
