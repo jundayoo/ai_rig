@@ -1176,6 +1176,7 @@ export class Puppet {
       if (hu && hu.breath > out.breath) out.breath = hu.breath;          // あくび・深呼吸: 大きく吸う
       // まばたき
       const B = this.blink, bl = A.blink;
+      if (hu && hu.lid < 0.999 && B.t < 0 && B.next < t + 0.4) B.next = t + 0.4;          // あくびでまぶたを下げている間は、ふだんのまばたきを待たせる(閉じる所でちらつく)
       if (B.t < 0 && (t >= B.next || (hu && hu.blink))) B.t = 0;
       let close = 0;
       if (B.t >= 0) {

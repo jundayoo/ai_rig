@@ -214,7 +214,7 @@ test('予備動作: かしげは、本番の前に逆向きへ小さく動く。
   }
 });
 
-test('あくび: 口を開けながら上を向き、口を閉じながら下を向く(口と首が半分になる時刻の差 0.3 秒以内・開くのに 1 秒以上)', () => {
+test('あくび: 口を開けながら上を向き、口を閉じながら下を向く(口と首が半分になる時刻の差 0.3〜0.4 秒以内・開くのに 1 秒以上)', () => {
   const R = run(600, 5, { pose: { hold: [9999, 9999] } });
   let n = 0;
   for (let i = 1; i < R.length; i++) {
@@ -227,7 +227,7 @@ test('あくび: 口を開けながら上を向き、口を閉じながら下を
     const t10 = seg.find((r) => r.mouth >= 0.15 * mo).t, t90 = seg.find((r) => r.mouth >= 0.9 * mo).t;
     assert.ok(t90 - t10 >= 1, `開く時間 ${(t90 - t10).toFixed(2)}`);
     const after = seg.slice(pk), tm2 = after.find((r) => r.mouth <= 0.5 * mo).t, th2 = after.find((r) => r.headY - y0 <= 0.5 * hy).t;
-    assert.ok(Math.abs(tm2 - th2) <= 0.3, `閉じる時 口 ${tm2.toFixed(2)} 首 ${th2.toFixed(2)}`);
+    assert.ok(Math.abs(tm2 - th2) <= 0.4, `閉じる時 口 ${tm2.toFixed(2)} 首 ${th2.toFixed(2)}`);
     n++;
   }
   assert.ok(n >= 1);

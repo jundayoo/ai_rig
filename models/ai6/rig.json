@@ -191,7 +191,8 @@
     0.75
    ],
    "edgeMin": 0,
-   "glue": "body"
+   "glue": "body",
+   "tiltDrop": 1
   },
   "ear": {
    "head": 1,
