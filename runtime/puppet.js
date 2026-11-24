@@ -920,7 +920,8 @@ export class Puppet {
       if (!ar || d.L.alpha <= 0 || d.L.name.startsWith('arm_upper') || ar.seg === 'cloth') continue;          // 上腕側の袖・半袖の布は胴の所のまま
       const n = Math.round(S.v[ar.side === 'r' ? 'armR_front' : 'armL_front'] || 0);
       if (n < 1) continue;
-      const fa = Array.isArray(FAs) ? FAs[Math.min(n, FAs.length) - 1] : FAs;
+      // handAfter { n: レイヤーの名前 }: front が n の間、手だけは別の場所で描く(目をこする = 袖は長い髪の束の後ろ・こぶしは前髪の手前。じゅん「手は髪より手前じゃない?」)
+      const HA = this.rig.armFx.handAfter, fa = (ar.seg === 'hand' && HA && HA[n]) || (Array.isArray(FAs) ? FAs[Math.min(n, FAs.length) - 1] : FAs);
       (late[fa] || (late[fa] = [])).push(d.L); d.L._late = true;
     }
     for (const k in late) late[k].sort((p, q) => (p.cfg.arm.seg === 'hand' ? 0 : 1) - (q.cfg.arm.seg === 'hand' ? 0 : 1));
