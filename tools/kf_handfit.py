@@ -4,7 +4,7 @@
 測る物(腕を上げている間 = 肩 + 肘 が 25 度より大きいコマ):
   a. 手首の折れ: 手の向きと前腕の向きの差(度)。大きいと、手が袖口から外れて見える               合格 25 度まで
   b. 袖口のどこから出るか: 手首の中心が、袖口の幅の中のどこにあるか(0 = 端・0.5 = 真ん中・1 = 反対の端)  合格 0.25〜0.75
-  c. 手首の太さ: 手の絵の手首の幅 ÷ 袖口の幅(絵そのものの比。動かさなくても決まる)              合格 0.40 以上
+  c. 手首の太さ: 手の絵の手首の幅 ÷ 下ろした手(元の絵)の手首の幅(絵そのものの比)                合格 0.75 以上
   d. 行き先とのずれ: 追尾(track)のある仕草で、着いている間の「手のひら − 口・目」を、顔の向き 5 通りで測り、
      正面の時との差(px)を見る。口を隠す仕草は、正面での横のずれそのものも見る                    合格 差 40px・横 35px まで
 
@@ -17,7 +17,7 @@ import kf_cdp
 from kf_cdp import Page
 
 KEY = 'hfit'
-LIM = {'bend': 25, 'slot': [0.25, 0.75], 'thick': 0.40, 'drift': 40, 'dx': 35}
+LIM = {'bend': 25, 'slot': [0.25, 0.75], 'thick': 0.75, 'drift': 40, 'dx': 35}
 DIRS = [[0, 0], [-25, 0], [25, 0], [0, -20], [0, 20]]
 
 JS = """(async()=>{const p=window.__kfq.%(key)s,m=await import('/runtime/arms.js'),G=%(geo)s,ACTS=%(acts)s,DIRS=%(dirs)s;
@@ -65,6 +65,7 @@ def geometry(root, model, rig, mj):
         c = near(wy); up = near(wy - 60); cw = c[2] - c[1]
         g = {'cuff': [[c[1], c[0]], [c[2], c[0]]], 'axis': [[(up[1] + up[2]) / 2, up[0]], [(c[1] + c[2]) / 2, c[0]]], 'hands': {}}
         ax = math.degrees(math.atan2(g['axis'][1][1] - g['axis'][0][1], g['axis'][1][0] - g['axis'][0][0]))
+        RR = rows(f'hand_rest-{sd}'); rest_w = round(sum(b_ - a_ for _, a_, b_ in RR[8:24]) / 16)      # 下ろした手(元の絵)の手首の幅 = 物差し
         for n, cfg in rig['layers'].items():
             a = cfg.get('arm') or {}
             if a.get('seg') != 'hand' or a.get('side') != sd or n not in L or a.get('hand') in ('rest', 'open', 'peace', 'sleeve'): continue
@@ -74,9 +75,9 @@ def geometry(root, model, rig, mj):
             w0 = [sum((a_ + b_) / 2 for _, a_, b_ in top) / len(top), sum(y for y, _, _ in top) / len(top)]
             w1 = [sum((a_ + b_) / 2 for _, a_, b_ in mid) / len(mid), sum(y for y, _, _ in mid) / len(mid)]
             tilt = math.degrees(math.atan2(w1[1] - w0[1], w1[0] - w0[0])) - ax
-            ww = sum(b_ - a_ for _, a_, b_ in top) / len(top)
+            ww = sum(b_ - a_ for _, a_, b_ in R[8:24]) / 16      # 絵の上端 8px は縁のぼけで細く出るので、その下の 16px で測る
             g['hands'][a['hand']] = {'w0': w0, 'w1': w1, 'tilt': round(tilt, 1)}
-            thick.append((sd, a['hand'], round(ww), cw, round(ww / cw, 2)))
+            thick.append((sd, a['hand'], round(ww), rest_w, round(ww / rest_w, 2)))
         G[sd] = g
     return G, thick
 
@@ -103,7 +104,7 @@ async def main():
         if not ok: bad += 1
         if a.all or not ok: print(('   ' if ok else '外れ ') + text)
     for sd, hand, ww, cw, r in thick:
-        say(r >= LIM['thick'], f"c 手首の太さ {sd} {hand}: 手首 {ww}px ÷ 袖口 {cw}px = {r}")
+        say(r >= LIM['thick'], f"c 手首の太さ {sd} {hand}: 手首 {ww}px ÷ 下ろした手の手首 {cw}px = {r}")
     front = {}
     for r in rows:
         k = f"{r['act']} {r['sd']}"
