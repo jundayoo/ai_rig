@@ -5195,7 +5195,7 @@
    "fist"
   ],
   "frontAfter": [
-   "hand_cover-r",
+   "front long-r",
    "front hair"
   ],
   "poses": {
@@ -5204,7 +5204,7 @@
     "elbow": -128,
     "wrist": 0,
     "lift": 0.5,
-    "short": 0.67,
+    "short": 0.35,
     "shortEnd": 0.1,
     "hand": "cover",
     "front": 1
@@ -5213,7 +5213,7 @@
     "shoulder": -20,
     "elbow": -140,
     "lift": 0.4,
-    "short": 0.67,
+    "short": 0.35,
     "hand": "cover",
     "front": 1
    },
@@ -5221,7 +5221,7 @@
     "shoulder": -24,
     "elbow": -136,
     "lift": 0.45,
-    "short": 0.67,
+    "short": 0.35,
     "hand": "cover",
     "front": 1
    },
@@ -5249,7 +5249,7 @@
     "shoulder": -30,
     "elbow": -136,
     "lift": 0.45,
-    "short": 0.67,
+    "short": 0.35,
     "shortEnd": 0.3,
     "hand": "point",
     "front": 1
