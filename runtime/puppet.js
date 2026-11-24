@@ -1012,8 +1012,10 @@ export class Puppet {
     if (FAs) for (const d of list) {
       const ar = !d.under && d.L.cfg.arm;
       if (!ar || d.L.alpha <= 0 || d.L.name.startsWith('arm_upper') || ar.seg === 'cloth') continue;          // 上腕側の袖・半袖の布は胴の所のまま
-      const n = Math.round(S.v[ar.side === 'r' ? 'armR_front' : 'armL_front'] || 0);
+      // 値が整数でない間(n−1 と n の間)は切り替えの途中: いつもの場所にも描いたまま、n 番目の場所の絵をその割合の濃さで重ねる(描く順番がぱっと替わって見えないように)
+      const fv = S.v[ar.side === 'r' ? 'armR_front' : 'armL_front'] || 0, n = Math.ceil(fv - 1e-6);
       if (n < 1) continue;
+      d.L._lateA = Math.min(1, fv - (n - 1));
       const fa = Array.isArray(FAs) ? FAs[Math.min(n, FAs.length) - 1] : FAs;
       (late[fa] || (late[fa] = [])).push(d.L); d.L._late = true;
     }
@@ -1021,10 +1023,10 @@ export class Puppet {
     for (const d of list) {
       const L = d.L;
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
-      if (a > 0 && !(L._late && !d.under)) this._draw(L, S, a);
-      if (!d.under && late[L.name]) { for (const l2 of late[L.name]) { this._draw(l2, S, l2.alpha); l2._late = false; } delete late[L.name]; }
+      if (a > 0 && !(L._late && !d.under && L._lateA >= 1)) this._draw(L, S, a);
+      if (!d.under && late[L.name]) { for (const l2 of late[L.name]) { this._draw(l2, S, l2.alpha * l2._lateA); l2._late = false; } delete late[L.name]; }
     }
-    for (const k in late) for (const l2 of late[k]) { this._draw(l2, S, l2.alpha); l2._late = false; }
+    for (const k in late) for (const l2 of late[k]) { this._draw(l2, S, l2.alpha * l2._lateA); l2._late = false; }
   }
 
   // ---------- 中身 ----------
@@ -1458,14 +1460,16 @@ export class Puppet {
     // hand = 着いた時の手の絵(armFx.hands の名前)・front = 描く場所(armFx.frontAfter の何番目)・wiggle { wrist, hz } = 着いている間、手首を小さく振る(目をこする)。
     // 身振り(手を振る・ピース)がその腕を使っている間は出さない
     // どちらの手で出すかは human.js の handSide(r / l / both。仕草のたびにくじ引き・合図で指定もできる)。左右は同じ角度(腕の計算が左右を裏返す)
-    const YP = this.rig.armFx && this.rig.armFx.poses, YC = YP && hu && hu.hand > 0.002 && YP[hu.handPose];
+    const YP = this.rig.armFx && this.rig.armFx.poses, YC0 = YP && hu && hu.hand > 0.002 && YP[hu.handPose];
+    // 両手で出す時だけ変える値(仕草の both { … }。例: 途中の前腕の縮めを増やして、両手がおなかの前で交差しないようにする)
+    const YC = YC0 && hu.handSide === 'both' && YC0.both ? { ...YC0, ...YC0.both } : YC0;
     if (YC) for (const sd of hu.handSide === 'both' ? ['r', 'l'] : [hu.handSide || YC.side || 'r']) {
       const P = sd === 'l' ? 'armL_' : 'armR_', u = hu.hand;
       if (gv && (P + 'shoulder') in gv) continue;
       const wg = YC.wiggle ? YC.wiggle.wrist * Math.sin(2 * Math.PI * YC.wiggle.hz * t) * clamp((u - 0.85) / 0.1, 0, 1) : 0;
       // 通り道(じゅん「これもおねがい」= 手がおなかの前を横向きに通る・指が一瞬横を指す): 途中は前腕がこちらを向く(short)ので、
       //   手首を先に起こして(wristLead 度。途中だけ)手が横を向く時間を短くし、手の絵は握った手(armFx.transit)にする = こちらを向いた手に見える。着く少し前に、その仕草の手に替える
-      const FX = this.rig.armFx, lead = (YC.wristLead ?? FX.wristLead ?? 0) * Math.sin(Math.PI * u);
+      const FX = this.rig.armFx, lead = (YC.wristLead ?? FX.wristLead ?? 0) * Math.sin(Math.PI * Math.pow(u, YC.leadPow ?? FX.leadPow ?? 1));          // leadPow が 1 より小さいと、上げ始めに早く手首が起きる
       const mid = Math.pow(Math.sin(Math.PI * u), YC.midPow ?? 1);          // 途中だけ効く量の山(midPow が小さいほど、早く縮んで遅く伸びる)
       const V = YC.via;
       if (V) {
@@ -1483,8 +1487,10 @@ export class Puppet {
           out[P + 'lift'] = L(V.lift || 0, YC.lift || 0); out[P + 'short'] = L(V.short || 0, YC.shortEnd || 0);
         }
       } else {
-        out[P + 'shoulder'] = YC.shoulder * u; out[P + 'elbow'] = YC.elbow * u + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
-        out[P + 'lift'] = (YC.lift || 0) * u + (YC.liftMid || 0) * mid; out[P + 'short'] = (YC.short || 0) * mid + (YC.shortEnd || 0) * u;
+        // 上げる順番(armFx.order { shoulder, elbow }。仕草ごとに上書きできる): 肩(と lift)・肘の進み方の指数。1 = 同時。肩を 1 より小さく・肘を 1 より大きくすると、先に肘が持ち上がってから前腕が上がる
+        const OD = YC.order || FX.order, us = OD ? Math.pow(u, OD.shoulder ?? 1) : u, ue = OD ? Math.pow(u, OD.elbow ?? 1) : u;
+        out[P + 'shoulder'] = YC.shoulder * us; out[P + 'elbow'] = YC.elbow * ue + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
+        out[P + 'lift'] = (YC.lift || 0) * us + (YC.liftMid || 0) * mid; out[P + 'short'] = (YC.short || 0) * mid + (YC.shortEnd || 0) * u;
       }
       // 追尾(じゅん「位置じゃなくて目に追尾させられる?」。仕草の track = "eye" | "mouth"): 手の行き先を、顔の今の目・口の場所に合わせる。横や上下を向いても手がそこへ行く。
       //   顔のその点が正面の時からどれだけ動いたかを見て、手首が同じだけ動くように肩と肘の角度を足す(手首の動き方をその場で測って解く。2 回くり返す)。着く手前(hand 0.4〜0.9)からだんだん効かせる
@@ -1504,7 +1510,11 @@ export class Puppet {
           out[P + 'shoulder'] = ang.shoulder; out[P + 'elbow'] = ang.elbow;
         }
       }
-      out[P + 'front'] = u > 0.04 ? (YC.front || 1) : 0; out[P + 'hand'] = 0;
+      // 描く場所は 0.1 秒かけて切り替える(値が整数でない間は、render が両方の場所に描く)。上げる時は動き出してすぐ(hand 0.03)、下ろす時は腕がまだ動いている間(hand 0.12)に替える。
+      // hand の値に比例させると、下ろし終わりのゆっくりした所で、半透明の袖が髪の上に何コマも残る
+      const FS = (this._frontSt || (this._frontSt = {}))[sd] || (this._frontSt[sd] = { f: 0, u: 0 });
+      FS.f = clamp(FS.f + (u > (u >= FS.u ? 0.03 : 0.12) ? 1 : -1) * dt / 0.1, 0, 1); FS.u = u;
+      out[P + 'front'] = FS.f > 0 ? (YC.front || 1) - 1 + FS.f : 0; out[P + 'hand'] = 0;
       const HN = FX.hands || ['cover'], tr = YC.transit ?? FX.transit, T0 = FX.transitAt || [0.3, 0.3];
       out[P + 'cover'] = u > T0[1] ? 1 + Math.max(0, HN.indexOf(YC.hand || 'cover')) : tr && u > T0[0] ? 1 + Math.max(0, HN.indexOf(tr)) : 0;
     }
