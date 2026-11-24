@@ -920,8 +920,7 @@ export class Puppet {
       if (!ar || d.L.alpha <= 0 || d.L.name.startsWith('arm_upper') || ar.seg === 'cloth') continue;          // 上腕側の袖・半袖の布は胴の所のまま
       const n = Math.round(S.v[ar.side === 'r' ? 'armR_front' : 'armL_front'] || 0);
       if (n < 1) continue;
-      // handAfter { n: レイヤーの名前 }: front が n の間、手だけは別の場所で描く(目をこする = 袖は長い髪の束の後ろ・こぶしは前髪の手前。じゅん「手は髪より手前じゃない?」)
-      const HA = this.rig.armFx.handAfter, fa = (ar.seg === 'hand' && HA && HA[n]) || (Array.isArray(FAs) ? FAs[Math.min(n, FAs.length) - 1] : FAs);
+      const fa = Array.isArray(FAs) ? FAs[Math.min(n, FAs.length) - 1] : FAs;
       (late[fa] || (late[fa] = [])).push(d.L); d.L._late = true;
     }
     for (const k in late) late[k].sort((p, q) => (p.cfg.arm.seg === 'hand' ? 0 : 1) - (q.cfg.arm.seg === 'hand' ? 0 : 1));
@@ -1384,13 +1383,14 @@ export class Puppet {
         // via { at, shoulder, elbow, lift, short }: 2 段で動かす(目をこする)。前半(hand 0 → at)は体の前を通って via の姿(握った手を胸の前へ)。
         // 後半(at → 1)は、そこから肘を外へ回して着いた姿へ。肘の角度は、前半の − の向きと同じ回り方を + で数え直して(+360)つなぐ = 見た目は跳ばない。腕のばねの今の値も同じだけずらす
         const hi = u >= V.at, W = this._viaWrap || (this._viaWrap = {}), sp = this._armSpr && this._armSpr[P + 'elbow'];
-        if (hi !== !!W[sd]) { if (sp) sp.x += hi ? 360 : -360; W[sd] = hi; }
+        const wrap = V.elbow < 0 ? 360 : 0;          // via の肘が −(体の前を通る)の時だけ数え直す。+(外から回す)ならそのままつながる
+        if (hi !== !!W[sd]) { if (sp) sp.x += hi ? wrap : -wrap; W[sd] = hi; }
         if (!hi) {
           const k = u / V.at;
-          out[P + 'shoulder'] = V.shoulder * k; out[P + 'elbow'] = V.elbow * k; out[P + 'wrist'] = 0; out[P + 'lift'] = (V.lift || 0) * k; out[P + 'short'] = (V.short || 0) * Math.sin(Math.PI / 2 * k);
+          out[P + 'shoulder'] = V.shoulder * k; out[P + 'elbow'] = V.elbow * k; out[P + 'wrist'] = 0; out[P + 'lift'] = (V.lift || 0) * k; out[P + 'short'] = (V.short || 0) * Math.sin(Math.PI / 2 * k) + (V.shortMid || 0) * Math.sin(Math.PI * k);
         } else {
           const k = (u - V.at) / (1 - V.at), L = (a0, a1) => a0 + (a1 - a0) * k;
-          out[P + 'shoulder'] = L(V.shoulder, YC.shoulder); out[P + 'elbow'] = L(V.elbow + 360, YC.elbow) + wg * 0.35; out[P + 'wrist'] = L(0, YC.wrist || 0) + wg;
+          out[P + 'shoulder'] = L(V.shoulder, YC.shoulder); out[P + 'elbow'] = L(V.elbow + wrap, YC.elbow) + wg * 0.35; out[P + 'wrist'] = L(0, YC.wrist || 0) + wg;
           out[P + 'lift'] = L(V.lift || 0, YC.lift || 0); out[P + 'short'] = L(V.short || 0, YC.shortEnd || 0);
         }
       } else {
