@@ -769,7 +769,7 @@ export class Puppet {
       const f = i / n;
       for (const name in this.springs) {
         const s = this.springs[name], c = s.cfg;
-        if (s.cq) { this._stepChain(s, c, h, before[name], after[name], f); continue; }
+        if (s.cq) { this._stepChain(s, c, h, before[name], after[name], f, this._push && this._push[name]); continue; }
         const r = lerp(before[name], after[name], f);
         if (s.r === null) { s.r = r; s.rv = 0; }
         const rv = (r - s.r) / h;
@@ -809,7 +809,7 @@ export class Puppet {
   // 逆向きの見かけの力がかかる(gain 1 = 物理どおりの慣性)。根元の加速度で全部を振ると、根元より動かない髪の下の方が頭と逆に振れてしまう
   // 一番ゆっくりの揺れが hz になるように節のばねを強くする(節 N 個の弦の基本の揺れ = 2 sin(π / (2(2N+1))) × 節の速さ)
   // 速い揺れ(節ごとのぶるぶる)は節どうしの速さの差にかかる摩擦(内部の減衰)で消す。入力の加速度も 1/40 秒でならす(刻みの境目のとげを消す)
-  _stepChain(s, c, h, before, after, f) {
+  _stepChain(s, c, h, before, after, f, push) {
     const N = c.chain, q = s.cq, v = s.cv;
     if (!s.rj) { s.rj = Float64Array.from(after); s.rvj = new Float64Array(N + 1); s.raj = new Float64Array(N + 1); }
     const w = 2 * Math.PI * c.hz, D = 2 * c.damping * w;
@@ -823,7 +823,9 @@ export class Puppet {
     for (let j = 1; j <= N; j++) {
       const up = q[j - 1] - q[j], down = j < N ? q[j + 1] - q[j] : 0;
       const vup = v[j - 1] - v[j], vdown = j < N ? v[j + 1] - v[j] : 0;
-      v[j] += h * (K * (up + down) + wallF(q[j], v[j], c.maxPx * j / N, K, D) + Di * (vup + vdown) - D * v[j] - c.gain * s.raj[j]);
+      // push: 腕に押されている間は、押された形(毛先で px)へ引くばねを足す(揺れの速さの 3 倍の強さ = すぐ寄って、少し揺れる)
+      const pf = push ? 9 * w * w * (push.px * Math.pow(j / N, push.exp) - q[j]) : 0;
+      v[j] += h * (K * (up + down) + wallF(q[j], v[j], c.maxPx * j / N, K, D) + Di * (vup + vdown) - D * v[j] - c.gain * s.raj[j] + pf);
       v[j] = clamp(v[j], -lim * 20, lim * 20);
     }
     for (let j = 1; j <= N; j++) q[j] = clamp(q[j] + h * v[j], -3 * c.maxPx * j / N, 3 * c.maxPx * j / N);
@@ -1323,10 +1325,15 @@ export class Puppet {
     // hand = 着いた時の手の絵(armFx.hands の名前)・front = 描く場所(armFx.frontAfter の何番目)・wiggle { wrist, hz } = 着いている間、手首を小さく振る(目をこする)。
     // 身振り(手を振る・ピース)がその腕を使っている間は出さない
     // どちらの手で出すかは human.js の handSide(r / l / both。仕草のたびにくじ引き・合図で指定もできる)。左右は同じ角度(腕の計算が左右を裏返す)
+    const FX0 = this.rig.armFx;
     const YP = this.rig.armFx && this.rig.armFx.poses, YC = YP && hu && hu.hand > 0.002 && YP[hu.handPose];
+    this._push = null;
     if (YC) for (const sd of hu.handSide === 'both' ? ['r', 'l'] : [hu.handSide || YC.side || 'r']) {
       const P = sd === 'l' ? 'armL_' : 'armR_', u = hu.hand;
       if (gv && (P + 'shoulder') in gv) continue;
+      // 髪を押しのける(じゅん「髪の毛を動かせば良いんじゃない?」= 目をこする腕が、胸に垂れる長い髪を貫通して見える): 仕草の push { px, from, exp } がある間、
+      //   その側の髪の束(armFx.pushSpring { r, l } = ばねの名前)を外へ px(毛先で。節 j は (j/N)^exp 倍)押す。from〜1 の hand でだんだん効く。戻る時はばねで揺れながら戻る
+      if (YC.push && FX0.pushSpring && FX0.pushSpring[sd]) (this._push || (this._push = {}))[FX0.pushSpring[sd]] = { px: (sd === 'r' ? -1 : 1) * YC.push.px * smooth(YC.push.from ?? 0.5, 1, u), exp: YC.push.exp ?? 1 };
       const wg = YC.wiggle ? YC.wiggle.wrist * Math.sin(2 * Math.PI * YC.wiggle.hz * t) * clamp((u - 0.85) / 0.1, 0, 1) : 0;
       // 通り道(じゅん「これもおねがい」= 手がおなかの前を横向きに通る・指が一瞬横を指す): 途中は前腕がこちらを向く(short)ので、
       //   手首を先に起こして(wristLead 度。途中だけ)手が横を向く時間を短くし、手の絵は握った手(armFx.transit)にする = こちらを向いた手に見える。着く少し前に、その仕草の手に替える
