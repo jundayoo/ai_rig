@@ -18,6 +18,9 @@
   shape: 袖の形(肩の角度ごとの 下の縁・上の縁)を見本から測って rig.json の arms.<側>.shape に書く
   bend: 肘を曲げた見本から、肘の角度ごとの 前腕の縮み・上腕の縮み を測って rig.json の arms.<側>.bend に書く
   refs --rev 版 [--out 絵]: 角度ごとの見本(arms.src.json の refs)と、同じ角度にした今の腕を比べる(服の輪郭の重なり・ずれ・足りない所・肩の線・手の位置)
+  shapefine: 肩の下敷きの角を埋め(layers/arm_upper_*.png)、下ろした袖の細かい縁を測って rig.json の arms.<側>.shape.rest.fine に書く(F39 脇の段差。shape の後は自動で流れる)
+  rim:       前腕の縁取りの絵(layers/arm_rim_*.png)だけを、今の前腕の絵から作り直す(縁を 4 倍の細かさで測る = 階段にならない)
+  deform --rev 版 [--side r,l] [--no-acts] [--debug フォルダ]: 腕を曲げた時の絵の崩れ(脇の段・肩の上の縁の波・切れ込み・網の裏返り・縁取りの階段)を数字で。外れ = 終了コード 1
   frames --rev 版: 身振り(rig.json の gestures)を 1/60 秒きざみで進め、手が画面の左右・上の端から出ていないか(全部のコマ)・目と口に重なっていないか(0.1 秒ごと)。外れ = 終了コード 1
 
 使い方(ai_rig の中で): uv run -q --with websockets --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_arms.py <サブコマンド>
@@ -38,6 +41,20 @@ CANVAS = json.loads((MODEL / "model.json").read_text())["canvas"]     # 絵の�
 W, HX = CANVAS["w"], 1400         # 作業用のキャンバス(下は画面の外。袖口と手が入る高さ)
 SIDES = ("r", "l")
 HANDS = ("rest", "open", "peace")
+
+
+# rig.json / arms.src.json の説明の欄に足す文(cut・shape が説明を書き直す時にも付ける)
+ARMS_DOC_FAN = (" / blend.fan { full: [内, 外](度), rise: 度, neg }(F39 脇の段差・肩の上のギザギザ。2026-11-24): 肩で回る量を「肩の点から見た向き」で決める(無ければ前の式 = 腕の軸に沿った位置 ± blend.shoulder)。"
+                "向き = 腕の軸(肩 → 肘)から測った角度(体の外側が +)。full の間は全部回る(固い腕)。full[0] から内側(脇・胴の中)へ rise 度で 0 まで下がる(扇のように伸びる)。"
+                "full[1] から外側(肩の上 → 首 → 胴の中)は残りの向き全部でまっすぐ 0 まで下がる(縮む側。幅はいつも回す角度の 1.15 倍以上に取るので網が裏返らない)。"
+                "full[0] は、下敷きの円の下の端(脇の下の線を作る所)が全部回る向きまで広げる。rise の範囲は、肩の点の真横より下(下敷きが半径 96px の円だけの所)に収める"
+                "(真横より上の付け根の下敷きは半径が 156px まであり、ここへ入ると扇に引かれて脇の下へ出てくる)。full[1] は、袖の上の線が肩の点を越えてフードの下へ入る所まで。"
+                "腕を内へ回す時(角度が −。顔の前へ手を持っていく仕草)は neg { full, rise }(無ければ full [-20, 60]・rise 90): 肩の点より上(付け根)は回さない(回すとフードの下から肩の外へ黒いかたまりが出る)")
+SHAPE_DOC_FINE = (" / shape.rest.fine { fade, t0, dt, lo, hi }(道具 kf_arms.py shapefine が書く。手で直さない)= 下ろした袖の縁を 4px おきに測った物(t0 から dt おき。t0 は肩の点より付け根側)。"
+                  "付け根から fade [始め, 終わり](t)まで、rest.lo / hi の代わりに使う(その先 = 前腕と袖口は 33px おきの縁のまま)。shape.edge(px)= 縁から外へこの px までは縁の内側と同じ傾きで延ばす"
+                  "(縁のすぐ外で式が変わると、網の升ごとに輪郭が波打つ)。fade.root は [-0.12, -0.04](前は [-0.2, -0.11]。袖の上の線を肩の点の 27px 先まで保ち、そこからフードの下へ下げる。"
+                  "長く保つと、肩の上に黒いかたまりが出る)")
+SRC_DOC_FAN = "。blend.fan = 肩で回る量を向きで決める扇(意味は rig.json の _armsDoc)。shape.edge = 縁の外へ同じ傾きで延ばす px(rig.json の _armShapeDoc)"
 
 
 def cfg_load():
@@ -252,6 +269,44 @@ def register(a):
 
 
 # ---------------------------------------------------------------- cut
+def make_rim(fo, C):
+    """前腕の縁取りの絵(暗い線 = 縁から 2px・そのすぐ内側の明るい帯 = 縁から 2〜rim.width px)を、前腕の絵 fo(RGBA 0〜255)から作る。
+    縁は 4 倍の細かさで測ってから元の細かさへ平均で戻す(元の細かさのまま 0 / 1 の形で切ると、線の外の縁が 1px の階段になり、
+    曲げた腕の縁がギザギザに見える。F39 じゅんの赤丸「袖口の左の縁がギザギザ」)"""
+    Z = 4
+    al = np.clip(ndi.zoom(fo[..., 3], Z, order=1), 0, 255)
+    fa = al > 127
+    dist = ndi.distance_transform_edt(fa) / Z
+    RW = C["rim"]["width"]
+    line = np.clip((2.6 - dist) / 1.2, 0, 1) * fa
+    band = np.clip(1 - (dist - 2) / RW, 0, 1) * (dist >= 2) * fa
+    down = lambda v: v.reshape(v.shape[0] // Z, Z, v.shape[1] // Z, Z).mean((1, 3))
+    line, band, cov = down(line), down(band), down(fa.astype(np.float32))
+    cloth_px = (fo[..., 3] > 127) & (fo[..., :3].max(-1) < 110)
+    base_col = np.median(fo[..., :3][cloth_px], axis=0)
+    band = band * (fo[..., :3].max(-1) < 125)       # 模様(水色)の上には帯を置かない
+    rim = np.zeros(fo.shape, np.float32)
+    lw = np.clip(line / np.maximum(cov, 1e-6), 0, 1)[..., None]          # 線の割合(縁の画素は、絵のある所だけで見る = 外の縁に明るい色が混ざらない)
+    rim[..., :3] = base_col * C["rim"]["dark"] * lw + np.minimum(255, base_col * C["rim"]["light"]) * (1 - lw)
+    rim[..., 3] = np.maximum(line * 0.9, band * C["rim"]["alpha"]) * 255
+    return rim
+
+
+def rim(a):
+    """前腕の縁取りの絵(layers/arm_rim_*.png)だけを、今の前腕の絵から作り直す(cut を流し直さない。絵の箱は model.json のまま)"""
+    C = cfg_load(); mj = json.loads((MODEL / "model.json").read_text())
+    for s in SIDES:
+        L = next((l for l in mj["layers"] if l["name"] == f"arm_rim-{s}"), None)
+        if not L:
+            print(f"rim {s}: 縁取りの層が無い"); continue
+        out = make_rim(layer_canvas(f"arm_fore-{s}"), C)[L["y"]:L["y"] + L["h"], L["x"]:L["x"] + L["w"]]
+        old = np.asarray(Image.open(MODEL / L["file"]).convert("RGBA"), np.float32)
+        d = np.abs(out - old)[..., 3]
+        Image.fromarray(np.uint8(np.clip(out, 0, 255).round())).save(MODEL / L["file"])
+        print(f"rim {s}: {L['file']} を書いた(濃さが 8 より大きく変わった画素 {int((d > 8).sum())} 個・最大 {d.max():.0f})")
+    return 0
+
+
 def cut(a):
     C = cfg_load()
     pre = MODEL / "layers/topwear.pre_arms.png"
@@ -332,16 +387,7 @@ def cut(a):
         # 前腕の縁取り(曲げた時だけ出す層): 前腕が上腕や胴に重なると、黒い袖どうしで境目が見えず、1 本の太い腕に見える。
         # 前腕の輪郭に沿って、暗い線(縁から 2px)と、そのすぐ内側の明るい帯(縁から 2〜rimW px。布の明るい側の色)を持つ層を作り、
         # 前腕のすぐ上に同じ曲げ方で重ねる。濃さは肘の角度で決める(下ろした姿では 0 = 今の絵のまま)
-        fa = fo[..., 3] > 127
-        dist = ndi.distance_transform_edt(fa)
-        cloth_px = fa & (fo[..., :3].max(-1) < 110)
-        base_col = np.median(fo[..., :3][cloth_px], axis=0)
-        RW = C["rim"]["width"]
-        line = np.clip((2.6 - dist) / 1.2, 0, 1) * fa
-        band = np.clip(1 - (dist - 2) / RW, 0, 1) * (dist >= 2) * fa * (fo[..., :3].max(-1) < 125)       # 模様(水色)の上には帯を置かない
-        rim = np.zeros((HX, W, 4), np.float32)
-        rim[..., :3] = base_col * C["rim"]["dark"] * line[..., None] + np.minimum(255, base_col * C["rim"]["light"]) * (1 - line[..., None])
-        rim[..., 3] = np.maximum(line * 0.9, band * C["rim"]["alpha"]) * 255
+        rim = make_rim(fo, C)
         layers[f"arm_rim-{s}"] = rim
         r = S["elbowR"]
         # --- 下ろした手: 描き足した絵の肌(白でも髪でもない所)。袖口の中へ手首を延ばす
@@ -427,7 +473,7 @@ def cut(a):
                        "elbowR/shoulderR = つなぎ目の重なりの半径(点検 kf_arms.py seams が見る円)。"
                        "blend = 袖をなめらかに曲げる幅(関節から前後この px の間で、回る量を 0 → 全部)。"
                        "袖は 1 枚の布として曲げる(layers の arm.seg = sleeve。継ぎ目が無い)。絵は描く順のために肘の線で 2 枚(arm_upper = 上腕側、arm_fore = 前腕側)に分けてあるが、"
-                       "2 枚とも同じ曲げ方なので分け目はいつも重なる。arm_rim = 前腕の縁取り(暗い線と明るい帯。layers の arm.rim = [肘の角度の始め, 終わり] で濃さが 0 → 全部。前腕が上腕や胴に重なった時に境目が見えるように)。重ね順: 上腕側の袖(胴の後ろ = 胴とフードの縁が袖の付け根を隠す)→ 胴 → 紐 → 手 → 前腕側の袖(袖口が手首を隠す・曲げると前腕が胴と上腕の前)")
+                       "2 枚とも同じ曲げ方なので分け目はいつも重なる。arm_rim = 前腕の縁取り(暗い線と明るい帯。layers の arm.rim = [肘の角度の始め, 終わり] で濃さが 0 → 全部。前腕が上腕や胴に重なった時に境目が見えるように)。重ね順: 上腕側の袖(胴の後ろ = 胴とフードの縁が袖の付け根を隠す)→ 胴 → 紐 → 手 → 前腕側の袖(袖口が手首を隠す・曲げると前腕が胴と上腕の前)" + ARMS_DOC_FAN)
     for n in order:
         seg = "hand" if n.startswith("hand_") else "sleeve"                    # 上腕側・前腕側とも、同じ 1 枚の袖として曲げる
         arm = {"side": n[-1], "seg": seg}
@@ -843,6 +889,7 @@ def shape(a):
         rig["arms"][s]["shape"] = {"axis": [round(float(c0[0]), 1), round(float(c0[1]), 1)], "t": [round(float(t), 3) for t in T],
                                    "rest": {"lo": [round(float(v), 1) for v in p0[:, 0]], "hi": [round(float(v), 1) for v in p0[:, 1]]},
                                    "keys": out, "fade": {"root": root, "tip": tip}}
+        if C["shape"].get("edge"): rig["arms"][s]["shape"]["edge"] = C["shape"]["edge"]
         ys, E, wk = webs[s]
         if not wk and src:                                                      # 見本の無い側: 見本のある側の「動いた後の縁」を左右に写した所へ行く量
             ys0, E0, wk0 = webs[src]
@@ -859,8 +906,298 @@ def shape(a):
             print(f"  {k['angle']:.0f}°: 太さ(下ろした形 → 見本)1/4 の所 {w0[5]:.0f} → {w1[5]:.0f}・1/2 {w0[10]:.0f} → {w1[10]:.0f}・3/4 {w0[15]:.0f} → {w1[15]:.0f} px")
     rig["_armShapeDoc"] = ("arms.<側>.web = 脇の布(腕を上げると胴の横の線が外へ出る量。y = 行、edge = その行の胴の縁の x、keys[].d = 角度ごとの外へ出る px、width = 縁からこの幅の布が伸びる)。layers.topwear.armWeb = この層にかける。"
                            "arms.<側>.shape = 袖の形(F39。道具 kf_arms.py shape が角度ごとの見本から測って書く。手で直さない)。axis = 軸の先(下ろした手の真ん中)、t = 軸に沿った位置(0 = 肩)、"
-                           "rest / keys[].lo・hi = その位置での 下の縁・上の縁(軸からの距離 px。外側が +)、keys[].angle = 見本の肩の角度、fade = 付け根と手首の近くで変形を弱める範囲(t)")
+                           "rest / keys[].lo・hi = その位置での 下の縁・上の縁(軸からの距離 px。外側が +)、keys[].angle = 見本の肩の角度、fade = 付け根と手首の近くで変形を弱める範囲(t)" + SHAPE_DOC_FINE)
     (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
+    return shapefine(a)          # 下ろした形の細かい縁(rest.fine)は shape を書き直すと消えるので、測り直す
+
+
+def save_rig(rig):
+    """rig.json を書く。前の文字の並び(字下げの癖)は、変わっていない行ではそのまま残す"""
+    import difflib
+    path = MODEL / "rig.json"
+    old = path.read_text(); a = old.splitlines()
+    b = json.dumps(json.loads(old), ensure_ascii=False, indent=1).splitlines()
+    c = json.dumps(rig, ensure_ascii=False, indent=1).splitlines()
+    if len(a) == len(b):
+        out = []
+        for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, b, c, autojunk=False).get_opcodes():
+            out += a[i1:i2] if tag == "equal" else c[j1:j2]
+        c = out
+    path.write_text("\n".join(c) + "\n")
+
+
+FINE_STEP = 4          # 下ろした形の細かい縁を測る間隔(px)
+FILL = (36, 200)       # 下敷きの角を埋める範囲(肩の点から軸に沿った px。円の上の点 → 袖の内側の縁の点)
+FINE_FADE = [0.3, 0.45]  # 細かい縁を使うのはここまで(軸に沿った位置 t。肘が 0.44。その先は 33px おきの縁のまま = 前腕と袖口は前と同じ形)
+FINE_ROOT = 168        # 肩の点より付け根側へ、ここまで測る(px。袖の形は付け根側 0.2 × 腕の長さ まで効く)
+
+
+def shapefine(a):
+    """下ろした袖の縁(軸に直角な断面の 下の縁・上の縁)を 4px おきに測り直して、rig.json の arms.<側>.shape.rest.fine に書く(F39 脇の段差)。
+    shape が書く rest.lo / hi は 33px おきなので、縁が急に変わる所(肩の下敷きの円が終わって袖の縁が始まる角)を斜めの線でつないでしまい、
+    そこの袖の縁が「縁より内側」として扱われて見本の縁まで届かず、腕を上げると脇の下に段(10〜25px)ができる。絵そのもの(袖の 2 枚)から測る。ブラウザは使わない"""
+    rig = json.loads((MODEL / "rig.json").read_text())
+    if "arms" not in rig:
+        print("shapefine: 腕の無いモデル(見る所なし)"); return 0
+    mj = json.loads((MODEL / "model.json").read_text())
+    for s in SIDES:
+        J = rig["arms"][s]; S = J.get("shape")
+        if not S:
+            continue
+        sh, c = np.float32(J["shoulder"]), np.float32(S["axis"]); v = c - sh; L = float(np.linalg.norm(v)); u = v / L
+        n = np.float32([-u[1], u[0]]) * (1 if s == "r" else -1)
+        # --- 下敷きの角を埋める: 肩の下敷きの円が終わる所と袖の内側の縁の間は、とがった角(100 度ほど)になっている。下ろした姿では胴の後ろで見えないが、
+        #     腕を上げると脇の下の線の上に来て、網(8px)では角を伸ばしきれず 10px ほどの段と切れ込みが残る。円(FILL[0]px の所)から袖の縁(FILL[1]px の所)へ
+        #     まっすぐ引いた線まで、下敷きと同じ布の色で埋める(胴の側 = 下ろした姿では胴に隠れる)。埋まっていれば何もしない
+        Lr = next(l for l in mj["layers"] if l["name"] == f"arm_upper-{s}")
+        im = np.asarray(Image.open(MODEL / Lr["file"]).convert("RGBA"), np.float32)
+        YY, XX = np.mgrid[0:im.shape[0], 0:im.shape[1]]
+        aa = (XX + Lr["x"] - sh[0]) * u[0] + (YY + Lr["y"] - sh[1]) * u[1]; nn = (XX + Lr["x"] - sh[0]) * n[0] + (YY + Lr["y"] - sh[1]) * n[1]
+
+        def lo_at(a_):
+            on = (np.abs(aa - a_) < 0.75) & (im[..., 3] >= 128) & (nn < 0)
+            run = np.sort(nn[on])[::-1]                       # 軸から内側へ、切れ目なく続く所の端
+            gap = np.where(np.diff(run) < -2.5)[0]
+            return float(run[gap[0]] if len(gap) else run[-1])
+        n0, n1 = lo_at(FILL[0]), lo_at(FILL[1])
+        chord = n0 + (n1 - n0) * (aa - FILL[0]) / (FILL[1] - FILL[0])
+        fa = np.clip(nn - chord + 0.5, 0, 1) * (aa >= FILL[0]) * (aa <= FILL[1]) * (nn < 0)
+        dark = (im[..., 3] > 250) & (im[..., :3].max(-1) < 110)
+        col = np.median(im[..., :3][dark], axis=0)
+        ea = im[..., 3:4] / 255; fa = fa[..., None]
+        oa = ea + fa * (1 - ea)
+        out = np.dstack([(im[..., :3] * ea + col * fa * (1 - ea)) / np.maximum(oa, 1e-6), oa * 255])
+        added = int(((oa - ea)[..., 0] > 0.5).sum())
+        if added:
+            Image.fromarray(np.uint8(np.clip(out, 0, 255).round())).save(MODEL / Lr["file"])
+        print(f"shapefine {s}: 下敷きの角を埋めた画素 {added} 個")
+        al = np.maximum(layer_canvas(f"arm_upper-{s}")[..., 3], layer_canvas(f"arm_fore-{s}")[..., 3]) / 255.0
+        k = np.arange(-300, 301)
+        N = int((L + FINE_ROOT) // FINE_STEP) + 1
+        lo, hi = [], []
+        for i in range(N):
+            q = sh + u * (i * FINE_STEP - FINE_ROOT)
+            xs = np.clip(np.round(q[0] + n[0] * k).astype(int), 0, W - 1); ys = np.clip(np.round(q[1] + n[1] * k).astype(int), 0, HX - 1)
+            av = al[ys, xs]; on = av >= 0.5
+            if not on.any():
+                lo.append(lo[-1] if lo else 0.0); hi.append(hi[-1] if hi else 0.0); continue
+            j = 300
+            if not on[j]:
+                idx = np.where(on)[0]; j = int(idx[np.abs(idx - 300).argmin()])
+            j0 = j1 = j
+            while j0 > 0 and on[j0 - 1]: j0 -= 1
+            while j1 < 600 and on[j1 + 1]: j1 += 1
+            # 半分の濃さの所を小数で(縁の画素の濃さから)
+            f0 = (av[j0] - 0.5) / max(1e-3, av[j0] - av[j0 - 1]) if j0 > 0 else 0
+            f1 = (av[j1] - 0.5) / max(1e-3, av[j1] - av[j1 + 1]) if j1 < 600 else 0
+            lo.append(round(float(j0 - 300 - min(1, f0)), 1)); hi.append(round(float(j1 - 300 + min(1, f1)), 1))
+        # 肩の点より付け根側の下の縁は、肩の点での値のまま(付け根の下敷きは肩の点のすぐ上から 60px 広くなる。その段をそのまま入れると、縁の間の割合が
+        # 肩の点の線で急に変わって、袖の模様がそこで折れる。下の縁の付け根側は胴の中なので、合わせなくてよい)
+        i0 = FINE_ROOT // FINE_STEP
+        lo[:i0] = [lo[i0]] * i0
+        S["rest"]["fine"] = {"fade": FINE_FADE, "t0": round(-FINE_ROOT / L, 6), "dt": round(FINE_STEP / L, 6), "lo": lo, "hi": hi}
+        ax = np.arange(N) * FINE_STEP - FINE_ROOT; m = (ax >= 0) & (ax <= L * S["fade"]["tip"][0])          # 肩の点から、変形が効く所まで
+        d = np.abs(np.interp(ax / L, S["t"], S["rest"]["lo"]) - np.float32(lo)) * m
+        print(f"shapefine {s}: {N} 点。33px おきの縁との差(下の縁)最大 {d.max():.0f}px(肩の点から軸に沿って {int(ax[d.argmax()])}px の所)")
+    save_rig(rig)
+    return 0
+
+
+# ---------------------------------------------------------------- 腕を曲げた時の絵の崩れ(F39 じゅんの赤丸: 脇の段差・肩の上のギザギザ・袖口のギザギザ・前腕の折れ)
+# 合格の線。直す前(6afd3ef)は 脇の段 4.8〜10.3・上の縁 1.1〜2.2(150 度は 29〜34)・肩の裏返り 80・縁取りの階段 0.80。切れ込みは目安(合否に入れない)。
+# 仕草の裏返りは、肘の内側の折れ重なり(まだ直していない。直す前 117〜245・今 115〜213)が主なので、今より悪くなった時だけ外れにする線
+DEFORM_MAX = {"pit": 6.0, "top": 1.2, "flipS": 60, "rim": 0.4, "flipA": 230}
+
+
+def _edge_rough(av, p0, d, n, a_rng, sc, reach=170, win=65):
+    """濃さの絵 av(0〜1。sc 倍)で、軸(p0 から向き d。モデルの px)に直角な向き n へたどった縁までの距離を、軸に沿って 0.5px おきに。
+    戻り = (なめらかな線からのずれの最大 px, 二乗平均 px, 縁の並び)。なめらかな線 = 前後 16px(win 65 個)の 2 次の当てはめ(袖のしわ・ゆるい曲がりは残り、升ごとの波と階段だけが出る)。
+    win 17 = 前後 4px(絵の画素の階段 = 3px おきの細かいギザギザだけを見る)"""
+    from scipy.signal import savgol_filter
+    H, Wd = av.shape; es = []
+    ks = np.arange(0, reach * sc)
+    for a in np.arange(a_rng[0], a_rng[1], 0.5):
+        q = (np.float32(p0) + np.float32(d) * a) * sc
+        xs = q[0] + n[0] * ks; ys = q[1] + n[1] * ks
+        ok = (xs >= 0) & (xs < Wd - 1) & (ys >= 0) & (ys < H - 1)
+        v = np.zeros(len(ks), np.float32); xi = xs[ok].astype(int); yi = ys[ok].astype(int)
+        v[ok] = av[yi, xi]
+        if v[0] < 0.5: es.append(np.nan); continue
+        off = np.where(v < 0.5)[0]
+        if not len(off): es.append(np.nan); continue
+        j = off[0]; es.append((j - 1 + (v[j - 1] - 0.5) / max(1e-3, v[j - 1] - v[j])) / sc)
+    es = np.float32(es); m = ~np.isnan(es)
+    if m.sum() < 80: return 0.0, 0.0, es
+    e = es[m]; res = (e - savgol_filter(e, win, 2))[16:-16]
+    return float(np.abs(res).max()), float(np.sqrt((res ** 2).mean())), es
+
+
+def _flips(rest, pos, alpha_at):
+    """網の三角形のうち、向きが裏返った物の数(絵のある所だけ)。rest・pos = (ny, nx, 2)"""
+    def area(P, a, b, c): return (P[b][..., 0] - P[a][..., 0]) * (P[c][..., 1] - P[a][..., 1]) - (P[b][..., 1] - P[a][..., 1]) * (P[c][..., 0] - P[a][..., 0])
+    A, B, C_, D = (slice(0, -1), slice(0, -1)), (slice(0, -1), slice(1, None)), (slice(1, None), slice(0, -1)), (slice(1, None), slice(1, None))
+    n = 0
+    cen = (rest[A] + rest[D]) / 2
+    on = alpha_at(cen[..., 0], cen[..., 1]) >= 128
+    for t in ((A, B, C_), (B, D, C_)):
+        n += int(((area(pos, *t) * area(rest, *t) < 0) & on).sum())
+    return n
+
+
+def deform(a):
+    """腕を曲げた時の絵の崩れを数字で出す(F39。じゅんの赤丸 2 か所「結局俺が気になるのはデフォーマ」)。画面に出さないパペットで、袖と胴だけを描いて測る。
+      脇の段   = 肩 45〜150 度(肘 0)。袖 + 胴 の影絵の、脇のすき間(袖の下の線と胴の横の線にはさまれた地)が、角のまわり 45px で「へこみの無い形」からどれだけ外れるか px
+                 (袖の下の線が胴の線へまっすぐつながれば 0。下敷きや布のかたまりが袖の下へはみ出すと、その出っぱりの高さ)
+      上の縁   = 同じ姿の、袖だけの影絵の上の縁(肩の点から 30px 先 〜 肘の手前)。なめらかな線からのずれ px(升ごとの波)
+      切れ込み = 袖 + 胴 の影絵を半径 8px で閉じると埋まる地の広さ px²(肩の点から 110px の中・腕の軸より上。袖の上の線と肩の間の細い切れ込み。きれいな角でも 15〜120 出るので目安。
+                 直す前の白い切れ込みを、これでは見分けられなかった = 絵で見る)
+      裏返り   = 上腕側の袖の網の三角形のうち、向きが裏返った数(絵のある所だけ。折り重なると模様がにじみ、縁がギザギザになる)
+      縁取り   = 前腕の縁取りの絵(arm_rim)の外の縁が階段か(濃い画素のすぐ隣が透明になっている所の割合。曲げた前腕の縁のギザギザの元)
+      仕草     = 手の仕草(目をこする 4 通り・あくび)を 1/30 秒きざみで流し、袖 2 枚の網の裏返りの数(いちばん多いコマ)
+    合格の線は DEFORM_MAX。外れ = 終了コード 1"""
+    import asyncio
+    from scipy.spatial import ConvexHull
+    from PIL import ImageDraw
+    if not has_arms():
+        print("deform: 腕の無いモデル(見る所なし)"); return 0
+    Page = _page()
+    rig = json.loads((MODEL / "rig.json").read_text())
+    sides = [x for x in a.side.split(",") if x in SIDES]
+    SC = 3
+    acts = []
+    H = rig.get("auto", {}).get("human", {}).get("acts", {})
+    if rig.get("armFx") and H.get("rubEye", {}).get("hand"):
+        acts += [("rubEye", q) for q in (H["rubEye"].get("poses") or [None])]
+    if rig.get("armFx") and H.get("yawn", {}).get("hand"):
+        acts.append(("yawn", None))
+
+    async def run():
+        rows, bad = [], []
+        async with Page() as pg:
+            await pg.puppet("dfm", _rev(a))
+            M = await pg.ev("(()=>{const p=window.__kfq.dfm;return p.model.layers.filter(l=>l.name.startsWith('arm_')).map(l=>({name:l.name,file:l.file,x:l.x,y:l.y}))})()")
+
+            async def mask(names, box):
+                await pg.ev("(()=>{const p=window.__kfq.dfm;" + only_js(names) + "return 1})()")
+                im = np.asarray(await pg.shot_view("dfm", box, SC), np.float32)[..., 3] / 255
+                await pg.ev(RESTORE_JS.replace("__kfq.now", "__kfq.dfm")); return im
+
+            async def meshes(names):
+                q = await pg.ev("(()=>{const p=window.__kfq.dfm;p.render();const o={};for(const n of %s){const L=p.byName[n];o[n]={rest:Array.from(L.rest),pos:Array.from(L.pos)}}return o})()" % json.dumps(names))
+                out = {}
+                for n, v in q.items():
+                    r = np.float32(v["rest"]).reshape(-1, 2); nx = len(np.unique(r[:, 0]))
+                    out[n] = (r.reshape(-1, nx, 2), np.float32(v["pos"]).reshape(-1, nx, 2))
+                return out
+
+            async def pts(s, items):
+                """items = [[x, y, 層の名前]] の、今の姿での位置"""
+                return np.float32(await pg.ev("(()=>{const p=window.__kfq.dfm,S=p._frameState();return %s.map(([x,y,n])=>{const o=[0,0];p._deformPoint(x,y,p.byName[n].cfg,S,o);return [o[0],o[1]]})})()" % json.dumps(items)))
+            alphas = {}
+
+            def alpha_at(name):
+                if name not in alphas:
+                    L = next(l for l in M if l["name"] == name)
+                    b = kf_cdp_image(L["file"], _rev(a))
+                    alphas[name] = (np.asarray(b.convert("RGBA"))[..., 3], L["x"], L["y"])
+                A, x0, y0 = alphas[name]
+                return lambda x, y: A[np.clip((y - y0).astype(int), 0, A.shape[0] - 1), np.clip((x - x0).astype(int), 0, A.shape[1] - 1)]
+            for s in sides:
+                sg = 1 if s == "r" else -1; Pn = "arm" + s.upper() + "_"; J = rig["arms"][s]
+                up, fo, rim = f"arm_upper-{s}", f"arm_fore-{s}", f"arm_rim-{s}"
+                sleeves = [up, fo]
+                Sx, Sy = J["shoulder"]
+                worst = {"pit": 0, "top": 0, "notch": 0, "flipS": 0}
+                for ang in range(45, 151, 15):
+                    await pg.pose("dfm", {Pn + "shoulder": ang, Pn + "elbow": 0})
+                    P = await pts(s, [[Sx, Sy, up], [J["elbow"][0], J["elbow"][1], up]])
+                    S0, E0 = P[0], P[1]; d = (E0 - S0) / np.linalg.norm(E0 - S0); L = float(np.linalg.norm(E0 - S0))
+                    nout = np.float32([-d[1], d[0]]) * sg                       # 外(上)の向き
+                    box = [Sx - 300, Sy - 260, 600, 560]; org = np.float32(box[:2])
+                    U = await mask(sleeves + ["topwear"], box); Sl = await mask(sleeves, box)
+                    # 上の縁(袖だけ)
+                    top, _, _ = _edge_rough(Sl, S0 - org, d, nout, (30, L - 20), SC)
+                    # 切れ込み: 影絵を半径 8px で「閉じる」と埋まる地(細い切れ目)の広さ。肩の点から 110px の中の、腕の軸より上の側だけ
+                    YY, XX = np.mgrid[0:U.shape[0], 0:U.shape[1]]; sp = (S0 - org) * SC
+                    near = (np.hypot(XX - sp[0], YY - sp[1]) <= 110 * SC) & (((XX - sp[0]) * nout[0] + (YY - sp[1]) * nout[1]) > 0)
+                    st = np.hypot(*np.mgrid[-8 * SC:8 * SC + 1, -8 * SC:8 * SC + 1]) <= 8 * SC
+                    Ub = np.pad(U >= 0.5, 8 * SC + 2)
+                    closed = ndi.binary_erosion(ndi.binary_dilation(Ub, st), st)[8 * SC + 2:-8 * SC - 2, 8 * SC + 2:-8 * SC - 2]
+                    slit = closed & (U < 0.5) & near
+                    notch = float(slit.sum()) / SC ** 2
+                    # 脇の段
+                    bg = U < 0.5; pit = 0.0
+                    lab, _ = ndi.label(bg); down = np.float32([0, 1]); seed = None
+                    for r in (150, 200, 250):
+                        a0 = np.arctan2(d[0] * down[1] - d[1] * down[0], d @ down)        # 腕の向き → 下 の角度
+                        cand = []
+                        for f in np.linspace(0, 1, 60):
+                            c, sn = np.cos(a0 * f), np.sin(a0 * f); v = np.float32([d[0] * c - d[1] * sn, d[0] * sn + d[1] * c])
+                            q = ((S0 - org + v * r) * SC).astype(int)
+                            if 0 <= q[0] < bg.shape[1] and 0 <= q[1] < bg.shape[0] and bg[q[1], q[0]]: cand.append(q)
+                        if cand: seed = cand[len(cand) // 2]; break
+                    if seed is not None:
+                        Wg = lab == lab[seed[1], seed[0]]
+                        ys, xs = np.nonzero(Wg); sp = (S0 - org) * SC
+                        k = np.argmin((xs - sp[0]) ** 2 + (ys - sp[1]) ** 2); apex = np.float32([xs[k], ys[k]])
+                        YY, XX = np.mgrid[0:bg.shape[0], 0:bg.shape[1]]
+                        disc = np.hypot(XX - apex[0], YY - apex[1])
+                        Wd = Wg & (disc <= 45 * SC)
+                        py, px = np.nonzero(Wd & ~ndi.binary_erosion(Wd))
+                        if len(px) > 10:
+                            hull = ConvexHull(np.c_[px, py]); poly = [(float(px[i]), float(py[i])) for i in hull.vertices]
+                            im = Image.new("L", (bg.shape[1], bg.shape[0]), 0); ImageDraw.Draw(im).polygon(poly, fill=1)
+                            lack = (np.asarray(im) > 0) & ~Wg & (disc <= 38 * SC)
+                            if lack.any(): pit = float(ndi.distance_transform_edt(~Wg)[lack].max()) / SC
+                            if a.debug:          # 測った所の絵: 灰 = 袖 + 胴・青 = 脇のすき間・赤 = はみ出し(段)・緑 = 切れ込み
+                                dbg = np.uint8(np.dstack([U * 90 + 60] * 3)); dbg[Wd] = (90, 140, 255); dbg[lack] = (255, 40, 40); dbg[slit] = (0, 255, 0)
+                                Path(a.debug).mkdir(parents=True, exist_ok=True); Image.fromarray(dbg).save(Path(a.debug) / f"deform_{s}_{ang}.png")
+                    ms = await meshes([up])
+                    fl = _flips(*ms[up], alpha_at(up))
+                    rows.append(f"  {s} 肩 {ang:3d}°: 脇の段 {pit:4.1f}px・上の縁 {top:4.2f}px・切れ込み {notch:4.0f}px²・裏返り {fl}")
+                    for k_, v_ in (("pit", pit), ("top", top), ("notch", notch), ("flipS", fl)):
+                        worst[k_] = max(worst[k_], v_)
+                        if k_ in DEFORM_MAX and v_ > DEFORM_MAX[k_]: bad.append(f"{s} 肩 {ang}° {k_} {v_:.1f}")
+                # 縁取りの絵の外の縁: 濃い画素のすぐ隣が透明(1px で 0 → 濃い)になっている所の割合。大きい = 縁が階段(曲げた前腕の縁がギザギザに見える)
+                if any(l["name"] == rim for l in M):
+                    A = alpha_at(rim); Ar = alphas[rim][0].astype(np.float32)
+                    solid = Ar > 128; edge_ = solid & ndi.binary_dilation(Ar <= 128, structure=ndi.generate_binary_structure(2, 1))
+                    hard = solid & ndi.binary_dilation(Ar < 10, structure=ndi.generate_binary_structure(2, 1))
+                    rh = float(hard.sum()) / max(1, int(edge_.sum()))
+                    rows.append(f"{s} 縁取りの絵の外の縁の階段(1px で透明 → 濃い の割合): {rh:.2f}")
+                    if rh > DEFORM_MAX["rim"]: bad.append(f"{s} 縁取りの階段 {rh:.2f}")
+                rows.append(f"{s} 肩(45〜150°)いちばん悪い値: 脇の段 {worst['pit']:.1f}px・上の縁 {worst['top']:.2f}px・切れ込み {worst['notch']:.0f}px²・裏返り {worst['flipS']}")
+                for name, pose in ([] if a.no_acts else acts):
+                    await pg.pose("dfm", {})
+                    await pg.ev("(()=>{const p=window.__kfq.dfm;p.auto=true;p.releaseAll();for(let i=0;i<20;i++){p.lookAt(null);p.update(1/30)}p.playAct(%s,%s,%s);return 1})()" % (json.dumps(name), json.dumps(s), json.dumps(pose)))
+                    wf, at_f, seen = 0, None, False
+                    for f in range(1, 150):
+                        v = await pg.ev("(()=>{const p=window.__kfq.dfm;p.releaseAll();p.lookAt(null);p.update(1/30);p.render();const v=p._frameState().v;return [v[%s],v[%s],v[%s]]})()" % (json.dumps(Pn + "shoulder"), json.dumps(Pn + "elbow"), json.dumps(Pn + "cover")))
+                        if abs(v[0]) + abs(v[1]) < 12:
+                            if seen: break
+                            continue
+                        seen = True
+                        ms = await meshes(sleeves)
+                        fl = sum(_flips(*ms[n], alpha_at(n)) for n in sleeves)
+                        if fl > wf: wf, at_f = fl, f
+                    rows.append(f"{s} 仕草 {name}{'/' + pose if pose else ''}: 袖の網の裏返り 最大 {wf}({at_f} コマ目)")
+                    if wf > DEFORM_MAX["flipA"]: bad.append(f"{s} {name}/{pose} 裏返り {wf}")
+        return rows, bad
+    rows, bad = asyncio.run(run())
+    print("\n".join(rows))
+    M_ = DEFORM_MAX
+    print(f"deform: 外れ {len(bad)} 個(合格の線: 脇の段 {M_['pit']}px・上の縁 {M_['top']}px・肩の裏返り {M_['flipS']}・縁取りの階段 {M_['rim']}・仕草の裏返り {M_['flipA']})")
+    for b in bad[:20]: print("   " + b)
+    return 1 if bad else 0
+
+
+def kf_cdp_image(file, rev):
+    """層の絵(版 rev の物。None = 作業ツリー)"""
+    import io, subprocess
+    if rev:
+        b = subprocess.run(["git", "-C", str(ROOT), "show", f"{rev}:{MODEL.relative_to(ROOT)}/{file}"], capture_output=True)
+        if b.returncode == 0: return Image.open(io.BytesIO(b.stdout))
+    return Image.open(MODEL / file)
 
 
 async def fit_elbow(cover, R, Pn, ref, side, layers, free):
@@ -1124,10 +1461,11 @@ def main():
     p.add_argument("--selftest", action="store_true", help="片方の部品を消して流し、外れが出ることを確かめる")
     p = sub.add_parser("frames"); p.add_argument("--rev", default="work"); p.add_argument("--out", help="コマの絵の置き場所(NAME が身振りの名前に替わる)")
     p = sub.add_parser("refs"); p.add_argument("--rev", default="work"); p.add_argument("--out")
-    sub.add_parser("shape"); sub.add_parser("bend")
+    sub.add_parser("shape"); sub.add_parser("bend"); sub.add_parser("shapefine"); sub.add_parser("rim")
+    p = sub.add_parser("deform"); p.add_argument("--rev", default="work"); p.add_argument("--side", default="r,l"); p.add_argument("--debug", help="測った所の絵を置くフォルダ"); p.add_argument("--no-acts", action="store_true", help="仕草は流さない(肩だけ)")
     p = sub.add_parser("hand", help="手の絵を 1 枚足す(口を隠す手など)"); p.add_argument("--name", required=True); p.add_argument("--art", required=True); p.add_argument("--side", default="r"); p.add_argument("--after", required=True); p.add_argument("--height", type=float); p.add_argument("--cell", type=int, nargs=4)
     a = ap.parse_args()
-    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames, "refs": refs, "shape": shape, "bend": bend, "hand": hand}[a.cmd](a) or 0)
+    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames, "refs": refs, "shape": shape, "bend": bend, "hand": hand, "shapefine": shapefine, "deform": deform, "rim": rim}[a.cmd](a) or 0)
 
 
 if __name__ == "__main__":

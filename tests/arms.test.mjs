@@ -247,3 +247,68 @@ test('付け根の線: 脇(線の下の端)より下は、blend.pit px で全部
   const o = armPoint(315, 680, 'cloth', LB, A, [0, 0]), u = armPoint(315, 680, 'upper', LB, A, [0, 0]);
   assert.ok(Math.hypot(o[0] - u[0], o[1] - u[1]) > 20, 'pit が無ければ、まだ途中');
 });
+
+// ---- 肩の扇(blend.fan)・袖の形の細かい縁(shape.rest.fine)・縁の延ばし(shape.edge)。F39 じゅんの赤丸(脇の段差・肩の上のギザギザ)
+import { fanWeight } from '../runtime/arms.js';
+const JF = { side: 'r', shoulder: [300, 500], elbow: [300, 800], wrist: [300, 1100], blend: { shoulder: 50, elbow: 78, fan: { full: [-90, 125], rise: 25 } } };
+const fdir = (deg, r = 100) => { const a = deg * Math.PI / 180; return [-Math.sin(a) * r, Math.cos(a) * r]; };      // 腕の軸(真下)から、体の外(右腕 = 画面の左)へ deg 度の向き
+test('肩の扇: 腕の向き・袖の上の縁の側は全部回る。胴の中(内側の真横より奥)はほとんど回らない', () => {
+  for (const d of [0, 45, 90, 120, -60, -89]) assert.equal(fanWeight(...fdir(d), JF, 90, 1), 1, `向き ${d}`);
+  assert.ok(fanWeight(...fdir(-115), JF, 90, 1) < 0.01);
+  assert.ok(fanWeight(...fdir(-120), JF, 90, 1) < 0.05);       // 縮む側の終わり(= −115 度)のすぐ手前
+});
+test('肩の扇: 向きを一周しても、回した後の向きが逆戻りしない(網が裏返らない)。肩 30〜180 度', () => {
+  for (const th of [30, 60, 95, 120, 150, 180]) {
+    let prev = -Infinity;
+    for (let d = -115; d < 245; d += 0.5) {
+      const now = d + th * fanWeight(...fdir(d), JF, th, 1);
+      assert.ok(now > prev - 1e-9, `肩 ${th} 度・向き ${d}: ${now} < ${prev}`);
+      prev = now;
+    }
+  }
+});
+test('肩の扇: 全部回る向きの点は、固い上腕と同じ所へ。左腕は鏡の向き', () => {
+  const a = { shoulder: 80, elbow: 0, wrist: 0 };
+  near(armPoint(280, 640, 'sleeve', JF, a, [0, 0]), armPoint(280, 640, 'upper', JF, a, [0, 0]));
+  const JL = { ...JF, side: 'l', shoulder: [660, 500], elbow: [660, 800], wrist: [660, 1100] };
+  const p = armPoint(280, 640, 'sleeve', JF, a, [0, 0]), q = armPoint(960 - 280, 640, 'sleeve', JL, a, [0, 0]);
+  near([960 - p[0], p[1]], q);
+});
+test('肩の扇: 腕を内へ回す時(角度が −)は、肩の点より上(付け根)を回さない。腕の向きは全部回り、向きを一周しても逆戻りしない', () => {
+  for (const d of [150, 180, 220]) assert.equal(fanWeight(...fdir(d), JF, -40, 1), 0, `向き ${d}`);
+  for (const d of [-20, 0, 40, 60]) assert.equal(fanWeight(...fdir(d), JF, -40, 1), 1, `向き ${d}`);
+  for (const th of [-20, -40, -60]) {
+    let prev = -Infinity;
+    for (let d = -115; d < 245; d += 0.5) { const now = d + th * fanWeight(...fdir(d), JF, th, 1); assert.ok(now > prev - 1e-9, `肩 ${th} 度・向き ${d}`); prev = now; }
+  }
+});
+// 袖の形: 下ろした縁 ±30(33px おき)。細かい縁は、付け根の近く(t 0.1 のまわり)だけ下の縁が −60 まで広い(下敷きの円のつもり)
+const SHF = (fine, edge) => ({ ...JF, blend: { shoulder: 50, elbow: 78 }, shape: { axis: [300, 1100], t: [0, 0.5, 1], rest: { lo: [-30, -30, -30], hi: [30, 30, 30], ...(fine ? { fine } : {}) },
+  keys: [{ angle: 60, lo: [-80, -80, -80], hi: [50, 50, 50] }], fade: { root: [-0.3, -0.2], tip: [2, 3] }, ...(edge ? { edge } : {}) } });
+const FINE_R = { fade: [0.3, 0.45], t0: 0, dt: 0.05, lo: [-30, -45, -60, -45, -30, -30, -30, -30, -30, -30, -30], hi: Array(11).fill(30) };
+const nOfF = (p) => 300 - p[0];          // 軸(x = 300)から外へ何 px か
+test('袖の形: 細かい縁の上の点は、見本の角度で見本の縁へ行く(33px おきの縁だけだと届かない)', () => {
+  const y = 500 + 600 * 0.1;            // t = 0.1。細かい縁 −60
+  assert.ok(Math.abs(nOfF(shapeWarp(300 + 60, y, SHF(FINE_R, 12), 60, [0, 0])) - -80) < 1e-6);
+  assert.ok(nOfF(shapeWarp(300 + 60, y, SHF(null, 0), 60, [0, 0])) > -70);          // 前の式: 縁の外の点として扱われて、見本の縁まで届かない
+});
+test('袖の形: 細かい縁を使っても、腕を少し動かしただけでは形が跳ばない(下ろした姿から連続)', () => {
+  for (const x of [240, 270, 300, 330, 360]) {
+    const p = shapeWarp(x, 560, SHF(FINE_R, 12), 0.5, [0, 0]);
+    assert.ok(Math.hypot(p[0] - x, p[1] - 560) < 0.6, `x ${x}: ${p}`);
+  }
+});
+test('袖の形: 縁の延ばし(edge)があると、縁のすぐ内と外で動く量の傾きが同じ(升ごとの波が出ない)。無いと傾きが折れる', () => {
+  const y = 500 + 600 * 0.25, at2 = (J2, n) => nOfF(shapeWarp(300 - n, y, J2, 60, [0, 0]));          // 上の縁 30 のまわり
+  const slope = (J2, a, b) => (at2(J2, b) - at2(J2, a)) / (b - a);
+  const withE = SHF(FINE_R, 12), noE = SHF(FINE_R, 0);
+  assert.ok(Math.abs(slope(withE, 26, 30) - slope(withE, 30, 34)) < 1e-6);
+  assert.ok(Math.abs(slope(noE, 26, 30) - slope(noE, 30, 34)) > 0.5);
+  // 縁より外でも、点の並びは裏返らない
+  let prev = -Infinity;
+  for (let n = 0; n < 200; n += 2) { const v = at2(withE, n); assert.ok(v > prev, `n ${n}`); prev = v; }
+});
+test('袖の形: 細かい縁は fade の先(前腕)では使わない = 前の式と同じ所へ', () => {
+  const y = 500 + 600 * 0.7;
+  for (const x of [250, 300, 345]) near(shapeWarp(x, y, SHF(FINE_R, 12), 40, [0, 0]), shapeWarp(x, y, SHF(null, 0), 40, [0, 0]));
+});

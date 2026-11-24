@@ -30,12 +30,31 @@ export function shapeWarp(x, y, J, angle, out, wm) {
   let k = 0; while (k < S.keys.length && S.keys[k].angle < angle) k++;
   const A = k === 0 ? { angle: 0, lo: S.rest.lo, hi: S.rest.hi } : S.keys[k - 1], B = S.keys[Math.min(k, S.keys.length - 1)];
   const f = B.angle > A.angle ? Math.min(1, (angle - A.angle) / (B.angle - A.angle)) : 1;
-  const lo0 = at(S.t, S.rest.lo, t), hi0 = at(S.t, S.rest.hi, t);
   const lo = at(S.t, A.lo, t) + (at(S.t, B.lo, t) - at(S.t, A.lo, t)) * f, hi = at(S.t, A.hi, t) + (at(S.t, B.hi, t) - at(S.t, A.hi, t)) * f;
   // 縁の間は割合を保って移す。縁より外の点(袖の付け根の下敷きなど、袖の絵から離れた所)は、縁の動きを 30px 先で 0 まで弱める
   // (縁の外まで同じ式で延ばすと、離れた点ほど大きく動いて、回した時に脇からとがって飛び出す)
-  const far = n < lo0 ? lo0 - n : n > hi0 ? n - hi0 : 0;
-  const n2 = far ? n + (n < lo0 ? lo - lo0 : hi - hi0) * Math.max(0, 1 - far / 30) : lo + (n - lo0) / (hi0 - lo0) * (hi - lo), d = (n2 - n) * w;
+  const map = (lo0, hi0, m, lo, hi) => {
+    const far = n < lo0 ? lo0 - n : n > hi0 ? n - hi0 : 0, kk = (hi - lo) / (hi0 - lo0);
+    if (!far) return lo + (n - lo0) / (hi0 - lo0) * (hi - lo);
+    const sgn = n < lo0 ? -1 : 1, e0 = sgn < 0 ? lo0 : hi0, e1 = sgn < 0 ? lo : hi;
+    if (!m) return n + (e1 - e0) * Math.max(0, 1 - far / 30);
+    // m = S.edge(px): 縁から外へこの px までは、縁の内側と同じ傾きのまま延ばし、その先でなめらかに弱める。縁のすぐ外で式を切り替えると、
+    // 縁をまたぐ網の升(8px)の中で傾きが折れて、升ごとに輪郭が 2〜5px 波打つ(F39 肩の上の縁のギザギザ)。弱める幅は、点の並びが裏返らない長さ(ずれの 2.5 倍)
+    if (far <= m) return e1 + sgn * far * kk;
+    const D = (e1 - e0) * sgn + m * (kk - 1), F = Math.max(30, Math.abs(D) * 2.5), u = Math.min(1, (far - m) / F);
+    return n + sgn * D * (1 - u) * (1 - u);
+  };
+  let n2 = map(at(S.t, S.rest.lo, t), at(S.t, S.rest.hi, t), 0, lo, hi);
+  // rest.fine(道具 kf_arms.py shapefine が書く。t0 から dt おきの、下ろした形の細かい縁)と S.edge は、付け根から fade [始め, 終わり](t)まで使う(その先 = 肘から先は前の式のまま)。
+  // 33px おきの rest.lo / hi は、縁が急に変わる所(肩の下敷きの円 → 袖の縁)を斜めにつないでしまい、そこの袖の縁が見本の縁まで届かない(F39 脇の下の段)
+  const Fn = S.rest.fine, g = Fn ? 1 - sstep(Fn.fade[0], Fn.fade[1], t) : 0;
+  if (g > 0) {
+    const q = Math.min(Fn.lo.length - 1, Math.max(0, (t - Fn.t0) / Fn.dt)), i = Math.min(Fn.lo.length - 2, Math.floor(q)), f2 = q - i;
+    const l0 = Fn.lo[i] + (Fn.lo[i + 1] - Fn.lo[i]) * f2, h0 = Fn.hi[i] + (Fn.hi[i + 1] - Fn.hi[i]) * f2;
+    // いちばん小さい見本の角度までは、細かい縁そのもの(= 動かない)から見本の縁へ向かう(33px おきの縁から始めると、腕を少し動かしただけで形が跳ぶ)
+    n2 += (map(l0, h0, S.edge || 0, k === 0 ? l0 + (at(S.t, B.lo, t) - l0) * f : lo, k === 0 ? h0 + (at(S.t, B.hi, t) - h0) * f : hi) - n2) * g;
+  }
+  const d = (n2 - n) * w;
   // len: 袖の長さの比(腕を上げると袖が腕に沿って短く見える)。軸に沿って縮める
   const l0 = A.len === undefined ? 1 : A.len, l1 = B.len === undefined ? 1 : B.len, len = l0 + (l1 - l0) * f;
   const dt = (len - 1) * Math.max(0, t) * L * w;
@@ -74,6 +93,31 @@ function seamDepth(x, y, L, sg, pitK = 1) {
   return best * sign * (below ? pitK : 1);
 }
 
+// 肩の扇(J.blend.fan { full: [内, 外](度), rise: 度 }。F39 脇の段差・肩の上のギザギザ): 肩で回る量を、腕の軸に沿った位置ではなく「肩の点から見た向き」で決める。
+//   向き = 腕の軸(肩 → 肘)から測った角度(外側が +)。full の間は全部回る(= 固い腕)。full[0] から内側へ rise 度の間で 0 まで下がる(脇。ここは扇のように伸びる)。
+//   full[1] から外側は、残りの向き全部(肩の上 → 首 → 胴の中)を使って、まっすぐ 0 まで下がる(ここは縮む側。幅が回す角度より広ければ、網が裏返らない)。
+//   軸に沿った位置で決める前の式は、縮む側(肩の上)で網が折り重なって縁がギザギザになり、胴の下に隠れていた下敷きが半分だけ回って脇の下に段を作った。
+//   腕を内へ回す時(角度が −)は、別の配り方(fan.neg { full, rise }。無ければ full [-20, 60]・rise 90)。r0 = 肩の点のすぐそば(px)は、向きに依らず半分に寄せる(点の上で量が飛ばない)
+export function fanWeight(dx, dy, J, th, s) {
+  const F = J.blend.fan, ux = J.elbow[0] - J.shoulder[0], uy = J.elbow[1] - J.shoulder[1];
+  let phi = Math.atan2((dx * -uy + dy * ux) * s, dx * ux + dy * uy) * 180 / Math.PI;      // 外側が +
+  const f0 = F.full[0], z = f0 - F.rise;
+  if (phi < z) phi += 360;
+  let w;
+  if (th < 0) {
+    // 腕を内へ回す時(角度が −。顔の前へ手を持っていく仕草): 肩の点より上(付け根 = フードの下の下敷き)は回さない(回すと、フードの下から肩の外へ黒いかたまりが出る)。
+    // 腕の向き full の間は全部。外側は rise 度で 0 へ(ここは伸びる側)。内側は 0 の向き z まで、まっすぐ下がる(縮む側。幅 95 度 ≧ 回す角度 60 度 × 1.15)
+    const N = F.neg || { full: [-20, 60], rise: 90 }, n0 = N.full[0], n1 = N.full[1];
+    w = phi < n0 ? (phi - z) / (n0 - z) : phi <= n1 ? 1 : 1 - sstep(n1, n1 + N.rise, phi);
+  } else {
+    // 縮む側の幅(full[1] → 0 になる向き)は、いつも回す角度の 1.15 倍以上にする(足りない時は full[1] を手前へ寄せる = 網が裏返らない)
+    const f1 = Math.max(f0, Math.min(F.full[1], z + 360 - 1.15 * th));
+    w = phi < f0 ? sstep(z, f0, phi) : phi <= f1 ? 1 : Math.max(0, 1 - (phi - f1) / (z + 360 - f1));
+  }
+  const r0 = F.r0 === undefined ? 12 : F.r0, r = Math.hypot(dx, dy);
+  return r >= r0 ? w : 0.5 + (w - 0.5) * sstep(0, r0, r);
+}
+
 // seg: 'sleeve'(腕ごと 1 枚の長袖)| 'limb'(素肌の腕)| 'cloth'(素肌の腕にかぶる袖)| 'hand'(手)| 'upper'(上腕)| 'fore'(前腕)。J: { side: 'r' | 'l', shoulder, elbow, wrist, blend }。ang: { shoulder, elbow, wrist, short }
 // 'sleeve' = 上腕と前腕を分けない 1 枚の袖。肩と肘のまわりで、回る量を少しずつ変える(J.blend.shoulder / elbow = 関節から前後この px の間で 0 → 全部)。
 //   関節からの距離は変えずに回る向きだけ変わるので、布は縮まずにしなる。別々の部品を重ねないので継ぎ目が無い。
@@ -97,7 +141,7 @@ export function armPoint(x, y, seg, J, ang, out) {
     const B = J.blend, ux = J.elbow[0] - J.shoulder[0], uy = J.elbow[1] - J.shoulder[1], ul = Math.hypot(ux, uy);
     we = cloth ? 0 : sstep(-B.elbow, B.elbow, af * Math.sqrt(f2));          // 袖(cloth)は肘では曲がらない
     // 素肌の腕(limb)は肩で全部回る(付け根は袖と胴の下に隠れる)。袖は付け根の線からの深さ。線が無い長袖は、腕の軸に沿った位置で決める
-    ws = limb ? 1 : J.seam ? wseam : sstep(-B.shoulder, B.shoulder, ((p[0] - J.shoulder[0]) * ux + (p[1] - J.shoulder[1]) * uy) / ul);
+    ws = limb ? 1 : J.seam ? wseam : B.fan ? fanWeight(x - J.shoulder[0], y - J.shoulder[1], J, ang.shoulder, s) : sstep(-B.shoulder, B.shoulder, ((p[0] - J.shoulder[0]) * ux + (p[1] - J.shoulder[1]) * uy) / ul);
   }
   // short(0〜1): 前腕がこちら(見ている人の方)へ向いて短く見える分。前腕は肘 → 手首の向きにだけ縮め、手は形を変えずに手首について行く。
   // lift(0〜1): 上腕が手前へ向いて短く見える分(肘が肩へ寄る = 上がって見える)。肘から先は形を変えずについて行く。
