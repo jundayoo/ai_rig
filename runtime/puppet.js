@@ -1025,7 +1025,7 @@ export class Puppet {
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
       // 片目だけ閉じた時(目をこする): 両目が 1 枚に入っている絵(幅 200 より広い目の層)は、開いている方の目に合わせて出ているので、閉じた目の側にも つぶれた絵が残る。
       // 左右の開きが違う間だけ、目の間で画面を 2 つに切って、側ごとの濃さで 2 回描く(ふだん = 左右同じ時は今までどおり 1 回)
-      const EV = S.v, EC = L.cfg.eye && !d.under && L.meta.w > 200 && Math.abs(EV.eyeOpenL - EV.eyeOpenR) > 0.02 ? this.rig.eyes : null;
+      const EV = S.v, EC = !this.noEyeSplit && L.cfg.eye && !d.under && L.meta.w > 200 && Math.abs(EV.eyeOpenL - EV.eyeOpenR) > 0.02 ? this.rig.eyes : null;
       if (EC && a > 0) {
         const ef = (L.cfg.lid && EC.lid && EC.lid.eyeFade) || EC.eyeFade, m = smooth(ef[0], ef[1], Math.max(EV.eyeOpenL, EV.eyeOpenR));
         const sp = this._deformPoint(EC.sideSplitX, EC.lineY, L.cfg, S, [0, 0]), px = Math.round((sp[0] - VW[0]) / VW[2] * this.canvas.width);
