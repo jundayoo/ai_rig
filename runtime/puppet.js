@@ -699,7 +699,7 @@ export class Puppet {
 
   // 口パクの母音(a / i / u / e / o)。開き具合は mouthOpen。rig.json に visemes がある時だけ効く
   // 人間らしい通常モードの仕草を 1 回出す(rig.json の auto.human がある時だけ。名前は runtime/human.js の acts.list)
-  playAct(name, side) { if (this._hum) this._hum.play(name, side); }          // side = 手の仕草をどちらの手で出すか(r / l / both。省くとくじ引き)
+  playAct(name, side, pose) { if (this._hum) this._hum.play(name, side, pose); }          // side = 手の仕草をどちらの手で出すか(r / l / both。省くとくじ引き)
 
   setVowel(v) { if (this.rig.visemes?.shapes[v]) this.vowel = v; }
 
@@ -1412,7 +1412,7 @@ export class Puppet {
       // 自動の時は口を閉じて待つ(開くのはマイクか set)
       out.mouthOpen = 0;
       // 人間らしい通常モードのあくび: 口を開け、目を閉じる
-      if (hu) { if (hu.mouth > 0.01) { out.mouthOpen = hu.mouth; this.setVowel(hu.vowel); } if (hu.lid < 0.999) { out.eyeOpenL *= hu.lid; out.eyeOpenR *= hu.lid; } }
+      if (hu) { if (hu.mouth > 0.01) { out.mouthOpen = hu.mouth; this.setVowel(hu.vowel); } if (hu.lid < 0.999) { const lo = hu.lidOther ?? hu.lid, hs = hu.handSide; out.eyeOpenR *= hs === 'l' ? lo : hu.lid; out.eyeOpenL *= hs === 'r' ? lo : hu.lid; } }          // 手の側の目 = lid・反対の目 = lidOther(右手 = 画面の左の目 eyeOpenR)
       // 首の揺らぎ
       const sw = A.sway, ts = t * sw.speed;
       let sx = sw.angleX * this.noiseX(ts) * stillK, sy = sw.angleY * this.noiseY(ts + 11) * stillK, sz = sw.angleZ * this.noiseZ(ts + 23) * stillK;

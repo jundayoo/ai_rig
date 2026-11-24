@@ -218,11 +218,11 @@ for (const [g, label, key] of GESTURES) {
   exprBox.appendChild(b);
 }
 // 人間らしい通常モードの仕草のボタン(F57。rig.json の auto.human がある時 = ?human=1 の時だけ)。押すと 1 回出す
-const ACTS = puppet.rig.auto.human ? [['yawn', 'あくび'], ['think', '考える顔'], ['tilt', 'かしげ'], ['nod', 'うなずき'], ['sigh', '深呼吸'], ['shy', '照れ隠し'], ['gasp', 'びっくり'], ['rubEye', '目をこする']] : [];
-for (const [g, label] of ACTS) {
+const ACTS = puppet.rig.auto.human ? [['yawn', 'あくび'], ['think', '考える顔'], ['tilt', 'かしげ'], ['nod', 'うなずき'], ['sigh', '深呼吸'], ['shy', '照れ隠し'], ['gasp', 'びっくり'], ['rubEye', '目をこする'], ['rubEye', 'こする A', 'rubA'], ['rubEye', 'こする B', 'rubB'], ['rubEye', 'こする C', 'rubC'], ['rubEye', 'こする D', 'rubD']] : [];
+for (const [g, label, pose] of ACTS) {
   const b = document.createElement('button');
   b.textContent = label;
-  b.onclick = (e) => puppet.playAct(g, e.shiftKey ? 'l' : e.altKey ? 'both' : e.metaKey ? 'r' : undefined);          // 手の仕草: Shift = 左手・Alt = 両手・Cmd = 右手(何も押さなければくじ引き)
+  b.onclick = (e) => puppet.playAct(g, e.shiftKey ? 'l' : e.altKey ? 'both' : e.metaKey ? 'r' : undefined, pose);          // 手の仕草: Shift = 左手・Alt = 両手・Cmd = 右手(何も押さなければくじ引き)
   exprBox.appendChild(b);
 }
 if (exprNames.length < 2 && !GESTURES.length && !ACTS.length) exprBox.remove();

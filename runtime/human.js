@@ -47,7 +47,7 @@ export const HUMAN_DEFAULTS = {
     list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0, shy: 0, gasp: 0, rubEye: 0 },      // shy・gasp・rubEye は合図(play)で出す(ふだんのくじ引きには入れない)
     shy: { expr: 'shy', hold: [1.8, 2.6], headY: -0.18, headZ: 0.3, bodyZ: 0.25, hand: 0, both: 0.3 },      // 照れて口元を隠す
     gasp: { expr: 'surprised', hold: [1.2, 1.7], headY: 0.14, bodyY: 0.35, hand: 0, handHz: 3.2, both: 0.4 },      // both = 両手で出す確率(残りは左右半々)      // びっくりして口に手(速い)
-    rubEye: { hold: [1.6, 2.2], headY: -0.12, headZ: 0.2, lid: 0.12, hand: 0 },      // 目をこする(手首を小さく振るのは armFx.poses.rub.wiggle)
+    rubEye: { hold: [1.8, 2.6], headY: -0.1, headZ: 0.12, lid: 0, lidOther: 0.6, mouth: 0.13, vowel: 'u', poses: ['rub'], hand: 0 },      // 目をこする(見本から作った 4 通り。じゅん「これくらい全部つくれないとだめよ」): poses = 腕の姿の名前の並び(armFx.poses。出すたびにくじ引き)・lid = こする側の目・lidOther = 反対の目(半分開いた眠そうな目)・手首を小さく振るのは armFx.poses.<名前>.wiggle
     // 体も一緒に動かす(じゅん「体の動きもしっかりね」2026-11-23): bodyZ = 体の傾き・bodyX = 体の向き・bodyY = 反る +/かがむ −
     tilt: { z: 0.5, bodyZ: 0.3, hold: [1.2, 2.4] },
     nod: { y: -0.24, bodyY: -0.14, twice: 0.5 },
@@ -133,7 +133,7 @@ export class Human {
   }
 
   // 仕草を今すぐ 1 回出す(画面のボタン・外からの合図)。名前 = tilt / nod / think / sigh / yawn / smile
-  play(name, side) { if (name in this.c.acts.list) { this._force = name; this._forceSide = side === 'r' || side === 'l' || side === 'both' ? side : null; } }
+  play(name, side, pose) { if (name in this.c.acts.list) { this._force = name; this._forceSide = side === 'r' || side === 'l' || side === 'both' ? side : null; this._forcePose = pose || null; } }          // pose = 腕の姿の名前を指定(目をこする の 4 通りなど。省くとくじ引き)
 
   _startAct(t, forced) {
     const A = this.c.acts, L = A.list;
@@ -145,7 +145,7 @@ export class Human {
     const AK = A[name];
     if (this._forceSide && forced) this.handSide = this._forceSide;
     else if (AK && AK.hand) this.handSide = this.rand() < (AK.both || 0) ? 'both' : this.rand() < 0.5 ? 'r' : 'l';
-    this._forceSide = null;
+    this._forceSide = null; const forcedPose = forced ? this._forcePose : null; this._forcePose = null; this.lidRatio = 1;
     const def = A.custom && A.custom[name];
     if (def) {          // データの仕草: キーは使わず、step が tracks の線をそのまま出す
       let end = 0; for (const k in def.tracks || {}) for (const q of def.tracks[k]) end = Math.max(end, q[0]);
@@ -192,8 +192,10 @@ export class Human {
       keys.push([0, { expr: K.expr, y: K.headY, by: K.bodyY, br: 1 }, ], [0.05, K.hand ? { hand: 1, pose: 'gasp', hs: K.handHz } : {}], [hold, { hand: 0, hs: 1.4, br: 0 }], [hold + 0.3, { expr: null, y: 0, by: 0 }]);
       dur = hold + 1.0;
     } else if (name === 'rubEye') {
-      const K = A.rubEye, hold = this._r(K.hold);
-      keys.push([0, K.hand ? { hand: 1, pose: 'rub' } : {}], [0.45, { lid: K.lid, y: K.headY, z: K.headZ }], [hold, { hand: 0, hs: DOWN }], [hold + 0.25, { lid: 1, y: 0, z: 0, blink: true }]);
+      const K = A.rubEye, hold = this._r(K.hold), PS = K.poses || ['rub'], pose = forcedPose && PS.includes(forcedPose) ? forcedPose : PS[Math.floor(this.rand() * PS.length) % PS.length];
+      // 手が着く頃(0.45 秒)に、こする側の目を閉じる。反対の目は半分(lidOther)。両手の時は両目
+      this.lidRatio = K.lid < 1 ? (1 - (K.lidOther ?? K.lid)) / (1 - K.lid) : 1; this.vowel = K.vowel || this.vowel;
+      keys.push([0, K.hand ? { hand: 1, pose } : {}], [0.45, { lid: K.lid, y: K.headY, z: K.headZ, mouth: K.mouth || 0 }], [hold, { hand: 0, hs: DOWN }], [hold + 0.25, { lid: 1, y: 0, z: 0, mouth: 0, blink: true }]);
       dur = hold + 1.0;
     } else if (name === 'yawn') {
       const Y = A.yawn, t1 = Y.in, t2 = Y.in + Y.hold;
@@ -367,7 +369,7 @@ export class Human {
     out.still = P.still;
     out.blink = this._blink && !busy;
     out.expr = busy ? null : this.expr;
-    out.mouth = clamp(this.actS.mouth.x, 0, 1); out.vowel = this.vowel; out.lid = clamp(this.actS.lid.x, 0, 1);
+    out.mouth = clamp(this.actS.mouth.x, 0, 1); out.vowel = this.vowel; out.lid = clamp(this.actS.lid.x, 0, 1); out.lidOther = 1 - (1 - out.lid) * (this.lidRatio ?? 1);          // lidOther = 手の反対側の目(目をこする)
     out.hand = clamp(this.actS.hand.x, 0, 1); out.handPose = this.handPose || 'yawn'; out.handSide = this.handSide || 'r';
     return out;
   }
