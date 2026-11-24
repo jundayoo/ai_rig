@@ -2107,7 +2107,19 @@
     },
     "chest": {
      "hand": 1
-    }
+    },
+     "pray": {
+      "hand": 1
+     },
+     "clap": {
+      "hand": 1
+     },
+     "aim": {
+      "hand": 1
+     },
+     "tuck": {
+      "hand": 1
+     }
    }
   }
  },
@@ -5278,6 +5290,72 @@
    "m_mouth_sad"
   ],
   "poses": {
+   "pray": {
+    "transit": "edge",
+    "both": {
+     "short": 0.8
+    },
+    "shoulder": -26,
+    "elbow": -98,
+    "lift": 0.45,
+    "short": 0.35,
+    "shortEnd": 0.3,
+    "wrist": -65,
+    "hand": "edge",
+    "front": 1
+   },
+   "clap": {
+    "transit": "edge",
+    "both": {
+     "short": 0.8
+    },
+    "shoulder": -32,
+    "elbow": -80,
+    "lift": 0.4,
+    "short": 0.35,
+    "shortEnd": 0.4,
+    "wrist": -77,
+    "hand": "edge",
+    "front": 1,
+    "wiggle": {
+     "elbow": 14,
+     "hz": 1.8,
+     "abs": true
+    }
+   },
+   "aim": {
+    "shoulder": -10,
+    "elbow": -100,
+    "lift": 0.5,
+    "short": 0.35,
+    "shortEnd": 0.6,
+    "wrist": -60,
+    "hand": "aim",
+    "front": 1
+   },
+   "tuck": {
+    "transit": "tuck",
+    "shoulder": -32,
+    "elbow": -160,
+    "lift": 0.45,
+    "wrist": 3,
+    "via": {
+     "at": 0.55,
+     "shoulder": -26,
+     "elbow": -148,
+     "lift": 0.4,
+     "short": 0.1,
+     "shortMid": 0.35
+    },
+    "hand": "tuck",
+    "front": 2,
+    "wiggle": {
+     "wrist": 6,
+     "elbow": 4,
+     "hz": 1.1,
+     "decay": 1.2
+    }
+   },
    "shh": {
     "track": "mouth",
     "shoulder": -28,

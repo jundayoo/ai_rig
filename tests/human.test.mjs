@@ -347,7 +347,7 @@ test('手の仕草: 仕草ごとの姿の名前と、hand = 0 では上がらな
     for (let i = 0; i < 60 * 12; i++) { const o = h.step(1 / 60, i / 60, {}); if (o.hand > max) { max = o.hand; pose = o.handPose; } last = o.hand; }
     return [max, pose, last];
   };
-  for (const [name, pose] of [['think', 'think'], ['shy', 'shy'], ['gasp', 'gasp'], ['rubEye', 'rub'], ['shh', 'shh'], ['guts', 'guts'], ['cheeks', 'cheeks'], ['chest', 'chest']]) {
+  for (const [name, pose] of [['think', 'think'], ['shy', 'shy'], ['gasp', 'gasp'], ['rubEye', 'rub'], ['shh', 'shh'], ['guts', 'guts'], ['cheeks', 'cheeks'], ['chest', 'chest'], ['pray', 'pray'], ['clap', 'clap'], ['aim', 'aim'], ['tuck', 'tuck']]) {
     const [m1, p1, l1] = run(name, 1), [m0] = run(name, 0);
     assert.ok(m1 > 0.9, name + ' 上がりきらない: ' + m1);
     assert.equal(p1, pose);

@@ -44,7 +44,7 @@ export const HUMAN_DEFAULTS = {
     // 予備動作(ため): 本番の前に、逆向きへ小さく動く(じゅん「予備動作なさすぎ」2026-11-23)。antic = 量の倍率(0 で無し)。秒は仕草ごと
     antic: 1,
     // 出やすさ。微笑み(smile・tiltSmile)は既定では出さない: 何も無いのに急に にこっ とするのは謎(じゅん 2026-11-23)。きっかけ(話しかけられた等)がある時に外から出す物
-    list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0, shy: 0, gasp: 0, rubEye: 0, shh: 0, guts: 0, cheeks: 0, chest: 0 },      // shy・gasp・rubEye は合図(play)で出す(ふだんのくじ引きには入れない)
+    list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0, shy: 0, gasp: 0, rubEye: 0, shh: 0, guts: 0, cheeks: 0, chest: 0, pray: 0, clap: 0, aim: 0, tuck: 0 },      // shy・gasp・rubEye は合図(play)で出す(ふだんのくじ引きには入れない)
     shy: { expr: 'shy', hold: [1.8, 2.6], headY: -0.18, headZ: 0.3, bodyZ: 0.25, hand: 0, both: 0.3 },      // 照れて口元を隠す
     gasp: { expr: 'surprised', hold: [1.2, 1.7], headY: 0.14, bodyY: 0.35, hand: 0, handHz: 3.2, both: 0.4 },      // both = 両手で出す確率(残りは左右半々)      // びっくりして口に手(速い)
     rubEye: { hold: [1.6, 2.2], headY: -0.12, headZ: 0.2, lid: 0.12, hand: 0 },      // 目をこする(手首を小さく振るのは armFx.poses.rub.wiggle)
@@ -53,6 +53,10 @@ export const HUMAN_DEFAULTS = {
     guts: { pose: 'guts', expr: 'smile', hold: [1.1, 1.6], headY: 0.1, bodyY: 0.3, hand: 0, handHz: 2.4 },      // ガッツポーズ(握った手を胸の横で小さく引く。引く動きは armFx.poses.guts.wiggle)
     cheeks: { pose: 'cheeks', expr: 'shy', hold: [1.7, 2.5], headY: -0.1, headZ: 0.18, bodyZ: 0.15, hand: 0, both: 1 },      // 両手で頬を押さえる(いつも両手)
     chest: { pose: 'chest', hold: [1.8, 2.6], headY: -0.14, bodyY: -0.2, lid: 0.14, breath: 1, hand: 0 },      // 胸に手を当てる(ほっとする。目を細めて息をつく)
+    pray: { pose: 'pray', expr: 'smile', hold: [1.6, 2.3], headY: -0.22, bodyY: -0.25, hand: 0, both: 1 },      // 手を合わせる(お願い・ありがとう。少しおじぎ)
+    clap: { pose: 'clap', expr: 'smile', hold: [1.7, 2.5], headY: 0.06, bodyY: 0.2, hand: 0, both: 1, handHz: 2.0 },      // 拍手(打つ動きは armFx.poses.clap.wiggle)
+    aim: { pose: 'aim', expr: 'doya', hold: [1.2, 1.8], headY: 0.05, headZ: 0.15, bodyZ: 0.2, bodyY: 0.25, hand: 0, handHz: 2.4 },      // こっちを指差す
+    tuck: { pose: 'tuck', hold: [1.7, 2.3], headY: -0.08, headZ: 0.3, bodyZ: 0.15, hand: 0 },      // 髪を耳にかける
     // 体も一緒に動かす(じゅん「体の動きもしっかりね」2026-11-23): bodyZ = 体の傾き・bodyX = 体の向き・bodyY = 反る +/かがむ −
     tilt: { z: 0.5, bodyZ: 0.3, hold: [1.2, 2.4] },
     nod: { y: -0.24, bodyY: -0.14, twice: 0.5 },

@@ -32,8 +32,8 @@ export const PARAMS = {
   irisSwirl:{ min: 0, max: 1, def: 0 },
   irisPulse:{ min: 0, max: 1, def: 0 },
   // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え hand(0 = 下ろした手・+1 = 開いた手・−1 = ピース)、前腕の縮み short(0〜0.8。前腕が手前へ向いて短く見える分)
-  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -160, max: 260, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 },
-  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -160, max: 260, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 },
+  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -160, max: 260, def: 0 }, armR_wrist: { min: -110, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 },
+  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -160, max: 260, def: 0 }, armL_wrist: { min: -110, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 },
 };
 
 const ZERO2 = [0, 0];
@@ -1390,7 +1390,8 @@ export class Puppet {
       const WG = YC.wiggle, WS = this._wigT || (this._wigT = {});
       if (!WG || u < 0.8) WS[sd] = null; else if (WS[sd] == null) WS[sd] = t;
       const wt = WG && WS[sd] != null ? t - WS[sd] : 0;
-      const wk = WG ? Math.sin(2 * Math.PI * WG.hz * (WG.decay ? wt : t)) * clamp((u - 0.85) / 0.1, 0, 1) * (WG.decay ? Math.exp(-WG.decay * wt) : 1) : 0;
+      const wk0 = WG ? Math.sin(2 * Math.PI * WG.hz * (WG.decay || WG.abs ? wt : t)) : 0;          // abs = 片側だけに振る(拍手: 合わせた姿から外へ開いて戻る)
+      const wk = WG ? (WG.abs ? Math.abs(wk0) : wk0) * clamp((u - 0.85) / 0.1, 0, 1) * (WG.decay ? Math.exp(-WG.decay * wt) : 1) : 0;
       const wg = WG ? (WG.wrist || 0) * wk : 0, wgE = WG ? (WG.elbow != null ? WG.elbow * wk : wg * 0.35) : 0, wgL = WG ? (WG.lift || 0) * wk : 0;
       // 通り道(じゅん「これもおねがい」= 手がおなかの前を横向きに通る・指が一瞬横を指す): 途中は前腕がこちらを向く(short)ので、
       //   手首を先に起こして(wristLead 度。途中だけ)手が横を向く時間を短くし、手の絵は握った手(armFx.transit)にする = こちらを向いた手に見える。着く少し前に、その仕草の手に替える
@@ -1401,7 +1402,7 @@ export class Puppet {
         // via { at, shoulder, elbow, lift, short }: 2 段で動かす(目をこする)。前半(hand 0 → at)は体の前を通って via の姿(握った手を胸の前へ)。
         // 後半(at → 1)は、そこから肘を外へ回して着いた姿へ。肘の角度は、前半の − の向きと同じ回り方を + で数え直して(+360)つなぐ = 見た目は跳ばない。腕のばねの今の値も同じだけずらす
         const hi = u >= V.at, W = this._viaWrap || (this._viaWrap = {}), sp = this._armSpr && this._armSpr[P + 'elbow'];
-        const wrap = V.elbow < 0 ? 360 : 0;          // via の肘が −(体の前を通る)の時だけ数え直す。+(外から回す)ならそのままつながる
+        const wrap = V.elbow < 0 && YC.elbow > 0 ? 360 : 0;          // via の肘が −(体の前を通る)で、着いた姿の肘が +(外)の時だけ数え直す。同じ向きどうしならそのままつながる
         if (hi !== !!W[sd]) { if (sp) sp.x += hi ? wrap : -wrap; W[sd] = hi; }
         if (!hi) {
           const k = u / V.at;
