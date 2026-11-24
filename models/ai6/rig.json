@@ -1145,6 +1145,38 @@
     "seg": "hand",
     "hand": "fist"
    }
+  },
+  "hand_rubfist-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "rubfist"
+   }
+  },
+  "hand_rubfist-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "rubfist"
+   }
+  },
+  "hand_paw-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "paw"
+   }
+  },
+  "hand_paw-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "paw"
+   }
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -5192,7 +5224,9 @@
   "hands": [
    "cover",
    "point",
-   "fist"
+   "fist",
+   "rubfist",
+   "paw"
   ],
   "frontAfter": [
    "front long-r",
