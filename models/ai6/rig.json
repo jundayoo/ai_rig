@@ -2094,14 +2094,14 @@
      "hand": 1
     },
     "rubEye": {
-      "hand": 1,
-      "poses": [
-       "rubA",
-       "rubB",
-       "rubC",
-       "rubD"
-      ]
-     }
+     "hand": 1,
+     "poses": [
+      "rubA",
+      "rubB",
+      "rubC",
+      "rubD"
+     ]
+    }
    }
   }
  },
@@ -6208,7 +6208,10 @@
      "short": 0.8
     },
     "track": "mouth",
-    "trackOff": [22, 0],
+    "trackOff": [
+     22,
+     0
+    ],
     "shoulder": -34,
     "elbow": -128,
     "wrist": 0,
@@ -6281,7 +6284,7 @@
    0.14,
    0.66
   ],
-  "wristLead": -60,
+  "wristLead": -25,
   "leadPow": 0.6,
   "order": {
    "shoulder": 1.5,

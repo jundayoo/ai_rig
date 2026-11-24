@@ -90,6 +90,9 @@ async def main():
     P = (rig.get('armFx') or {}).get('poses') or {}
     rubs = [k for k in P if k.startswith('rub') and k != 'rub']
     acts = [[k, None] for k in ('yawn', 'think', 'shy', 'gasp') if k in P] + ([['rubEye', k] for k in rubs] or ([['rubEye', None]] if 'rub' in P else []))
+    HA = ((rig.get('auto') or {}).get('human') or {}).get('acts') or {}
+    if all((HA.get(k) or {}).get('hand') == 0 for k in ('yawn', 'think', 'shy', 'gasp', 'rubEye')):
+        print("手のおさまり: このキャラは手の仕草を切ってある(acts.*.hand = 0)ので見ない。外れ 0 個"); return 0
     G, thick = geometry(root, M, rig, mj)      # 絵は今のファイルから測る(--rev でも。手の絵は版で変わらない前提)
     async with Page() as pg:
         await pg.puppet(KEY, a.rev, seed=7)

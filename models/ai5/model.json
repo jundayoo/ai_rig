@@ -1148,6 +1148,66 @@
    "h": 161,
    "visible": true,
    "opacity": 1.0
+  },
+  {
+   "name": "hand_rubfist-r",
+   "file": "layers/hand_rubfist_r.png",
+   "x": 140,
+   "y": 1145,
+   "w": 92,
+   "h": 126,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_rubfist-l",
+   "file": "layers/hand_rubfist_l.png",
+   "x": 736,
+   "y": 1145,
+   "w": 92,
+   "h": 126,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_paw-r",
+   "file": "layers/hand_paw_r.png",
+   "x": 82,
+   "y": 1145,
+   "w": 155,
+   "h": 140,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_paw-l",
+   "file": "layers/hand_paw_l.png",
+   "x": 731,
+   "y": 1145,
+   "w": 155,
+   "h": 140,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_sleeve-r",
+   "file": "layers/hand_sleeve_r.png",
+   "x": 152,
+   "y": 1140,
+   "w": 115,
+   "h": 125,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_sleeve-l",
+   "file": "layers/hand_sleeve_l.png",
+   "x": 701,
+   "y": 1140,
+   "w": 115,
+   "h": 125,
+   "visible": true,
+   "opacity": 1.0
   }
  ]
 }

@@ -132,6 +132,16 @@ def check_layers(m):
     return ("OK" if rc == 0 else "外れ"), last_line(out)[:60], out, False
 
 
+def check_handfit(m):
+    """手のおさまり(kf_handfit.py): 手首の折れ・袖口のどこから出るか・手首の太さ・行き先とのずれ。キャラは環境変数で渡す"""
+    try:
+        q = subprocess.run(py("kf_handfit.py"), cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT, env={**os.environ, "AI_RIG_MODEL": m})
+        rc, out = q.returncode, (q.stdout or "") + (q.stderr or "")
+    except subprocess.TimeoutExpired:
+        return "外れ", "時間切れ", "", True
+    return ("OK" if rc == 0 else "外れ"), last_line(out)[:60], out, False
+
+
 def check_arms():
     """腕を下ろした姿が元の絵と同じか・袖の縁が荒れていないか(kf_arms.py rest。腕の部品のある既定のモデル)"""
     rc, out, to = run(py("kf_arms.py", "rest"))
@@ -188,7 +198,7 @@ def main():
         items.append(("腕の下ろした姿と袖の縁", check_arms))
     if not a.quick:
         for m in models:
-            if '"armFx"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"描く順番 {m}", lambda m=m: check_layers(m)))
+            if '"armFx"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"描く順番 {m}", lambda m=m: check_layers(m))); items.append((f"手のおさまり {m}", lambda m=m: check_handfit(m)))
     if not a.quick:
         items.append(("絵の足りない所の判定の試し", check_reveal))
         items.append(("見回り(quick)", lambda: check_sweep(models)))
