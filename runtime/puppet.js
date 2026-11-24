@@ -766,7 +766,7 @@ export class Puppet {
     this._updateParams(dt);
     const after = this._rootDisp();
     // 揺れものを最初からやり直す時(道具が止めた姿に戻した後)は、ひものずれも捨てる
-    if (this._ropes) for (const e of this._ropes.list) if (this._ropeStale(e.s)) { resetRope(e.s.rope.R); e.s.rope.has = false; this._ropes.has = false; }
+    if (this._ropes) for (const e of this._ropes.list) if (this._ropeStale(e.s)) { resetRope(e.s.rope.R, true); e.s.rope.has = false; e.s.rope.jump = 0; this._ropes.has = false; }
     const n = Math.max(1, Math.ceil(dt * 120 - 1e-9));
     const h = dt / n;
     for (let i = 1; i <= n; i++) {
@@ -846,11 +846,11 @@ export class Puppet {
         px[i] = lerp(P[k - 1][0], P[k][0], clamp((y - P[k - 1][1]) / (P[k][1] - P[k - 1][1]), 0, 1));
       }
       // 戻りのばね(hz・damping)は、書いていなければ元のばねの値。ほかは rope.js の既定(ROPE_DEFAULTS)を、書いた物だけ上書き
-      const opt = { hz: c.hz, damping: c.damping };
-      for (const k in ROPE_DEFAULTS) if (g[k] != null) opt[k] = g[k];
+      const opt = { ...ROPE_DEFAULTS, hz: c.hz, damping: c.damping };
+      for (const k in ROPE_DEFAULTS) if (g[k] !== undefined) opt[k] = g[k];
       // rootFreeY [y0, y1](画面の高さ): 当たらない所を、ひもごとの根元からの長さ(rootFree)に直す。根元の高さ(rootY)が違う ひもでも、同じ高さから当たり始める
       if (g.rootFreeY) opt.rootFree = [g.rootFreeY[0] - c.rootY, g.rootFreeY[1] - c.rootY];
-      s.rope = { R: makeRope(M), px, py, opt, F0: new Float64Array(2 * M + 2), F1: new Float64Array(2 * M + 2), has: false, work: {} };
+      s.rope = { R: makeRope(M), px, py, opt, F0: new Float64Array(2 * M + 2), F1: new Float64Array(2 * M + 2), ox: new Float64Array(M + 1), oy: new Float64Array(M + 1), jump: 0, has: false, work: {} };
       list.push({ name, s, L });
     }
     for (const col of RC.colliders || []) {
@@ -897,7 +897,7 @@ export class Puppet {
     let live = false;
     for (const e of Q.list) if (e.s.rope.R.live) live = true;
     // 当たり相手が無く、どのひももずれていない: 何もしない(今までの揺れのまま)
-    if (!on && !live) { Q.has = false; for (const e of Q.list) e.s.rope.has = false; return; }
+    if (!on && !live) { Q.has = false; for (const e of Q.list) { e.s.rope.has = false; e.s.rope.jump = 0; if (e.s.rope.R.grip) e.s.rope.R.grip.fill(1); } return; }
     const S = this._frameState();
     this._ropeCircles(S, Q.C1);
     if (!Q.has) Q.C0.set(Q.C1);          // 前のコマの円が無い(効き始め): 今の場所から
@@ -905,7 +905,12 @@ export class Puppet {
       const rp = e.s.rope;
       this._ropeFree(e, S, rp.F1);
       if (!rp.has) rp.F0.set(rp.F1);
-      stepRope(rp.R, dt, rp.F0, rp.F1, Q.C0, Q.C1, rp.opt, rp.work);
+      const R = rp.R, ox = rp.ox, oy = rp.oy;
+      ox.set(R.dx); oy.set(R.dy);
+      stepRope(R, dt, rp.F0, rp.F1, Q.C0, Q.C1, rp.opt, rp.work);
+      // jump = このコマで、節がずれを変えた量のいちばん大きい値 px(点検用。当たりが外れる時・戻る時に ひもが跳んでいないか)
+      rp.jump = 0;
+      for (let i = 1; i <= R.M; i++) rp.jump = Math.max(rp.jump, Math.hypot(R.dx[i] - ox[i], R.dy[i] - oy[i]));
       const f = rp.F0; rp.F0 = rp.F1; rp.F1 = f; rp.has = true;
     }
     const c = Q.C0; Q.C0 = Q.C1; Q.C1 = c; Q.has = true;
@@ -922,22 +927,27 @@ export class Puppet {
     return o;
   }
   // 点検用(tools/kf_hairhit.py): 今の姿で、ひもの節が当たり相手の円にどれだけ入っているか(px。根元の近くは rootFree で弱めた半径で数える)。
-  //   depth = めり込みの最大(円の半径は、今の効き = 腕を上げた量 up で弱めた値)・free = ひもの物理が無かったら(ずれ 0 なら)めり込んでいた量の最大・
-  //   over = 効きに関係なく、全部の半径で数えた重なりの最大(腕を上げ始めて、当たりが効き切る前に、手が髪の上を通っている量)・shift = ずれの最大・live = ずれているひもの名前
+  //   depth = 当たりが効いている円(ひもごとの効き grip が 1)へのめり込みの最大(円の半径は、腕を上げた量 up で弱めた値)・free = ひもの物理が無かったら(ずれ 0 なら)めり込んでいた量の最大・
+  //   pass = 当たりを外した円(grip < 1。横切る手・速すぎる手)が、ひもの手前を通っている量の最大(全部の半径で数えた重なり)・grip = 効きのいちばん小さい値・
+  //   over = 腕を上げ始めて、当たりが効き切る前(up)に、効いている円が全部の半径で髪に重なっている量の最大・shift = ずれの最大・jump = 前の update から節がずれを変えた量の最大・live = ずれているひもの名前
   ropeHit() {
-    const Q = this._ropes, o = { depth: 0, free: 0, over: 0, shift: 0, live: [] };
+    const Q = this._ropes, o = { depth: 0, free: 0, pass: 0, over: 0, shift: 0, jump: 0, grip: 1, live: [] };
     if (!Q) return o;
     const S = this._frameState(), C = new Float64Array(Q.cols.length * 4), A = new Float64Array(C.length);
     this._ropeCircles(S, C);
     A.set(C);
     for (let i = 3; i < A.length; i += 4) A[i] = 1;
     for (const e of Q.list) {
-      const rp = e.s.rope, R = rp.R, F = new Float64Array(rp.F0.length), moved = R.live && !this._ropeStale(e.s);
+      const rp = e.s.rope, R = rp.R, F = new Float64Array(rp.F0.length), stale = this._ropeStale(e.s), rest = !R.live || stale;
       this._ropeFree(e, S, F);
-      o.free = Math.max(o.free, ropeDepth(R, F, C, rp.opt, true));
-      o.depth = Math.max(o.depth, ropeDepth(R, F, C, rp.opt, !moved));
-      o.over = Math.max(o.over, ropeDepth(R, F, A, rp.opt, !moved));
-      if (!moved) continue;
+      o.free = Math.max(o.free, ropeDepth(R, F, C, rp.opt, 'free'));
+      if (stale) continue;          // 止めた姿に戻された直後: 次の update で、ずれも効きも捨てる
+      o.depth = Math.max(o.depth, ropeDepth(R, F, C, rp.opt, null, rest));
+      o.pass = Math.max(o.pass, ropeDepth(R, F, A, rp.opt, 'pass', rest));
+      o.over = Math.max(o.over, ropeDepth(R, F, A, rp.opt, null, rest));
+      o.jump = Math.max(o.jump, rp.jump);
+      if (R.grip) for (const g of R.grip) o.grip = Math.min(o.grip, g);
+      if (rest) continue;
       o.live.push(e.name);
       for (let i = 1; i <= R.M; i++) o.shift = Math.max(o.shift, Math.hypot(R.dx[i], R.dy[i]));
     }
