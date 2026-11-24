@@ -1513,12 +1513,15 @@ export class Puppet {
           if (J.side !== sd) J.side = sd;
           const ang = { shoulder: out[P + 'shoulder'], elbow: out[P + 'elbow'], wrist: out[P + 'wrist'], short: out[P + 'short'], lift: out[P + 'lift'] };
           const W = (o) => armPoint(J.wrist[0], J.wrist[1], 'hand', J, o, [0, 0]).slice(), w0 = W(ang), tx = w0[0] + d[0] * am, ty = w0[1] + d[1] * am, s0 = ang.shoulder, e0 = ang.elbow;
-          for (let it = 0; it < 2; it++) {
+          // 腕を深く折った姿(肘 −150 度あたり)では、肩と肘が手首をほぼ同じ向きに動かすので、そのまま解くと角度が大きく跳ぶ(目をこする手が口へ行った)。
+          // 小さな動きを選ぶ解き方(減衰つき最小二乗: (JᵀJ + λ) Δ = Jᵀ r)で、4 回くり返す。1 回に動かすのは 12 度まで
+          for (let it = 0; it < 4; it++) {
             const w = W(ang), ws = W({ ...ang, shoulder: ang.shoulder + 1 }), we = W({ ...ang, elbow: ang.elbow + 1 });
-            const a = ws[0] - w[0], b2 = we[0] - w[0], c2 = ws[1] - w[1], d2 = we[1] - w[1], det = a * d2 - b2 * c2;
-            if (Math.abs(det) < 1e-3) break;
-            const rx = tx - w[0], ry = ty - w[1];
-            ang.shoulder = clamp(ang.shoulder + (rx * d2 - b2 * ry) / det, s0 - 40, s0 + 40); ang.elbow = clamp(ang.elbow + (a * ry - c2 * rx) / det, e0 - 40, e0 + 40);
+            const a = ws[0] - w[0], b2 = we[0] - w[0], c2 = ws[1] - w[1], d2 = we[1] - w[1], rx = tx - w[0], ry = ty - w[1];
+            if (rx * rx + ry * ry < 0.25) break;
+            const L2 = 6, m00 = a * a + c2 * c2 + L2, m01 = a * b2 + c2 * d2, m11 = b2 * b2 + d2 * d2 + L2, g0 = a * rx + c2 * ry, g1 = b2 * rx + d2 * ry, det = m00 * m11 - m01 * m01;
+            const ds = clamp((g0 * m11 - m01 * g1) / det, -12, 12), de = clamp((m00 * g1 - m01 * g0) / det, -12, 12);
+            ang.shoulder = clamp(ang.shoulder + ds, s0 - 40, s0 + 40); ang.elbow = clamp(ang.elbow + de, e0 - 40, e0 + 40);
           }
           out[P + 'shoulder'] = ang.shoulder; out[P + 'elbow'] = ang.elbow;
         }
