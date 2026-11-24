@@ -810,6 +810,15 @@ export class Puppet {
   // 逆向きの見かけの力がかかる(gain 1 = 物理どおりの慣性)。根元の加速度で全部を振ると、根元より動かない髪の下の方が頭と逆に振れてしまう
   // 一番ゆっくりの揺れが hz になるように節のばねを強くする(節 N 個の弦の基本の揺れ = 2 sin(π / (2(2N+1))) × 節の速さ)
   // 速い揺れ(節ごとのぶるぶる)は節どうしの速さの差にかかる摩擦(内部の減衰)で消す。入力の加速度も 1/40 秒でならす(刻みの境目のとげを消す)
+  // 顔の点(目・口)が、正面の時の場所からどれだけ動いているか [dx, dy]。手の追尾(armFx.poses.<名前>.track)が使う。1 コマ前の値で見る
+  _trackShift(kind, sd) {
+    const r = this.rig, p = kind === 'eye' ? r.irisFx && r.irisFx.centers && r.irisFx.centers[sd === 'r' ? 0 : 1] : r.mouthParts && [r.mouthParts.cx, r.mouthParts.hinge];
+    const L = this.byName[kind === 'eye' ? 'eyelash' : 'mouth_close'];
+    if (!p || !L) return null;
+    const o = this._deformPoint(p[0], p[1], L.cfg, this._frameState(), [0, 0]);
+    return [o[0] - p[0], o[1] - p[1]];
+  }
+
   // 芯(じゅん「髪と手は絶対に貫通させないように芯を入れたらいい」。rig.json の armFx.core { r, reach, drag, push, springs }): 腕の芯 = 肘 → 手先の線(太さ r)、髪の芯 = くさりの節。
   // 上げた腕の芯が節に触れている間、その節は (1) 腕の横の動きに引きずられ(drag)、(2) 腕が縦向きなら芯の外へ押し出される(push)。腕が離れると、ばねで揺れながら戻る。
   // 腕を下ろしている時(肩と肘が 0 に近い)は効かせない(袖の上に髪が乗っているのが、止まった姿の絵)。腕の点は体の動きの前の場所で見る(体の揺れの分だけ、少しずれる)
@@ -1396,6 +1405,24 @@ export class Puppet {
       } else {
         out[P + 'shoulder'] = YC.shoulder * u; out[P + 'elbow'] = YC.elbow * u + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
         out[P + 'lift'] = (YC.lift || 0) * u + (YC.liftMid || 0) * mid; out[P + 'short'] = (YC.short || 0) * mid + (YC.shortEnd || 0) * u;
+      }
+      // 追尾(じゅん「位置じゃなくて目に追尾させられる?」。仕草の track = "eye" | "mouth"): 手の行き先を、顔の今の目・口の場所に合わせる。横や上下を向いても手がそこへ行く。
+      //   顔のその点が正面の時からどれだけ動いたかを見て、手首が同じだけ動くように肩と肘の角度を足す(手首の動き方をその場で測って解く。2 回くり返す)。着く手前(hand 0.4〜0.9)からだんだん効かせる
+      if (YC.track) {
+        const d = this._trackShift(YC.track, sd), am = smooth(0.4, 0.9, u), J = this.rig.arms[sd];
+        if (d && am > 0 && J) {
+          if (J.side !== sd) J.side = sd;
+          const ang = { shoulder: out[P + 'shoulder'], elbow: out[P + 'elbow'], wrist: out[P + 'wrist'], short: out[P + 'short'], lift: out[P + 'lift'] };
+          const W = (o) => armPoint(J.wrist[0], J.wrist[1], 'hand', J, o, [0, 0]).slice(), w0 = W(ang), tx = w0[0] + d[0] * am, ty = w0[1] + d[1] * am, s0 = ang.shoulder, e0 = ang.elbow;
+          for (let it = 0; it < 2; it++) {
+            const w = W(ang), ws = W({ ...ang, shoulder: ang.shoulder + 1 }), we = W({ ...ang, elbow: ang.elbow + 1 });
+            const a = ws[0] - w[0], b2 = we[0] - w[0], c2 = ws[1] - w[1], d2 = we[1] - w[1], det = a * d2 - b2 * c2;
+            if (Math.abs(det) < 1e-3) break;
+            const rx = tx - w[0], ry = ty - w[1];
+            ang.shoulder = clamp(ang.shoulder + (rx * d2 - b2 * ry) / det, s0 - 40, s0 + 40); ang.elbow = clamp(ang.elbow + (a * ry - c2 * rx) / det, e0 - 40, e0 + 40);
+          }
+          out[P + 'shoulder'] = ang.shoulder; out[P + 'elbow'] = ang.elbow;
+        }
       }
       out[P + 'front'] = u > 0.04 ? (YC.front || 1) : 0; out[P + 'hand'] = 0;
       const HN = FX.hands || ['cover'], tr = YC.transit ?? FX.transit, T0 = FX.transitAt || [0.3, 0.3];
