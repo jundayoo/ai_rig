@@ -1523,8 +1523,11 @@ export class Puppet {
             const a = ws[0] - w[0], b2 = we[0] - w[0], c2 = ws[1] - w[1], d2 = we[1] - w[1], rx = tx - w[0], ry = ty - w[1];
             if (rx * rx + ry * ry < 0.25) break;
             const L2 = 6, m00 = a * a + c2 * c2 + L2, m01 = a * b2 + c2 * d2, m11 = b2 * b2 + d2 * d2 + L2, g0 = a * rx + c2 * ry, g1 = b2 * rx + d2 * ry, det = m00 * m11 - m01 * m01;
-            const ds = clamp((g0 * m11 - m01 * g1) / det, -12, 12), de = clamp((m00 * g1 - m01 * g0) / det, -12, 12);
-            ang.shoulder = clamp(ang.shoulder + ds, s0 - 40, s0 + 40); ang.elbow = clamp(ang.elbow + de, e0 - 40, e0 + 40);
+            let ds = clamp((g0 * m11 - m01 * g1) / det, -12, 12), de = clamp((m00 * g1 - m01 * g0) / det, -12, 12);
+            // 肘が動かせる幅の端(PARAMS の min / max)に当たっていて、さらに外へ出ようとする時は、肩だけで合わせる(端で切られると、肩の分だけが効いて手がずれる)
+            const EP = PARAMS[P + 'elbow'], SP = PARAMS[P + 'shoulder'];
+            if ((ang.elbow + de < EP.min + 1 && de < 0) || (ang.elbow + de > EP.max - 1 && de > 0)) { de = clamp(de < 0 ? EP.min + 1 - ang.elbow : EP.max - 1 - ang.elbow, -12, 12); ds = clamp((a * (rx - b2 * de) + c2 * (ry - d2 * de)) / (a * a + c2 * c2 + L2), -12, 12); }
+            ang.shoulder = clamp(ang.shoulder + ds, Math.max(s0 - 40, SP.min), Math.min(s0 + 40, SP.max)); ang.elbow = clamp(ang.elbow + de, Math.max(e0 - 40, EP.min + 1), Math.min(e0 + 40, EP.max - 1));
           }
           out[P + 'shoulder'] = ang.shoulder; out[P + 'elbow'] = ang.elbow;
         }

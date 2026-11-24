@@ -5313,11 +5313,11 @@
    "rubD": {
     "track": "eye",
     "transit": "sleeve",
-    "shoulder": -20,
-    "elbow": -160,
+    "shoulder": -36,
+    "elbow": -148,
     "lift": 0.5,
     "short": 0.35,
-    "wrist": 30,
+    "wrist": 28,
     "hand": "sleeve",
     "front": 2,
     "wiggle": {
