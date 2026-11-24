@@ -3215,14 +3215,14 @@
     "kind": "json",
     "file": "../ai6/model.json",
     "paths": [
-     "layers.101.x",
-     "layers.101.y",
-     "layers.101.w",
-     "layers.101.h",
      "layers.102.x",
      "layers.102.y",
      "layers.102.w",
-     "layers.102.h"
+     "layers.102.h",
+     "layers.103.x",
+     "layers.103.y",
+     "layers.103.w",
+     "layers.103.h"
     ]
    },
    "tol": 0.0,

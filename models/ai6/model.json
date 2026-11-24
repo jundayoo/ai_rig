@@ -1020,6 +1020,16 @@
    "opacity": 1.0
   },
   {
+   "name": "hand_cover-r",
+   "file": "layers/hand_cover_r.png",
+   "x": 169,
+   "y": 1146,
+   "w": 69,
+   "h": 161,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "front long-l",
    "file": "layers/front_long-l.png",
    "x": 275,

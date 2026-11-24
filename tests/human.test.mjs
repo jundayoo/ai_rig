@@ -318,3 +318,20 @@ test('写した仕草: コードのあくびを tracks に書き出すと、コ�
     }
   }
 });
+
+// F66: あくびで口を隠す手。acts.yawn.hand が 1 のキャラだけ手が上がり、終わったら下りる
+test('あくびの手: hand = 1 の時だけ上がって、最後は下りる', async () => {
+  const { Human } = await import('../runtime/human.js');
+  const run = (hand) => {
+    let s = 5; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const h = new Human({ acts: { yawn: { hand } } }, rand);
+    h.play('yawn');
+    let max = 0, last = 0;
+    for (let i = 0; i < 60 * 12; i++) { const o = h.step(1 / 60, i / 60, {}); max = Math.max(max, o.hand); last = o.hand; }
+    return [max, last];
+  };
+  const [m1, l1] = run(1), [m0] = run(0);
+  assert.ok(m1 > 0.95, '上がりきらない: ' + m1);
+  assert.ok(l1 < 0.02, '下りきらない: ' + l1);
+  assert.equal(m0, 0);
+});

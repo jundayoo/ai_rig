@@ -153,6 +153,52 @@ def crop_save(rgba, file, pad=2):
     return {"file": file, "x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0)}
 
 
+# ---------------------------------------------------------------- hand
+def hand(a):
+    """手の絵を 1 枚足す(cut を流し直さない。腕のほかの絵・設定は変えない)。あくびで口を隠す手(手の甲)など。
+    絵は「左手・指が上・手首が下で切れている」1 枚(透過)。右手には左右反転して使う。下ろした姿の手首に、前腕の向きで置く(開いた手・ピースと同じ置き方)。
+    --after のレイヤーのすぐ上に入れる(顔の前で使う手は、口のレイヤーの上)。rig.json の layers に arm { side, seg: hand, hand: 名前 } を書く"""
+    import cv2
+    C = cfg_load(); S = C[a.side]
+    wr, el = np.float32(S["wrist"]), np.float32(S["elbow"])
+    cell = np.asarray(Image.open(ROOT / a.art).convert("RGBA"), np.float32).copy()
+    lab, n = ndi.label(cell[..., 3] > 128)
+    big = lab == (1 + int(np.argmax(ndi.sum(cell[..., 3] > 128, lab, range(1, n + 1)))))
+    cell[..., 3] *= ndi.binary_dilation(big, iterations=2)
+    # 透明な所の色を、いちばん近い絵の色で埋める(透過の絵は外側が黒のことがあり、線を太らせる時に縁へ黒い点々が出る)
+    ii = ndi.distance_transform_edt(cell[..., 3] < 200, return_distances=False, return_indices=True)
+    cell[..., :3] = cell[..., :3][ii[0], ii[1]]
+    yy, xx = np.where(big)
+    if a.side == "r":
+        cell = cell[:, ::-1].copy(); xx = cell.shape[1] - 1 - xx
+    base_y = yy.max(); bx = xx[yy >= base_y - 3]; base = np.float32([(bx.min() + bx.max()) / 2, base_y])
+    sc = (a.height or C["hands"]["height"]) / (yy.max() - yy.min() + 1)
+    rest = layer_canvas(f"hand_rest-{a.side}")
+    rm = (rest[..., 3] > 250) & (lum(rest[..., :3]) > 215)
+    rest_skin = np.median(rest[..., :3][rm], axis=0)
+    skin_s = np.median(cell[..., :3][big & (lum(cell[..., :3]) > 215)], axis=0)
+    cell[..., :3] = np.clip(cell[..., :3] * (rest_skin / skin_s), 0, 255)
+    if C["hands"].get("lineGrow"):
+        g = C["hands"]["lineGrow"]; cell[..., :3] = ndi.minimum_filter(cell[..., :3], size=(g, g, 1))
+    dv = (wr - el) / np.linalg.norm(wr - el)
+    R = np.float32([[-dv[1], -dv[0]], [dv[0], -dv[1]]]) * sc
+    M = np.hstack([R, (wr - R @ base)[:, None]])
+    pm = cell.copy(); pm[..., :3] *= pm[..., 3:4] / 255
+    w = cv2.warpAffine(pm, M, (W, HX), flags=cv2.INTER_AREA, borderValue=(0, 0, 0, 0))
+    w[..., :3] = w[..., :3] / np.maximum(w[..., 3:4] / 255, 1e-6)
+    name = f"hand_{a.name}-{a.side}"
+    e = crop_save(w, "layers/" + name.replace("-", "_") + ".png")
+    m = json.loads((MODEL / "model.json").read_text())
+    m["layers"] = [l for l in m["layers"] if l["name"] != name]
+    at = next(i for i, l in enumerate(m["layers"]) if l["name"] == a.after) + 1
+    m["layers"][at:at] = [{"name": name, **e, "visible": True, "opacity": 1.0}]
+    (MODEL / "model.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n")
+    rig = json.loads((MODEL / "rig.json").read_text())
+    rig["layers"][name] = {"role": "body", "arm": {"side": a.side, "seg": "hand", "hand": a.name}}
+    (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
+    print(f"{name}: {e['x']},{e['y']} {e['w']}x{e['h']}(model.json は {a.after} のすぐ上)")
+
+
 # ---------------------------------------------------------------- register
 def register(a):
     import asyncio, cv2
@@ -1078,8 +1124,9 @@ def main():
     p = sub.add_parser("frames"); p.add_argument("--rev", default="work"); p.add_argument("--out", help="コマの絵の置き場所(NAME が身振りの名前に替わる)")
     p = sub.add_parser("refs"); p.add_argument("--rev", default="work"); p.add_argument("--out")
     sub.add_parser("shape"); sub.add_parser("bend")
+    p = sub.add_parser("hand", help="手の絵を 1 枚足す(口を隠す手など)"); p.add_argument("--name", required=True); p.add_argument("--art", required=True); p.add_argument("--side", default="r"); p.add_argument("--after", required=True); p.add_argument("--height", type=float)
     a = ap.parse_args()
-    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames, "refs": refs, "shape": shape, "bend": bend}[a.cmd](a) or 0)
+    sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames, "refs": refs, "shape": shape, "bend": bend, "hand": hand}[a.cmd](a) or 0)
 
 
 if __name__ == "__main__":
