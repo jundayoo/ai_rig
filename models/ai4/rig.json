@@ -1134,7 +1134,8 @@
    "arm": {
     "side": "r",
     "seg": "hand",
-    "hand": "sleeve"
+    "hand": "sleeve",
+    "over": true
    }
   },
   "hand_sleeve-l": {
@@ -1142,7 +1143,28 @@
    "arm": {
     "side": "l",
     "seg": "hand",
-    "hand": "sleeve"
+    "hand": "sleeve",
+    "over": true
+   }
+  },
+  "hand_sleevecuff-r": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "r",
+    "seg": "sleeve",
+    "hand": "sleeve",
+    "over": true
+   }
+  },
+  "hand_sleevecuff-l": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "l",
+    "seg": "sleeve",
+    "hand": "sleeve",
+    "over": true
    }
   }
  },

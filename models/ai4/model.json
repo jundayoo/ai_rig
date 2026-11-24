@@ -1168,6 +1168,26 @@
    "h": 125,
    "visible": true,
    "opacity": 1.0
+  },
+  {
+   "name": "hand_sleevecuff-r",
+   "file": "layers/hand_sleevecuff_r.png",
+   "x": 148,
+   "y": 1086,
+   "w": 129,
+   "h": 116,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_sleevecuff-l",
+   "file": "layers/hand_sleevecuff_l.png",
+   "x": 687,
+   "y": 1088,
+   "w": 133,
+   "h": 114,
+   "visible": true,
+   "opacity": 1.0
   }
  ]
 }

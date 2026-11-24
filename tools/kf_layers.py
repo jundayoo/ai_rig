@@ -4,7 +4,7 @@
 決まり:
   1. 同じレイヤーを、同じ濃さ(1.0)で 1 コマに 2 回描かない(切り替えの途中 = 濃さが 1 未満の重ね描きは数えない。目の層は、片目を閉じる時に左右に分けて 2 回描くので見ない)
   2・3 も、濃さ 1.0 で描いた物だけを見る
-  2. 手(seg hand)は、同じ側の前腕の袖(arm_fore)より先に描く = 袖口が手首を隠す
+  2. 手(seg hand)は、同じ側の前腕の袖(arm_fore)より先に描く = 袖口が手首を隠す。arm.over の手(袖先の絵)は逆で、袖より後 = 袖口を覆う
   3. 手前に出した手と前腕の袖(armFx.frontAfter)は、置き場所のレイヤーより後に描く
 
 使い方(R = uv run -q --with websockets --with pillow --with numpy python):
@@ -28,7 +28,7 @@ for(const [act,pose] of %s)for(const sd of ['r','l','both']){
   const add=(k,m)=>{bad[k]=(bad[k]||0)+1;if(!first[k])first[k]=[i,m]};
   for(const n in cnt)if(cnt[n]>1)add('2 回描いた: '+n,q.map(e=>e[0]+':'+e[1]).filter(s=>/arm|hand/.test(s)).join(' → '));
   for(const s of ['r','l']){const f=pos['arm_fore-'+s];if(f===undefined)continue;
-   for(const n in pos){const c=p.byName[n]&&p.byName[n].cfg.arm;if(c&&c.seg==='hand'&&c.side===s&&pos[n]>f)add('手が袖より後: '+n,'')}
+   for(const n in pos){const c=p.byName[n]&&p.byName[n].cfg.arm;if(c&&c.seg==='hand'&&c.side===s&&!c.over&&pos[n]>f)add('手が袖より後: '+n,'');if(c&&c.seg==='hand'&&c.side===s&&c.over&&pos[n]<f)add('袖先の手が袖より先: '+n,'')}
    const fv=p.values[s==='r'?'armR_front':'armL_front']||0;
    if(FA&&fv>=1){const fa=Array.isArray(FA)?FA[Math.min(Math.ceil(fv-1e-6),FA.length)-1]:FA;if(pos[fa]!==undefined&&f<pos[fa]&&fv===Math.round(fv))add('前腕の袖が置き場所 '+fa+' より先','')}}}
  out.push({act:act+(pose?'/'+pose:''),sd,frames,bad,first})}

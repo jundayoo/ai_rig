@@ -1034,7 +1034,9 @@ export class Puppet {
       const fa = Array.isArray(FAs) ? FAs[Math.min(n, FAs.length) - 1] : FAs;
       (late[fa] || (late[fa] = [])).push(d.L); d.L._late = true;
     }
-    for (const k in late) late[k].sort((p, q) => (p.cfg.arm.seg === 'hand' ? 0 : 1) - (q.cfg.arm.seg === 'hand' ? 0 : 1));
+    // 手 → 袖 の順。ただし arm.over の手(袖に手を入れた袖先の絵 = 前腕の袖口を覆う物)は、袖の後 = 袖の上に描く(袖口が 2 つ見えないように。じゅん「袖が2個ある」)
+    const lateRank = (L) => (L.cfg.arm.seg !== 'hand' ? (L.cfg.arm.over ? 2 : 1) : L.cfg.arm.over ? 3 : 0);      // 手 → 袖 → 袖口を隠す布(袖と同じ動き)→ 袖先の手
+    for (const k in late) late[k].sort((p, q) => lateRank(p) - lateRank(q));
     // いつもの場所でも 手 → 袖 の順に描く: 顔の前で使う手の絵は並びの後ろの方にあるので、そのままだと前腕の袖の上に描かれる(手前へ切り替わる前の 1 コマだけ、手首が袖口の上に乗っていた。tools/kf_layers.py で見つけた)。
     // 前腕の袖より後ろに並んでいる手は、その側の前腕の袖の直前に描く
     const early = {}; let seenFore = { r: false, l: false };
@@ -1042,7 +1044,7 @@ export class Puppet {
       if (d.under) continue;
       const ar = d.L.cfg.arm; d.L._early = false;
       if (d.L.name.startsWith('arm_fore-')) seenFore[d.L.name.slice(-1)] = true;
-      else if (ar && ar.seg === 'hand' && seenFore[ar.side] && d.L.alpha > 0) { (early['arm_fore-' + ar.side] || (early['arm_fore-' + ar.side] = [])).push(d.L); d.L._early = true; }
+      else if (ar && ar.seg === 'hand' && !ar.over && seenFore[ar.side] && d.L.alpha > 0) { (early['arm_fore-' + ar.side] || (early['arm_fore-' + ar.side] = [])).push(d.L); d.L._early = true; }
     }
     for (const d of list) {
       const L = d.L;
@@ -2389,7 +2391,7 @@ export class Puppet {
     // 手の差し替え(F39): 下ろした手・開いた手・ピースのうち、armR_hand / armL_hand の値に合う物だけ出す
     // 顔の前で使う手(F66。口を隠す手 cover・考える手 point・こする手 fist …): armR_cover / armL_cover = rig.json の armFx.hands の何番目か(1 から。0 = ふだんの手)。
     // 混ぜずに切り替える(混ぜると手が半透明に二重に見える)
-    if (c.arm && c.arm.seg === 'hand') {
+    if (c.arm && (c.arm.seg === 'hand' || c.arm.hand)) {      // 手の絵と、その手と一緒に出す袖の部品(袖口を隠す布 = seg sleeve + hand)
       const cv = Math.round(v[c.arm.side === 'r' ? 'armR_cover' : 'armL_cover'] || 0), h = c.arm.hand;
       if (h === 'rest' || h === 'open' || h === 'peace') a *= cv ? 0 : handAlpha(v[c.arm.side === 'r' ? 'armR_hand' : 'armL_hand'], h);
       else a *= cv && ((this.rig.armFx && this.rig.armFx.hands) || ['cover'])[cv - 1] === h ? 1 : 0;
