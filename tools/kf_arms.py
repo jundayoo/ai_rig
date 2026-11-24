@@ -162,6 +162,7 @@ def hand(a):
     C = cfg_load(); S = C[a.side]
     wr, el = np.float32(S["wrist"]), np.float32(S["elbow"])
     cell = np.asarray(Image.open(ROOT / a.art).convert("RGBA"), np.float32).copy()
+    if a.cell: cell = cell[a.cell[1]:a.cell[3], a.cell[0]:a.cell[2]].copy()          # 何個か並んだ絵の中のマス [x0, y0, x1, y1]
     lab, n = ndi.label(cell[..., 3] > 128)
     big = lab == (1 + int(np.argmax(ndi.sum(cell[..., 3] > 128, lab, range(1, n + 1)))))
     cell[..., 3] *= ndi.binary_dilation(big, iterations=2)
@@ -1124,7 +1125,7 @@ def main():
     p = sub.add_parser("frames"); p.add_argument("--rev", default="work"); p.add_argument("--out", help="コマの絵の置き場所(NAME が身振りの名前に替わる)")
     p = sub.add_parser("refs"); p.add_argument("--rev", default="work"); p.add_argument("--out")
     sub.add_parser("shape"); sub.add_parser("bend")
-    p = sub.add_parser("hand", help="手の絵を 1 枚足す(口を隠す手など)"); p.add_argument("--name", required=True); p.add_argument("--art", required=True); p.add_argument("--side", default="r"); p.add_argument("--after", required=True); p.add_argument("--height", type=float)
+    p = sub.add_parser("hand", help="手の絵を 1 枚足す(口を隠す手など)"); p.add_argument("--name", required=True); p.add_argument("--art", required=True); p.add_argument("--side", default="r"); p.add_argument("--after", required=True); p.add_argument("--height", type=float); p.add_argument("--cell", type=int, nargs=4)
     a = ap.parse_args()
     sys.exit({"register": register, "cut": cut, "rest": rest, "seams": seams, "frames": frames, "refs": refs, "shape": shape, "bend": bend, "hand": hand}[a.cmd](a) or 0)
 

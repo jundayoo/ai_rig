@@ -335,3 +335,23 @@ test('あくびの手: hand = 1 の時だけ上がって、最後は下りる', 
   assert.ok(l1 < 0.02, '下りきらない: ' + l1);
   assert.equal(m0, 0);
 });
+
+// F66: 手の仕草(考える顔・照れ隠し・びっくり・目をこする)は、hand = 1 のキャラだけ手が上がり、姿の名前が仕草ごとに決まる
+test('手の仕草: 仕草ごとの姿の名前と、hand = 0 では上がらないこと', async () => {
+  const { Human } = await import('../runtime/human.js');
+  const run = (name, hand) => {
+    let s = 9; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const h = new Human({ acts: { [name]: { hand }, yawn: { rub: 0 } } }, rand);
+    h.play(name);
+    let max = 0, pose = null, last = 0;
+    for (let i = 0; i < 60 * 12; i++) { const o = h.step(1 / 60, i / 60, {}); if (o.hand > max) { max = o.hand; pose = o.handPose; } last = o.hand; }
+    return [max, pose, last];
+  };
+  for (const [name, pose] of [['think', 'think'], ['shy', 'shy'], ['gasp', 'gasp'], ['rubEye', 'rub']]) {
+    const [m1, p1, l1] = run(name, 1), [m0] = run(name, 0);
+    assert.ok(m1 > 0.9, name + ' 上がりきらない: ' + m1);
+    assert.equal(p1, pose);
+    assert.ok(l1 < 0.03, name + ' 下りきらない: ' + l1);
+    assert.equal(m0, 0, name);
+  }
+});

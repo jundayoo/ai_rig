@@ -1101,6 +1101,30 @@
   },
   "yawn_tears": {
    "role": "feature"
+  },
+  "hand_cover-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "cover"
+   }
+  },
+  "hand_point-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "point"
+   }
+  },
+  "hand_fist-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "fist"
+   }
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -1986,7 +2010,25 @@
    }
   },
   "human": {
-   "on": true
+   "on": true,
+   "acts": {
+    "yawn": {
+     "hand": 1,
+     "rub": 0.5
+    },
+    "think": {
+     "hand": 1
+    },
+    "shy": {
+     "hand": 1
+    },
+    "gasp": {
+     "hand": 1
+    },
+    "rubEye": {
+     "hand": 1
+    }
+   }
   }
  },
  "_irisPxDoc": "eyes.iris.px = 目線 eyeX / eyeY ±1 で黒目が動く px [横, 縦]。決め方(キャラに依らない): 白目の箱(片目)の幅 × 0.14・高さ × 0.115(見えている黒目が 8〜9 割残る所。あいの白目は 65 × 52px → [9, 6])。前は [6, 3](0.09・0.06 倍)。じゅん「目線をもっと左右上下のMAXを広くできる？」→ 比べ choice_gaze で「中」(2026-11-20・F26)。もっと広い「大」は 0.185・0.19 倍 = [12, 10](斜めで黒目が 7 割まで欠ける)",
@@ -5124,5 +5166,71 @@
  "_lidDoc": "eyes.lid: まぶたのデフォーマ(F61。じゅん「まつげのデフォーマはしてある?」→「やろう!」。tools/kf_lid.py build が書く。手で直さない)。目を閉じる時に、縦に潰して閉じ目の絵に入れ替えるのでなく、上まぶたの線を 開いた線 T → 閉じ目の線 C へ列ごとに下ろす。parts = 層の役(upper 上まつげ = 線と一緒に下がる・太さはそのまま / lower 下まつげ / white 白目 = 上下のまぶたの間に収まる / iris 黒目 = 潰さず、白目で隠れる)。W = その列に白目があるか、T・B・C = 列ごとの高さ(x0 から dx おき。T・B = 白目の絵の上下の端、C = 閉じ目の絵の線)。upper = 上まぶたの下り方(開きの何乗か。1 = 開きに比例)、lower = 下まぶたが動き出す開き。eyeFade・patchFade = 閉じきる直前だけ閉じ目の絵に入れ替える開き(目の層が消える [消えきる, 出きる]・閉じ目の絵が [出きる, 消えきる])。on: false で、今までの作り(縦に潰す)に戻る",
  "_lashHairsDoc": "eyes.lashHairs: まつげの毛(F62。じゅんが毛先に赤い点を打った 5 本)だけを、目を閉じている間は寝かせておき、開く時にジワンと立たせる。hairs = 毛ごとの [根元 x, y, 毛先 x, y](画面左の目。右の目は x を mirror − x で裏返す。まつげの絵を拡大して読んだ値)、deg = 寝かせる角度、hz・zeta = 立つ速さ(まぶたの開きを遅れて追う ばね。zeta 1 = 跳ね返らない)、width・root = 毛と一緒に回る幅と、回さない付け根の割合。on: false で切る。動かし方は runtime/puppet.js の _lashStep・_lashHair",
  "_turnSquashDoc": "layers.<層>.turnSquash: 頭の横に付いた飾り(リボン)が、その側へ首を振ると奥へ回って細く見える(F65。じゅんが比べ動画 choice_ribbon_turn から B を選んだ。2026-11-23)。x = 付け根の x(動かさない)、幅の倍率 = cos(base + turn × 首の向き) ÷ cos(base)(base = 正面での面の傾き・turn = 首を振り切った時に回る角度。度)、side = 1 画面の右側 / −1 左側。B = base 25・turn 22(右いっぱいで 0.75 倍・左いっぱいで 1.10 倍)",
- "_humanDoc": "auto.human: 人間らしい通常モード(F57。じゅん「あいの通常モードをもっと人間らしくしよう」→ まとめての OK の後「いつも動くようにする」2026-11-23)。on: true で、何もしていない時の動きを runtime/human.js が決める(基本はこちらを見て、たまによそ見・目が先で首が後・固視微動・止まる → ふっと姿勢を変える・仕草 = かしげ / うなずき / 考える顔 / 深呼吸 / あくび)。値は human.js の HUMAN_DEFAULTS(ここに同じ形で書けば、その項目だけ上書き)。on: false か、この項目を消すと、前の動き(波でゆらゆら・目線はランダム)に戻る。マウス追従の間は休む"
+ "_humanDoc": "auto.human: 人間らしい通常モード(F57。じゅん「あいの通常モードをもっと人間らしくしよう」→ まとめての OK の後「いつも動くようにする」2026-11-23)。on: true で、何もしていない時の動きを runtime/human.js が決める(基本はこちらを見て、たまによそ見・目が先で首が後・固視微動・止まる → ふっと姿勢を変える・仕草 = かしげ / うなずき / 考える顔 / 深呼吸 / あくび)。値は human.js の HUMAN_DEFAULTS(ここに同じ形で書けば、その項目だけ上書き)。on: false か、この項目を消すと、前の動き(波でゆらゆら・目線はランダム)に戻る。マウス追従の間は休む",
+ "armFx": {
+  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り",
+  "hands": [
+   "cover",
+   "point",
+   "fist"
+  ],
+  "frontAfter": [
+   "m_mouth_sad",
+   "front hair"
+  ],
+  "poses": {
+   "yawn": {
+    "side": "r",
+    "shoulder": -34,
+    "elbow": -128,
+    "wrist": 0,
+    "lift": 0.5,
+    "short": 0.6,
+    "shortEnd": 0.1,
+    "hand": "cover",
+    "front": 1
+   },
+   "shy": {
+    "side": "r",
+    "shoulder": -20,
+    "elbow": -140,
+    "lift": 0.4,
+    "short": 0.6,
+    "hand": "cover",
+    "front": 1
+   },
+   "gasp": {
+    "side": "r",
+    "shoulder": -24,
+    "elbow": -136,
+    "lift": 0.45,
+    "short": 0.6,
+    "hand": "cover",
+    "front": 1
+   },
+   "rub": {
+    "side": "r",
+    "shoulder": -60,
+    "elbow": -122,
+    "lift": 0.5,
+    "short": 0.6,
+    "hand": "fist",
+    "front": 2,
+    "wiggle": {
+     "wrist": 9,
+     "hz": 2.6
+    }
+   },
+   "think": {
+    "side": "r",
+    "shoulder": -30,
+    "elbow": -136,
+    "lift": 0.45,
+    "short": 0.5,
+    "shortEnd": 0.3,
+    "hand": "point",
+    "front": 1
+   }
+  }
+ }
 }

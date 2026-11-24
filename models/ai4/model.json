@@ -1048,6 +1048,36 @@
    "h": 49,
    "visible": false,
    "opacity": 1.0
+  },
+  {
+   "name": "hand_fist-r",
+   "file": "layers/hand_fist_r.png",
+   "x": 167,
+   "y": 1145,
+   "w": 75,
+   "h": 129,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_point-r",
+   "file": "layers/hand_point_r.png",
+   "x": 168,
+   "y": 1146,
+   "w": 71,
+   "h": 165,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_cover-r",
+   "file": "layers/hand_cover_r.png",
+   "x": 169,
+   "y": 1146,
+   "w": 69,
+   "h": 161,
+   "visible": true,
+   "opacity": 1.0
   }
  ]
 }

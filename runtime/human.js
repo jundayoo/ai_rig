@@ -44,7 +44,10 @@ export const HUMAN_DEFAULTS = {
     // 予備動作(ため): 本番の前に、逆向きへ小さく動く(じゅん「予備動作なさすぎ」2026-11-23)。antic = 量の倍率(0 で無し)。秒は仕草ごと
     antic: 1,
     // 出やすさ。微笑み(smile・tiltSmile)は既定では出さない: 何も無いのに急に にこっ とするのは謎(じゅん 2026-11-23)。きっかけ(話しかけられた等)がある時に外から出す物
-    list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0 },
+    list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0, shy: 0, gasp: 0, rubEye: 0 },      // shy・gasp・rubEye は合図(play)で出す(ふだんのくじ引きには入れない)
+    shy: { expr: 'shy', hold: [1.8, 2.6], headY: -0.18, headZ: 0.3, bodyZ: 0.25, hand: 0 },      // 照れて口元を隠す
+    gasp: { expr: 'surprised', hold: [1.2, 1.7], headY: 0.14, bodyY: 0.35, hand: 0, handHz: 3.2 },      // びっくりして口に手(速い)
+    rubEye: { hold: [1.6, 2.2], headY: -0.12, headZ: 0.2, lid: 0.12, hand: 0 },      // 目をこする(手首を小さく振るのは armFx.poses.rub.wiggle)
     // 体も一緒に動かす(じゅん「体の動きもしっかりね」2026-11-23): bodyZ = 体の傾き・bodyX = 体の向き・bodyY = 反る +/かがむ −
     tilt: { z: 0.5, bodyZ: 0.3, hold: [1.2, 2.4] },
     nod: { y: -0.24, bodyY: -0.14, twice: 0.5 },
@@ -52,9 +55,9 @@ export const HUMAN_DEFAULTS = {
     sigh: { bodyY: 0.5, headY: 0.12, in: 1.3, out: 1.4 },
     // 考える顔: 斜め上を見て(首もついて行く)首をかしげ、途中で 1 回目を動かし、最後に小さく「うん」とうなずいて戻る
     // 口は小さく「うーん」(mouth = 開き・vowel = 口の形)
-    think: { gaze: [0.9, 0.8], z: 0.42, headX: 0.22, headY: 0.16, bodyZ: 0.38, bodyX: 0.3, bodyY: 0.15, recenter: 0.1, mouth: 0.22, vowel: 'u', hold: [2.4, 3.8], nod: -0.16 },
+    think: { gaze: [0.9, 0.8], z: 0.42, headX: 0.22, headY: 0.16, bodyZ: 0.38, bodyX: 0.3, bodyY: 0.15, recenter: 0.1, mouth: 0.22, vowel: 'u', hold: [2.4, 3.8], nod: -0.16, hand: 0 },
     // あくび: 息を吸いながら顔が上がり、口が大きく開いて目が閉じる → 口が閉じて、しばらく眠そうな目(sleepy の表情)→ 元へ
-    yawn: { vowel: 'yawn', open: 1, in: 2.0, hold: 0.9, out: 1.5, headY: 0.78, down: 0.25, headZ: 0.22, bodyY: 0.95, bodyZ: 0.45, bodyX: 0.3, slump: 0.65, hand: 0, handUp: 0.12, handDown: 0.45,      // 体は大きく(じゅん「もっと体がうごいたほうがリアル」): 反る bodyY・横へ傾く bodyZ・ひねる bodyX・首も少しかしげる headZ・吐く時に前へ slump
+    yawn: { vowel: 'yawn', open: 1, in: 2.0, hold: 0.9, out: 1.5, headY: 0.78, down: 0.25, headZ: 0.22, bodyY: 0.95, bodyZ: 0.45, bodyX: 0.3, slump: 0.65, hand: 0, handUp: 0.12, handDown: 0.45, rub: 0,      // hand = 手で口を隠す(1 で入)・rub = あくびの後に目をこする確率      // 体は大きく(じゅん「もっと体がうごいたほうがリアル」): 反る bodyY・横へ傾く bodyZ・ひねる bodyX・首も少しかしげる headZ・吐く時に前へ slump
       sleepy: 'yawn', sleepyHold: 1.6 },      // vowel yawn = あくびの口の形(mouthParts.geom.yawn)・sleepy yawn = 眠そうな目 + 目じりの涙の粒(表情 yawn)。どちらもスプライトシートから
   },
 };
@@ -141,6 +144,7 @@ export class Human {
     if (def) {          // データの仕草: キーは使わず、step が tracks の線をそのまま出す
       let end = 0; for (const k in def.tracks || {}) for (const q of def.tracks[k]) end = Math.max(end, q[0]);
       if (def.vowel) this.vowel = def.vowel;
+      if (def.handPose) this.handPose = def.handPose;
       this.actDef = def; this.actTa = -1; this.actName = name; this.actKeys = []; this.actT0 = t; this.actDur = def.dur ?? end + 0.3; this.actI = 0;
       return;
     }
@@ -168,10 +172,23 @@ export class Human {
     else if (name === 'think') {
       const K = A.think, hold = this._r(K.hold), sx = this.rand() < 0.5 ? -1 : 1;
       this.vowel = K.vowel; this.recK = K.recenter;          // 考えている間は、首がついて来ても目は斜め上に残す
+      if (K.hand) keys.push([0.25, { hand: 1, pose: 'think' }], [hold - 0.25, { hand: 0 }]);
       keys.push([0, { g: [sx * K.gaze[0], K.gaze[1]], z: -sx * K.z, y: K.headY, x: sx * K.headX, bz: -sx * K.bodyZ, bx: sx * K.bodyX, by: K.bodyY }], [0.3, { mouth: K.mouth }],
         [hold * (0.45 + 0.2 * this.rand()), { g: [sx * K.gaze[0] * 0.55, K.gaze[1] * 1.1] }],
         [hold - 0.15, { mouth: 0 }], [hold, { g: [0, 0], z: 0, y: 0, x: 0, bz: 0, bx: 0, by: 0 }], [hold + 0.35, { y: K.nod, by: -0.12 }], [hold + 0.55, { y: 0, by: 0 }]);
       dur = hold + 1.3;
+    } else if (name === 'shy') {
+      const K = A.shy, hold = this._r(K.hold);
+      keys.push([0, { expr: K.expr, y: K.headY, z: tiltDir * K.headZ, bz: -tiltDir * K.bodyZ, blink: true }], [0.1, K.hand ? { hand: 1, pose: 'shy' } : {}], [hold, { hand: 0 }], [hold + 0.35, { expr: null, y: 0, z: 0, bz: 0 }]);
+      dur = hold + 1.1;
+    } else if (name === 'gasp') {
+      const K = A.gasp, hold = this._r(K.hold);
+      keys.push([0, { expr: K.expr, y: K.headY, by: K.bodyY, br: 1 }, ], [0.05, K.hand ? { hand: 1, pose: 'gasp', hs: K.handHz } : {}], [hold, { hand: 0, hs: 1.4, br: 0 }], [hold + 0.3, { expr: null, y: 0, by: 0 }]);
+      dur = hold + 1.0;
+    } else if (name === 'rubEye') {
+      const K = A.rubEye, hold = this._r(K.hold);
+      keys.push([0, K.hand ? { hand: 1, pose: 'rub' } : {}], [0.45, { lid: K.lid, y: K.headY, z: K.headZ }], [hold, { hand: 0 }], [hold + 0.25, { lid: 1, y: 0, z: 0, blink: true }]);
+      dur = hold + 1.0;
     } else if (name === 'yawn') {
       const Y = A.yawn, t1 = Y.in, t2 = Y.in + Y.hold;
       this.vowel = Y.vowel;
@@ -182,7 +199,7 @@ export class Human {
       for (let q = 1; q <= n; q++) { const u = 1 - ez(q / n), d = 1 - u; keys.push([t2 + Y.out * q / n - Y.out / n, { mouth: Y.open * u, y: Y.headY * u - Y.down * d, z: -zs * Y.headZ * u, by: Y.bodyY * u - Y.slump * d, bz: zs * Y.bodyZ * u, bx: zs * Y.bodyX * u, br: u }]); }
       const t3 = t2 + Y.out;
       // 手で口を隠す(Y.hand が 1 の時だけ。腕と「口を隠す手」の絵があるキャラ。F66): 口が開き始めたら上げ、閉じかけたら下ろす
-      if (Y.hand) keys.push([t1 * Y.handUp, { hand: 1 }], [t2 + Y.out * Y.handDown, { hand: 0 }]);
+      if (Y.hand) keys.push([t1 * Y.handUp, { hand: 1, pose: 'yawn' }], [t2 + Y.out * Y.handDown, { hand: 0 }]);
       keys.push([t3 + 0.15, { lid: 1 }], [t3 + 0.7, { y: 0, by: 0 }], [t3 + Y.sleepyHold, { expr: null, blink: true }]);
       dur = t3 + Y.sleepyHold + 0.6;
     }
@@ -204,6 +221,7 @@ export class Human {
   }
 
   _endAct(t) {
+    if (this.actName === 'yawn' && !this.actDef && this.c.acts.yawn.rub && !this._force && this.rand() < this.c.acts.yawn.rub) this._force = 'rubEye';          // あくびの後に目をこする
     const hadG = this.actG; this.actG = false; this._forced = false;
     this.actName = null; this.actKeys = null; this.actDef = null; this._cu = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = this.actT.hand = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
     if (hadG && (this.g[0] || this.g[1])) this._shift(t, 0, 0, 'cam');
@@ -263,6 +281,8 @@ export class Human {
       while (this.actI < this.actKeys.length && this.actKeys[this.actI][0] <= ta) {
         const k = this.actKeys[this.actI++][1];
         for (const n of ['x', 'z', 'y', 'by', 'bz', 'bx', 'br', 'mouth', 'lid', 'hand']) if (n in k) this.actT[n] = k[n];
+        if (k.pose) { this.handPose = k.pose; this.handHz = 1.1; }
+        if (k.hs) this.handHz = k.hs;
         if (k.g) { this.actG = true; this._shift(t, k.g[0], k.g[1], 'cam'); }          // 仕草の中の視線(考える顔)。よそ見とは別扱い
         if ('expr' in k) this.expr = k.expr;
         if (k.blink) this._blink = true;
@@ -292,7 +312,7 @@ export class Human {
     follow(this.actS.bx, this.actT.bx, 0.8, 0.85, dt);
     follow(this.actS.br, this.actT.br, 0.9, 1.0, dt);
     follow(this.actS.mouth, this.actT.mouth, 1.3, 1.0, dt);
-    follow(this.actS.hand, this.actT.hand, 1.1, 1.0, dt);          // 口を隠す手(あくび。0 = 下ろしたまま・1 = 口の前)
+    follow(this.actS.hand, this.actT.hand, this.handHz || 1.1, 1.0, dt);          // 口を隠す手(あくび。0 = 下ろしたまま・1 = 口の前)
     follow(this.actS.lid, this.actT.lid, 7, 1.0, dt);          // まぶたはまばたきの速さで動かす(ゆっくり閉じると、開いた目 → 閉じ目の絵の入れ替わりが見える。ゆっくり下げたい所はキーを刻む)
     if (this._cu) for (const n in this._cu) { this.actS[n].x = this._cu[n][0]; this.actS[n].v = this._cu[n][1]; }
     if (!this.actDef) this._cu = null;
@@ -342,7 +362,7 @@ export class Human {
     out.blink = this._blink && !busy;
     out.expr = busy ? null : this.expr;
     out.mouth = clamp(this.actS.mouth.x, 0, 1); out.vowel = this.vowel; out.lid = clamp(this.actS.lid.x, 0, 1);
-    out.hand = clamp(this.actS.hand.x, 0, 1);
+    out.hand = clamp(this.actS.hand.x, 0, 1); out.handPose = this.handPose || 'yawn';
     return out;
   }
 }
@@ -385,6 +405,7 @@ export function actToTracks(name, cfg, rand, { tol = 0.025, maxKeys = 48 } = {})
   }
   const out = { label: ACT_LABELS[name] || name, dur: +dur.toFixed(3), weight: h.c.acts.list[name], tracks };
   if (tracks.mouth) out.vowel = h.vowel;
+  if (tracks.hand) out.handPose = h.handPose;
   if (exprs.length) out.exprs = exprs;
   if (blinks.length) out.blinks = blinks;
   return out;
