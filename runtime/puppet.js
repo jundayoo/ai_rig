@@ -1022,6 +1022,8 @@ export class Puppet {
     // 手 → 袖 の順に描く(袖口が手首を隠す)
     const FAs = this.rig.armFx && this.rig.armFx.frontAfter, late = {};
     const list = this.kf ? this.kf.sorted : this.order;
+    // _late の印は、このコマの最後まで残す(手の絵は並びの後ろの方にあるので、手前に描いた後で印を消すと、いつもの場所でもう 1 回描かれて、袖口の上に手首が乗る。じゅん「まず袖に入ってないし」)
+    for (const d of list) d.L._late = false;
     if (FAs) for (const d of list) {
       const ar = !d.under && d.L.cfg.arm;
       if (!ar || d.L.alpha <= 0 || d.L.name.startsWith('arm_upper') || ar.seg === 'cloth') continue;          // 上腕側の袖・半袖の布は胴の所のまま
@@ -1050,9 +1052,9 @@ export class Puppet {
         gl.disable(gl.SCISSOR_TEST);
       } else
       if (a > 0 && !(L._late && !d.under && L._lateA >= 1)) this._draw(L, S, a);
-      if (!d.under && late[L.name]) { for (const l2 of late[L.name]) { this._draw(l2, S, l2.alpha * l2._lateA); l2._late = false; } delete late[L.name]; }
+      if (!d.under && late[L.name]) { for (const l2 of late[L.name]) this._draw(l2, S, l2.alpha * l2._lateA); delete late[L.name]; }
     }
-    for (const k in late) for (const l2 of late[k]) { this._draw(l2, S, l2.alpha * l2._lateA); l2._late = false; }
+    for (const k in late) for (const l2 of late[k]) this._draw(l2, S, l2.alpha * l2._lateA);
   }
 
   // ---------- 中身 ----------
