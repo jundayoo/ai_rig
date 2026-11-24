@@ -222,7 +222,7 @@ const ACTS = puppet.rig.auto.human ? [['yawn', 'あくび'], ['think', '考え�
 for (const [g, label] of ACTS) {
   const b = document.createElement('button');
   b.textContent = label;
-  b.onclick = () => puppet.playAct(g);
+  b.onclick = (e) => puppet.playAct(g, e.shiftKey ? 'l' : e.altKey ? 'both' : e.metaKey ? 'r' : undefined);          // 手の仕草: Shift = 左手・Alt = 両手・Cmd = 右手(何も押さなければくじ引き)
   exprBox.appendChild(b);
 }
 if (exprNames.length < 2 && !GESTURES.length && !ACTS.length) exprBox.remove();

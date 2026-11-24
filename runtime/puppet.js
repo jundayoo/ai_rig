@@ -698,7 +698,7 @@ export class Puppet {
 
   // 口パクの母音(a / i / u / e / o)。開き具合は mouthOpen。rig.json に visemes がある時だけ効く
   // 人間らしい通常モードの仕草を 1 回出す(rig.json の auto.human がある時だけ。名前は runtime/human.js の acts.list)
-  playAct(name) { if (this._hum) this._hum.play(name); }
+  playAct(name, side) { if (this._hum) this._hum.play(name, side); }          // side = 手の仕草をどちらの手で出すか(r / l / both。省くとくじ引き)
 
   setVowel(v) { if (this.rig.visemes?.shapes[v]) this.vowel = v; }
 
@@ -1322,16 +1322,16 @@ export class Puppet {
     // human.js の hand(0〜1)と handPose(名前)で、下ろした腕 → その姿 へ動かす。short は途中だけ(前腕がこちらを向いて体の前を上がっていく)、shortEnd は着いた時の short。
     // hand = 着いた時の手の絵(armFx.hands の名前)・front = 描く場所(armFx.frontAfter の何番目)・wiggle { wrist, hz } = 着いている間、手首を小さく振る(目をこする)。
     // 身振り(手を振る・ピース)がその腕を使っている間は出さない
+    // どちらの手で出すかは human.js の handSide(r / l / both。仕草のたびにくじ引き・合図で指定もできる)。左右は同じ角度(腕の計算が左右を裏返す)
     const YP = this.rig.armFx && this.rig.armFx.poses, YC = YP && hu && hu.hand > 0.002 && YP[hu.handPose];
-    if (YC) {
-      const P = YC.side === 'l' ? 'armL_' : 'armR_', u = hu.hand;
-      if (!(gv && (P + 'shoulder') in gv)) {
-        const wg = YC.wiggle ? YC.wiggle.wrist * Math.sin(2 * Math.PI * YC.wiggle.hz * t) * clamp((u - 0.85) / 0.1, 0, 1) : 0;
-        out[P + 'shoulder'] = YC.shoulder * u; out[P + 'elbow'] = YC.elbow * u + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg;
-        out[P + 'lift'] = (YC.lift || 0) * u; out[P + 'short'] = (YC.short || 0) * Math.sin(Math.PI * u) + (YC.shortEnd || 0) * u;
-        out[P + 'front'] = u > 0.04 ? (YC.front || 1) : 0; out[P + 'hand'] = 0;
-        out[P + 'cover'] = u > 0.3 ? 1 + Math.max(0, ((this.rig.armFx.hands) || ['cover']).indexOf(YC.hand || 'cover')) : 0;
-      }
+    if (YC) for (const sd of hu.handSide === 'both' ? ['r', 'l'] : [hu.handSide || YC.side || 'r']) {
+      const P = sd === 'l' ? 'armL_' : 'armR_', u = hu.hand;
+      if (gv && (P + 'shoulder') in gv) continue;
+      const wg = YC.wiggle ? YC.wiggle.wrist * Math.sin(2 * Math.PI * YC.wiggle.hz * t) * clamp((u - 0.85) / 0.1, 0, 1) : 0;
+      out[P + 'shoulder'] = YC.shoulder * u; out[P + 'elbow'] = YC.elbow * u + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg;
+      out[P + 'lift'] = (YC.lift || 0) * u; out[P + 'short'] = (YC.short || 0) * Math.sin(Math.PI * u) + (YC.shortEnd || 0) * u;
+      out[P + 'front'] = u > 0.04 ? (YC.front || 1) : 0; out[P + 'hand'] = 0;
+      out[P + 'cover'] = u > 0.3 ? 1 + Math.max(0, ((this.rig.armFx.hands) || ['cover']).indexOf(YC.hand || 'cover')) : 0;
     }
     // 腕のばね(rig.json の armSpring): 関節の角度を、目標から少し遅れて・少し行き過ぎて追わせる(手首ほどゆるい)。手で入れた値にはかけない
     const AS = this.rig.armSpring;

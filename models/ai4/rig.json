@@ -1072,6 +1072,30 @@
     "seg": "hand",
     "hand": "fist"
    }
+  },
+  "hand_cover-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "cover"
+   }
+  },
+  "hand_point-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "point"
+   }
+  },
+  "hand_fist-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "fist"
+   }
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -4933,7 +4957,7 @@
  "_lashHairsDoc": "eyes.lashHairs: まつげの毛(F62。じゅんが毛先に赤い点を打った 5 本)だけを、目を閉じている間は寝かせておき、開く時にジワンと立たせる。hairs = 毛ごとの [根元 x, y, 毛先 x, y](画面左の目。右の目は x を mirror − x で裏返す。まつげの絵を拡大して読んだ値)、deg = 寝かせる角度、hz・zeta = 立つ速さ(まぶたの開きを遅れて追う ばね。zeta 1 = 跳ね返らない)、width・root = 毛と一緒に回る幅と、回さない付け根の割合。on: false で切る。動かし方は runtime/puppet.js の _lashStep・_lashHair",
  "_humanDoc": "auto.human: 人間らしい通常モード(F57。じゅん「あいの通常モードをもっと人間らしくしよう」→ まとめての OK の後「いつも動くようにする」2026-11-23)。on: true で、何もしていない時の動きを runtime/human.js が決める(基本はこちらを見て、たまによそ見・目が先で首が後・固視微動・止まる → ふっと姿勢を変える・仕草 = かしげ / うなずき / 考える顔 / 深呼吸 / あくび)。値は human.js の HUMAN_DEFAULTS(ここに同じ形で書けば、その項目だけ上書き)。on: false か、この項目を消すと、前の動き(波でゆらゆら・目線はランダム)に戻る。マウス追従の間は休む",
  "armFx": {
-  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り",
+  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(左右共通。どちらの手で出すかは human.js がくじ引き・合図で指定)(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り",
   "hands": [
    "cover",
    "point",
@@ -4945,7 +4969,6 @@
   ],
   "poses": {
    "yawn": {
-    "side": "r",
     "shoulder": -34,
     "elbow": -128,
     "wrist": 0,
@@ -4956,7 +4979,6 @@
     "front": 1
    },
    "shy": {
-    "side": "r",
     "shoulder": -20,
     "elbow": -140,
     "lift": 0.4,
@@ -4965,7 +4987,6 @@
     "front": 1
    },
    "gasp": {
-    "side": "r",
     "shoulder": -24,
     "elbow": -136,
     "lift": 0.45,
@@ -4974,7 +4995,6 @@
     "front": 1
    },
    "rub": {
-    "side": "r",
     "shoulder": -60,
     "elbow": -122,
     "lift": 0.5,
@@ -4983,11 +5003,10 @@
     "front": 2,
     "wiggle": {
      "wrist": 9,
-     "hz": 2.6
+     "hz": 1.4
     }
    },
    "think": {
-    "side": "r",
     "shoulder": -30,
     "elbow": -136,
     "lift": 0.45,

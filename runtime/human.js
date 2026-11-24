@@ -45,8 +45,8 @@ export const HUMAN_DEFAULTS = {
     antic: 1,
     // 出やすさ。微笑み(smile・tiltSmile)は既定では出さない: 何も無いのに急に にこっ とするのは謎(じゅん 2026-11-23)。きっかけ(話しかけられた等)がある時に外から出す物
     list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0, shy: 0, gasp: 0, rubEye: 0 },      // shy・gasp・rubEye は合図(play)で出す(ふだんのくじ引きには入れない)
-    shy: { expr: 'shy', hold: [1.8, 2.6], headY: -0.18, headZ: 0.3, bodyZ: 0.25, hand: 0 },      // 照れて口元を隠す
-    gasp: { expr: 'surprised', hold: [1.2, 1.7], headY: 0.14, bodyY: 0.35, hand: 0, handHz: 3.2 },      // びっくりして口に手(速い)
+    shy: { expr: 'shy', hold: [1.8, 2.6], headY: -0.18, headZ: 0.3, bodyZ: 0.25, hand: 0, both: 0.3 },      // 照れて口元を隠す
+    gasp: { expr: 'surprised', hold: [1.2, 1.7], headY: 0.14, bodyY: 0.35, hand: 0, handHz: 3.2, both: 0.4 },      // both = 両手で出す確率(残りは左右半々)      // びっくりして口に手(速い)
     rubEye: { hold: [1.6, 2.2], headY: -0.12, headZ: 0.2, lid: 0.12, hand: 0 },      // 目をこする(手首を小さく振るのは armFx.poses.rub.wiggle)
     // 体も一緒に動かす(じゅん「体の動きもしっかりね」2026-11-23): bodyZ = 体の傾き・bodyX = 体の向き・bodyY = 反る +/かがむ −
     tilt: { z: 0.5, bodyZ: 0.3, hold: [1.2, 2.4] },
@@ -132,7 +132,7 @@ export class Human {
   }
 
   // 仕草を今すぐ 1 回出す(画面のボタン・外からの合図)。名前 = tilt / nod / think / sigh / yawn / smile
-  play(name) { if (name in this.c.acts.list) this._force = name; }
+  play(name, side) { if (name in this.c.acts.list) { this._force = name; this._forceSide = side === 'r' || side === 'l' || side === 'both' ? side : null; } }
 
   _startAct(t, forced) {
     const A = this.c.acts, L = A.list;
@@ -140,6 +140,11 @@ export class Human {
     let r = this.rand() * sum, name = forced || null;
     if (!name) for (const k in L) { r -= L[k]; if (r <= 0) { name = k; break; } }
     name = name || Object.keys(L)[0];
+    // 手の仕草をどちらの手で出すか(F66): 合図で指定があればそれ。無ければ、両手の確率 both → 両手、あとは左右半々(hand が入のキャラだけくじを引く)
+    const AK = A[name];
+    if (this._forceSide && forced) this.handSide = this._forceSide;
+    else if (AK && AK.hand) this.handSide = this.rand() < (AK.both || 0) ? 'both' : this.rand() < 0.5 ? 'r' : 'l';
+    this._forceSide = null;
     const def = A.custom && A.custom[name];
     if (def) {          // データの仕草: キーは使わず、step が tracks の線をそのまま出す
       let end = 0; for (const k in def.tracks || {}) for (const q of def.tracks[k]) end = Math.max(end, q[0]);
@@ -362,7 +367,7 @@ export class Human {
     out.blink = this._blink && !busy;
     out.expr = busy ? null : this.expr;
     out.mouth = clamp(this.actS.mouth.x, 0, 1); out.vowel = this.vowel; out.lid = clamp(this.actS.lid.x, 0, 1);
-    out.hand = clamp(this.actS.hand.x, 0, 1); out.handPose = this.handPose || 'yawn';
+    out.hand = clamp(this.actS.hand.x, 0, 1); out.handPose = this.handPose || 'yawn'; out.handSide = this.handSide || 'r';
     return out;
   }
 }
