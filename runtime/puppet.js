@@ -1023,6 +1023,19 @@ export class Puppet {
     for (const d of list) {
       const L = d.L;
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
+      // 片目だけ閉じた時(目をこする): 両目が 1 枚に入っている絵(幅 200 より広い目の層)は、開いている方の目に合わせて出ているので、閉じた目の側にも つぶれた絵が残る。
+      // 左右の開きが違う間だけ、目の間で画面を 2 つに切って、側ごとの濃さで 2 回描く(ふだん = 左右同じ時は今までどおり 1 回)
+      const EV = S.v, EC = L.cfg.eye && !d.under && L.meta.w > 200 && Math.abs(EV.eyeOpenL - EV.eyeOpenR) > 0.02 ? this.rig.eyes : null;
+      if (EC && a > 0) {
+        const ef = (L.cfg.lid && EC.lid && EC.lid.eyeFade) || EC.eyeFade, m = smooth(ef[0], ef[1], Math.max(EV.eyeOpenL, EV.eyeOpenR));
+        const sp = this._deformPoint(EC.sideSplitX, EC.lineY, L.cfg, S, [0, 0]), px = Math.round((sp[0] - VW[0]) / VW[2] * this.canvas.width);
+        gl.enable(gl.SCISSOR_TEST);
+        for (const [x0, w, o] of [[0, px, EV.eyeOpenR], [px, this.canvas.width - px, EV.eyeOpenL]]) {
+          const k = m > 0 ? smooth(ef[0], ef[1], o) / m : 0;
+          if (k > 0 && w > 0) { gl.scissor(x0, 0, w, this.canvas.height); this._draw(L, S, a * k); }
+        }
+        gl.disable(gl.SCISSOR_TEST);
+      } else
       if (a > 0 && !(L._late && !d.under && L._lateA >= 1)) this._draw(L, S, a);
       if (!d.under && late[L.name]) { for (const l2 of late[L.name]) { this._draw(l2, S, l2.alpha * l2._lateA); l2._late = false; } delete late[L.name]; }
     }
