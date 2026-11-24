@@ -33,8 +33,8 @@ export const PARAMS = {
   irisSwirl:{ min: 0, max: 1, def: 0 },
   irisPulse:{ min: 0, max: 1, def: 0 },
   // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え hand(0 = 下ろした手・+1 = 開いた手・−1 = ピース)、前腕の縮み short(0〜0.8。前腕が手前へ向いて短く見える分)
-  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -160, max: 260, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 },
-  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -160, max: 260, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 },
+  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -182, max: 260, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 },
+  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -182, max: 260, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 },
 };
 
 const ZERO2 = [0, 0];
@@ -1505,7 +1505,11 @@ export class Puppet {
       } else {
         // 上げる順番(armFx.order { shoulder, elbow }。仕草ごとに上書きできる): 肩(と lift)・肘の進み方の指数。1 = 同時。肩を 1 より小さく・肘を 1 より大きくすると、先に肘が持ち上がってから前腕が上がる
         const OD = YC.order || FX.order, us = OD ? Math.pow(u, OD.shoulder ?? 1) : u, ue = OD ? Math.pow(u, OD.elbow ?? 1) : u;
-        out[P + 'shoulder'] = YC.shoulder * us; out[P + 'elbow'] = YC.elbow * ue + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
+        // sweep: "front" = 肘を外へ張った姿(肘 +)へ、前腕を体の前を通して持っていく(目をこする B)。肘の角度を − の向きに回し続けて着く(着いた角度 − 360 へ向かう)。
+        //   手は体のわきをほぼまっすぐ上がる(+ の向きにそのまま回すと、前腕が外へ振り出されて「やあ」と手を挙げたようになる)。−180 を越えたら + の数え方に直す(腕のばねの今の値も同じだけずらす)
+        const eU = (YC.sweep === 'front' ? YC.elbow - 360 : YC.elbow) * ue, wr = eU < -180, SW = this._swWrap || (this._swWrap = {}), spE = this._armSpr && this._armSpr[P + 'elbow'];
+        if (YC.sweep && wr !== !!SW[sd]) { if (spE) spE.x += wr ? 360 : -360; SW[sd] = wr; }
+        out[P + 'shoulder'] = YC.shoulder * us; out[P + 'elbow'] = (wr ? eU + 360 : eU) + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
         out[P + 'lift'] = (YC.lift || 0) * us + (YC.liftMid || 0) * mid; out[P + 'short'] = (YC.short || 0) * mid + (YC.shortEnd || 0) * u;
       }
       // 追尾(じゅん「位置じゃなくて目に追尾させられる?」。仕草の track = "eye" | "mouth"): 手の行き先を、顔の今の目・口の場所に合わせる。横や上下を向いても手がそこへ行く。

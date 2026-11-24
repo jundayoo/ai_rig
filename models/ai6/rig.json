@@ -5280,13 +5280,10 @@
     "lift": 0.05,
     "shortEnd": 0.1,
     "wrist": 10,
-    "via": {
-     "at": 0.5,
-     "shoulder": 10,
-     "elbow": 164,
-     "lift": 0.45,
-     "short": 0.1,
-     "shortMid": 1.0
+    "sweep": "front",
+    "order": {
+     "shoulder": 1,
+     "elbow": 1
     },
     "hand": "rubfist",
     "front": 2,
