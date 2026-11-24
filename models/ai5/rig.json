@@ -5192,7 +5192,7 @@
  "_turnSquashDoc": "layers.<層>.turnSquash: 頭の横に付いた飾り(リボン)が、その側へ首を振ると奥へ回って細く見える(F65。じゅんが比べ動画 choice_ribbon_turn から B を選んだ。2026-11-23)。x = 付け根の x(動かさない)、幅の倍率 = cos(base + turn × 首の向き) ÷ cos(base)(base = 正面での面の傾き・turn = 首を振り切った時に回る角度。度)、side = 1 画面の右側 / −1 左側。B = base 25・turn 22(右いっぱいで 0.75 倍・左いっぱいで 1.10 倍)",
  "_humanDoc": "auto.human: 人間らしい通常モード(F57。じゅん「あいの通常モードをもっと人間らしくしよう」→ まとめての OK の後「いつも動くようにする」2026-11-23)。on: true で、何もしていない時の動きを runtime/human.js が決める(基本はこちらを見て、たまによそ見・目が先で首が後・固視微動・止まる → ふっと姿勢を変える・仕草 = かしげ / うなずき / 考える顔 / 深呼吸 / あくび)。値は human.js の HUMAN_DEFAULTS(ここに同じ形で書けば、その項目だけ上書き)。on: false か、この項目を消すと、前の動き(波でゆらゆら・目線はランダム)に戻る。マウス追従の間は休む",
  "armFx": {
-  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(左右共通。どちらの手で出すかは human.js がくじ引き・合図で指定)(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り",
+  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(左右共通。どちらの手で出すかは human.js がくじ引き・合図で指定)(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り。transit = 上げ下げの途中の手の絵(握った手 = こちらを向いた手に見える)・transitAt = [途中の手に替える所, その仕草の手に替える所](hand 0〜1)・wristLead = 途中だけ手首を先に起こす度。via = 2 段で動かす時の途中の姿(目をこする: 体の前を通って胸の前へ → 肘を外へ回して目へ)",
   "hands": [
    "cover",
    "point",
@@ -5208,7 +5208,7 @@
     "elbow": -128,
     "wrist": 0,
     "lift": 0.5,
-    "short": 0.6,
+    "short": 0.67,
     "shortEnd": 0.1,
     "hand": "cover",
     "front": 1
@@ -5217,7 +5217,7 @@
     "shoulder": -20,
     "elbow": -140,
     "lift": 0.4,
-    "short": 0.6,
+    "short": 0.67,
     "hand": "cover",
     "front": 1
    },
@@ -5225,15 +5225,23 @@
     "shoulder": -24,
     "elbow": -136,
     "lift": 0.45,
-    "short": 0.6,
+    "short": 0.67,
     "hand": "cover",
     "front": 1
    },
    "rub": {
-    "shoulder": -60,
-    "elbow": -122,
+    "shoulder": 114,
+    "elbow": 112,
     "lift": 0.5,
-    "short": 0.6,
+    "shortEnd": 0.1,
+    "wrist": -30,
+    "via": {
+     "at": 0.5,
+     "shoulder": -30,
+     "elbow": -120,
+     "lift": 0.5,
+     "short": 0.67
+    },
     "hand": "fist",
     "front": 2,
     "wiggle": {
@@ -5245,11 +5253,17 @@
     "shoulder": -30,
     "elbow": -136,
     "lift": 0.45,
-    "short": 0.5,
+    "short": 0.67,
     "shortEnd": 0.3,
     "hand": "point",
     "front": 1
    }
-  }
+  },
+  "transit": "fist",
+  "transitAt": [
+   0.14,
+   0.66
+  ],
+  "wristLead": -45
  }
 }

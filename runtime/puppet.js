@@ -32,8 +32,8 @@ export const PARAMS = {
   irisSwirl:{ min: 0, max: 1, def: 0 },
   irisPulse:{ min: 0, max: 1, def: 0 },
   // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え hand(0 = 下ろした手・+1 = 開いた手・−1 = ピース)、前腕の縮み short(0〜0.8。前腕が手前へ向いて短く見える分)
-  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -160, max: 180, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 },
-  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -160, max: 180, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 },
+  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -160, max: 260, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 },
+  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -160, max: 260, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 },
 };
 
 const ZERO2 = [0, 0];
@@ -1319,7 +1319,7 @@ export class Puppet {
       if (k.startsWith('arm')) out[k] = gv[k]; else if (k in out) out[k] += gv[k];
     }
     // 顔の前へ手を持っていく仕草(rig.json の armFx.poses.<名前> = { side, shoulder, elbow, wrist, lift, short, shortEnd, hand, front, wiggle }。F66):
-    // human.js の hand(0〜1)と handPose(名前)で、下ろした腕 → その姿 へ動かす。short は途中だけ(前腕がこちらを向いて体の前を上がっていく)、shortEnd は着いた時の short。
+    // human.js の hand(0〜1)と handPose(名前)で、下ろした腕 → その姿 へ動かす。short は途中だけ(前腕がこちらを向いて体の前を上がっていく)、shortEnd は着いた時の short、liftMid は途中だけ上腕を短く(腕を外から上げる姿で、横へ大きく振れないように)。
     // hand = 着いた時の手の絵(armFx.hands の名前)・front = 描く場所(armFx.frontAfter の何番目)・wiggle { wrist, hz } = 着いている間、手首を小さく振る(目をこする)。
     // 身振り(手を振る・ピース)がその腕を使っている間は出さない
     // どちらの手で出すかは human.js の handSide(r / l / both。仕草のたびにくじ引き・合図で指定もできる)。左右は同じ角度(腕の計算が左右を裏返す)
@@ -1328,10 +1328,31 @@ export class Puppet {
       const P = sd === 'l' ? 'armL_' : 'armR_', u = hu.hand;
       if (gv && (P + 'shoulder') in gv) continue;
       const wg = YC.wiggle ? YC.wiggle.wrist * Math.sin(2 * Math.PI * YC.wiggle.hz * t) * clamp((u - 0.85) / 0.1, 0, 1) : 0;
-      out[P + 'shoulder'] = YC.shoulder * u; out[P + 'elbow'] = YC.elbow * u + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg;
-      out[P + 'lift'] = (YC.lift || 0) * u; out[P + 'short'] = (YC.short || 0) * Math.sin(Math.PI * u) + (YC.shortEnd || 0) * u;
+      // 通り道(じゅん「これもおねがい」= 手がおなかの前を横向きに通る・指が一瞬横を指す): 途中は前腕がこちらを向く(short)ので、
+      //   手首を先に起こして(wristLead 度。途中だけ)手が横を向く時間を短くし、手の絵は握った手(armFx.transit)にする = こちらを向いた手に見える。着く少し前に、その仕草の手に替える
+      const FX = this.rig.armFx, lead = (YC.wristLead ?? FX.wristLead ?? 0) * Math.sin(Math.PI * u);
+      const mid = Math.pow(Math.sin(Math.PI * u), YC.midPow ?? 1);          // 途中だけ効く量の山(midPow が小さいほど、早く縮んで遅く伸びる)
+      const V = YC.via;
+      if (V) {
+        // via { at, shoulder, elbow, lift, short }: 2 段で動かす(目をこする)。前半(hand 0 → at)は体の前を通って via の姿(握った手を胸の前へ)。
+        // 後半(at → 1)は、そこから肘を外へ回して着いた姿へ。肘の角度は、前半の − の向きと同じ回り方を + で数え直して(+360)つなぐ = 見た目は跳ばない。腕のばねの今の値も同じだけずらす
+        const hi = u >= V.at, W = this._viaWrap || (this._viaWrap = {}), sp = this._armSpr && this._armSpr[P + 'elbow'];
+        if (hi !== !!W[sd]) { if (sp) sp.x += hi ? 360 : -360; W[sd] = hi; }
+        if (!hi) {
+          const k = u / V.at;
+          out[P + 'shoulder'] = V.shoulder * k; out[P + 'elbow'] = V.elbow * k; out[P + 'wrist'] = 0; out[P + 'lift'] = (V.lift || 0) * k; out[P + 'short'] = (V.short || 0) * Math.sin(Math.PI / 2 * k);
+        } else {
+          const k = (u - V.at) / (1 - V.at), L = (a0, a1) => a0 + (a1 - a0) * k;
+          out[P + 'shoulder'] = L(V.shoulder, YC.shoulder); out[P + 'elbow'] = L(V.elbow + 360, YC.elbow) + wg * 0.35; out[P + 'wrist'] = L(0, YC.wrist || 0) + wg;
+          out[P + 'lift'] = L(V.lift || 0, YC.lift || 0); out[P + 'short'] = L(V.short || 0, YC.shortEnd || 0);
+        }
+      } else {
+        out[P + 'shoulder'] = YC.shoulder * u; out[P + 'elbow'] = YC.elbow * u + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
+        out[P + 'lift'] = (YC.lift || 0) * u + (YC.liftMid || 0) * mid; out[P + 'short'] = (YC.short || 0) * mid + (YC.shortEnd || 0) * u;
+      }
       out[P + 'front'] = u > 0.04 ? (YC.front || 1) : 0; out[P + 'hand'] = 0;
-      out[P + 'cover'] = u > 0.3 ? 1 + Math.max(0, ((this.rig.armFx.hands) || ['cover']).indexOf(YC.hand || 'cover')) : 0;
+      const HN = FX.hands || ['cover'], tr = YC.transit ?? FX.transit, T0 = FX.transitAt || [0.3, 0.3];
+      out[P + 'cover'] = u > T0[1] ? 1 + Math.max(0, HN.indexOf(YC.hand || 'cover')) : tr && u > T0[0] ? 1 + Math.max(0, HN.indexOf(tr)) : 0;
     }
     // 腕のばね(rig.json の armSpring): 関節の角度を、目標から少し遅れて・少し行き過ぎて追わせる(手首ほどゆるい)。手で入れた値にはかけない
     const AS = this.rig.armSpring;
