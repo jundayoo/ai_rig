@@ -1177,6 +1177,22 @@
     "seg": "hand",
     "hand": "paw"
    }
+  },
+  "hand_sleeve-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "sleeve"
+   }
+  },
+  "hand_sleeve-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "sleeve"
+   }
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -5226,7 +5242,8 @@
    "point",
    "fist",
    "rubfist",
-   "paw"
+   "paw",
+   "sleeve"
   ],
   "frontAfter": [
    "front long-r",

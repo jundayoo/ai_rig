@@ -1188,6 +1188,26 @@
    "h": 140,
    "visible": true,
    "opacity": 1.0
+  },
+  {
+   "name": "hand_sleeve-r",
+   "file": "layers/hand_sleeve_r.png",
+   "x": 152,
+   "y": 1140,
+   "w": 115,
+   "h": 125,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_sleeve-l",
+   "file": "layers/hand_sleeve_l.png",
+   "x": 701,
+   "y": 1140,
+   "w": 115,
+   "h": 125,
+   "visible": true,
+   "opacity": 1.0
   }
  ]
 }
