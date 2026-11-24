@@ -5192,19 +5192,31 @@
  "_turnSquashDoc": "layers.<層>.turnSquash: 頭の横に付いた飾り(リボン)が、その側へ首を振ると奥へ回って細く見える(F65。じゅんが比べ動画 choice_ribbon_turn から B を選んだ。2026-11-23)。x = 付け根の x(動かさない)、幅の倍率 = cos(base + turn × 首の向き) ÷ cos(base)(base = 正面での面の傾き・turn = 首を振り切った時に回る角度。度)、side = 1 画面の右側 / −1 左側。B = base 25・turn 22(右いっぱいで 0.75 倍・左いっぱいで 1.10 倍)",
  "_humanDoc": "auto.human: 人間らしい通常モード(F57。じゅん「あいの通常モードをもっと人間らしくしよう」→ まとめての OK の後「いつも動くようにする」2026-11-23)。on: true で、何もしていない時の動きを runtime/human.js が決める(基本はこちらを見て、たまによそ見・目が先で首が後・固視微動・止まる → ふっと姿勢を変える・仕草 = かしげ / うなずき / 考える顔 / 深呼吸 / あくび)。値は human.js の HUMAN_DEFAULTS(ここに同じ形で書けば、その項目だけ上書き)。on: false か、この項目を消すと、前の動き(波でゆらゆら・目線はランダム)に戻る。マウス追従の間は休む",
  "armFx": {
-  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(左右共通。どちらの手で出すかは human.js がくじ引き・合図で指定)(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り。transit = 上げ下げの途中の手の絵(握った手 = こちらを向いた手に見える)・transitAt = [途中の手に替える所, その仕草の手に替える所](hand 0〜1)・wristLead = 途中だけ手首を先に起こす度。via = 2 段で動かす時の途中の姿(目をこする: 体の前を通って胸の前へ → 肘を外へ回して目へ)。pushSpring = 腕が押しのける髪の束のばね(腕の側ごと)・poses.<名前>.push { px, from, exp } = その仕草の間、束を外へ px(毛先で)押す(目をこする腕が長い髪を貫通して見えないように。じゅん「髪の毛を動かせば良いんじゃない?」)",
+  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(左右共通。どちらの手で出すかは human.js がくじ引き・合図で指定)(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り。transit = 上げ下げの途中の手の絵(握った手 = こちらを向いた手に見える)・transitAt = [途中の手に替える所, その仕草の手に替える所](hand 0〜1)・wristLead = 途中だけ手首を先に起こす度。via = 2 段で動かす時の途中の姿(目をこする: 体の前を通って胸の前へ → 肘を外へ回して目へ)。pushSpring = 腕が押しのける髪の束のばね(腕の側ごと)・poses.<名前>.push { px, from, exp } = その仕草の間、束を外へ px(毛先で)押す(目をこする腕が長い髪を貫通して見えないように。じゅん「髪の毛を動かせば良いんじゃない?」)。frontAfter の 3 番目 = 長い髪の束より後ろ(目をこする = 髪を腕の上に乗せる。じゅんが 3 案から C を選んだ)。core = 芯(腕の芯 = 肘 → 手先の線・太さ r、髪の芯 = springs のくさりの節。reach まで近づくと効き始め、触れた節は腕の横の動きに引きずられ(drag)、腕が縦向きなら外へ押し出される(push)。hand = 手首から手先までの長さ)",
   "hands": [
    "cover",
    "point",
    "fist"
   ],
+  "core": {
+   "r": 55,
+   "reach": 120,
+   "drag": 20,
+   "push": 9,
+   "hand": 70,
+   "springs": [
+    "longL",
+    "longR"
+   ]
+  },
   "pushSpring": {
    "r": "longL",
    "l": "longR"
   },
   "frontAfter": [
    "front long-r",
-   "front hair"
+   "front hair",
+   "m_mouth_sad"
   ],
   "poses": {
    "yawn": {
@@ -5234,11 +5246,6 @@
     "front": 1
    },
    "rub": {
-    "push": {
-     "px": 140,
-     "from": 0.3,
-     "exp": 1
-    },
     "shoulder": 114,
     "elbow": 112,
     "lift": 0.5,
@@ -5252,7 +5259,7 @@
      "short": 0.67
     },
     "hand": "fist",
-    "front": 2,
+    "front": 3,
     "wiggle": {
      "wrist": 9,
      "hz": 1.4

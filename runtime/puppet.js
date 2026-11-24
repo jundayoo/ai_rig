@@ -763,13 +763,14 @@ export class Puppet {
     const before = this._rootDisp();
     this._updateParams(dt);
     const after = this._rootDisp();
+    const contact = this._armContact(after, dt);
     const n = Math.max(1, Math.ceil(dt * 120 - 1e-9));
     const h = dt / n;
     for (let i = 1; i <= n; i++) {
       const f = i / n;
       for (const name in this.springs) {
         const s = this.springs[name], c = s.cfg;
-        if (s.cq) { this._stepChain(s, c, h, before[name], after[name], f, this._push && this._push[name]); continue; }
+        if (s.cq) { this._stepChain(s, c, h, before[name], after[name], f, this._push && this._push[name], contact && contact[name]); continue; }
         const r = lerp(before[name], after[name], f);
         if (s.r === null) { s.r = r; s.rv = 0; }
         const rv = (r - s.r) / h;
@@ -809,7 +810,44 @@ export class Puppet {
   // 逆向きの見かけの力がかかる(gain 1 = 物理どおりの慣性)。根元の加速度で全部を振ると、根元より動かない髪の下の方が頭と逆に振れてしまう
   // 一番ゆっくりの揺れが hz になるように節のばねを強くする(節 N 個の弦の基本の揺れ = 2 sin(π / (2(2N+1))) × 節の速さ)
   // 速い揺れ(節ごとのぶるぶる)は節どうしの速さの差にかかる摩擦(内部の減衰)で消す。入力の加速度も 1/40 秒でならす(刻みの境目のとげを消す)
-  _stepChain(s, c, h, before, after, f, push) {
+  // 芯(じゅん「髪と手は絶対に貫通させないように芯を入れたらいい」。rig.json の armFx.core { r, reach, drag, push, springs }): 腕の芯 = 肘 → 手先の線(太さ r)、髪の芯 = くさりの節。
+  // 上げた腕の芯が節に触れている間、その節は (1) 腕の横の動きに引きずられ(drag)、(2) 腕が縦向きなら芯の外へ押し出される(push)。腕が離れると、ばねで揺れながら戻る。
+  // 腕を下ろしている時(肩と肘が 0 に近い)は効かせない(袖の上に髪が乗っているのが、止まった姿の絵)。腕の点は体の動きの前の場所で見る(体の揺れの分だけ、少しずれる)
+  _armContact(after, dt) {
+    const C = this.rig.armFx && this.rig.armFx.core, A = this.rig.arms;
+    if (!C || !A) return null;
+    const V = this.values, st = this._core || (this._core = {});
+    let o = null;
+    for (const sd of ['r', 'l']) {
+      const J = A[sd], P = sd === 'r' ? 'armR_' : 'armL_';
+      if (!J) continue;
+      const up = clamp((Math.abs(V[P + 'shoulder'] || 0) + Math.abs(V[P + 'elbow'] || 0) - 25) / 25, 0, 1);
+      if (!up) { st[sd] = null; continue; }
+      if (J.side !== sd) J.side = sd;
+      const ang = { shoulder: V[P + 'shoulder'], elbow: V[P + 'elbow'], wrist: V[P + 'wrist'], short: V[P + 'short'], lift: V[P + 'lift'] };
+      const e = armPoint(J.elbow[0], J.elbow[1], 'limb', J, ang, [0, 0]).slice(), w = armPoint(J.wrist[0], J.wrist[1], 'hand', J, ang, [0, 0]).slice();
+      const L = Math.hypot(w[0] - e[0], w[1] - e[1]) || 1, ux = (w[0] - e[0]) / L, uy = (w[1] - e[1]) / L;
+      const t = [w[0] + ux * (C.hand ?? 70), w[1] + uy * (C.hand ?? 70)], len = L + (C.hand ?? 70);
+      const prev = st[sd]; st[sd] = { e, t };
+      for (const name of C.springs) {
+        const s = this.springs[name];
+        if (!s || !s.cq) continue;
+        const g = s.cfg, N = g.chain;
+        for (let j = 1; j <= N; j++) {
+          const x = after[name][j] + g.rootX + s.cq[j], y = lerp(g.rootY, g.tipY, j / N);
+          const k = clamp(((x - e[0]) * ux + (y - e[1]) * uy) / len, 0, 1), cx = e[0] + (t[0] - e[0]) * k, cy = e[1] + (t[1] - e[1]) * k;
+          const d = Math.hypot(x - cx, y - cy), wt = up * (1 - smooth(C.r, C.reach, d));
+          if (wt <= 0) continue;
+          const a = ((o || (o = {}))[name] || (o[name] = { w: new Float64Array(N + 1), vx: new Float64Array(N + 1), px: new Float64Array(N + 1) }));
+          const pcx = prev ? prev.e[0] + (prev.t[0] - prev.e[0]) * k : cx;
+          if (wt > a.w[j]) { a.w[j] = wt; a.vx[j] = clamp((cx - pcx) / dt, -1500, 1500); a.px[j] = Math.abs(uy) > 0.6 ? Math.sign(x - cx || (sd === 'r' ? 1 : -1)) * Math.max(0, C.r - d) * up : 0; }
+        }
+      }
+    }
+    return o;
+  }
+
+  _stepChain(s, c, h, before, after, f, push, hit) {
     const N = c.chain, q = s.cq, v = s.cv;
     if (!s.rj) { s.rj = Float64Array.from(after); s.rvj = new Float64Array(N + 1); s.raj = new Float64Array(N + 1); }
     const w = 2 * Math.PI * c.hz, D = 2 * c.damping * w;
@@ -825,7 +863,8 @@ export class Puppet {
       const vup = v[j - 1] - v[j], vdown = j < N ? v[j + 1] - v[j] : 0;
       // push: 腕に押されている間は、押された形(毛先で px)へ引くばねを足す(揺れの速さの 3 倍の強さ = すぐ寄って、少し揺れる)
       const pf = push ? 9 * w * w * (push.px * Math.pow(j / N, push.exp) - q[j]) : 0;
-      v[j] += h * (K * (up + down) + wallF(q[j], v[j], c.maxPx * j / N, K, D) + Di * (vup + vdown) - D * v[j] - c.gain * s.raj[j] + pf);
+      const CR = hit && hit.w[j] ? this.rig.armFx.core : null, hf = CR ? hit.w[j] * (CR.drag ?? 20) * (hit.vx[j] - v[j]) + (CR.push ?? 9) * w * w * hit.px[j] : 0;
+      v[j] += h * (K * (up + down) + wallF(q[j], v[j], c.maxPx * j / N, K, D) + Di * (vup + vdown) - D * v[j] - c.gain * s.raj[j] + pf + hf);
       v[j] = clamp(v[j], -lim * 20, lim * 20);
     }
     for (let j = 1; j <= N; j++) q[j] = clamp(q[j] + h * v[j], -3 * c.maxPx * j / N, 3 * c.maxPx * j / N);
