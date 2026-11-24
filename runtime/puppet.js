@@ -1035,6 +1035,15 @@ export class Puppet {
       (late[fa] || (late[fa] = [])).push(d.L); d.L._late = true;
     }
     for (const k in late) late[k].sort((p, q) => (p.cfg.arm.seg === 'hand' ? 0 : 1) - (q.cfg.arm.seg === 'hand' ? 0 : 1));
+    // いつもの場所でも 手 → 袖 の順に描く: 顔の前で使う手の絵は並びの後ろの方にあるので、そのままだと前腕の袖の上に描かれる(手前へ切り替わる前の 1 コマだけ、手首が袖口の上に乗っていた。tools/kf_layers.py で見つけた)。
+    // 前腕の袖より後ろに並んでいる手は、その側の前腕の袖の直前に描く
+    const early = {}; let seenFore = { r: false, l: false };
+    for (const d of list) {
+      if (d.under) continue;
+      const ar = d.L.cfg.arm; d.L._early = false;
+      if (d.L.name.startsWith('arm_fore-')) seenFore[d.L.name.slice(-1)] = true;
+      else if (ar && ar.seg === 'hand' && seenFore[ar.side] && d.L.alpha > 0) { (early['arm_fore-' + ar.side] || (early['arm_fore-' + ar.side] = [])).push(d.L); d.L._early = true; }
+    }
     for (const d of list) {
       const L = d.L;
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
@@ -1051,7 +1060,10 @@ export class Puppet {
         }
         gl.disable(gl.SCISSOR_TEST);
       } else
-      if (a > 0 && !(L._late && !d.under && L._lateA >= 1)) this._draw(L, S, a);
+      {
+        if (!d.under && early[L.name]) for (const h of early[L.name]) if (!(h._late && h._lateA >= 1)) this._draw(h, S, h.alpha);
+        if (a > 0 && !(L._late && !d.under && L._lateA >= 1) && !(L._early && !d.under)) this._draw(L, S, a);
+      }
       if (!d.under && late[L.name]) { for (const l2 of late[L.name]) this._draw(l2, S, l2.alpha * l2._lateA); delete late[L.name]; }
     }
     for (const k in late) for (const l2 of late[k]) this._draw(l2, S, l2.alpha * l2._lateA);
