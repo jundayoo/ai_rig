@@ -5282,8 +5282,8 @@
     "wrist": 10,
     "sweep": "front",
     "order": {
-     "shoulder": 1,
-     "elbow": 1
+     "shoulder": 2.4,
+     "elbow": 0.7
     },
     "hand": "rubfist",
     "front": 2,
