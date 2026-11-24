@@ -7,6 +7,7 @@ import { armPoint, handAlpha, webShift } from './arms.js';
 import { GesturePlayer, follow } from './gestures.js';
 import { Human } from './human.js';
 import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt } from './deformers.js';
+import { ROPE_DEFAULTS, makeRope, resetRope, stepRope, ropeDepth } from './rope.js';
 
 export const PARAMS = {
   breath:   { min: 0, max: 1, def: 0 },
@@ -744,6 +745,7 @@ export class Puppet {
       // chain: 振り子のくさり(Cubism の物理演算のように、根元から毛先へ節が遅れてついていく)
       if (s.chain) { const k = s.chain + 1; Object.assign(this.springs[name], { cq: new Float64Array(k), cv: new Float64Array(k), co: new Float64Array(k) }); }
     }
+    this._ropes = this._buildRopes();
     this._prevRoot = null;
     this._driveCfg = this._driveCfg || {};
     this.exprTarget = this.exprTarget ?? null;
@@ -763,14 +765,15 @@ export class Puppet {
     const before = this._rootDisp();
     this._updateParams(dt);
     const after = this._rootDisp();
-    const contact = this._armContact(after, dt);
+    // 揺れものを最初からやり直す時(道具が止めた姿に戻した後)は、ひものずれも捨てる
+    if (this._ropes) for (const e of this._ropes.list) if (this._ropeStale(e.s)) { resetRope(e.s.rope.R); e.s.rope.has = false; this._ropes.has = false; }
     const n = Math.max(1, Math.ceil(dt * 120 - 1e-9));
     const h = dt / n;
     for (let i = 1; i <= n; i++) {
       const f = i / n;
       for (const name in this.springs) {
         const s = this.springs[name], c = s.cfg;
-        if (s.cq) { this._stepChain(s, c, h, before[name], after[name], f, this._push && this._push[name], contact && contact[name]); continue; }
+        if (s.cq) { this._stepChain(s, c, h, before[name], after[name], f); continue; }
         const r = lerp(before[name], after[name], f);
         if (s.r === null) { s.r = r; s.rv = 0; }
         const rv = (r - s.r) / h;
@@ -803,6 +806,7 @@ export class Puppet {
       }
       s.out = s.q + idle;
     }
+    this._ropeStep(dt);
   }
 
   // 振り子のくさりを 1 刻み進める。節どうしをばねでつなぎ(根元は固定、毛先は自由)。
@@ -819,44 +823,128 @@ export class Puppet {
     return [o[0] - p[0], o[1] - p[1]];
   }
 
-  // 芯(じゅん「髪と手は絶対に貫通させないように芯を入れたらいい」。rig.json の armFx.core { r, reach, drag, push, springs }): 腕の芯 = 肘 → 手先の線(太さ r)、髪の芯 = くさりの節。
-  // 上げた腕の芯が節に触れている間、その節は (1) 腕の横の動きに引きずられ(drag)、(2) 腕が縦向きなら芯の外へ押し出される(push)。腕が離れると、ばねで揺れながら戻る。
-  // 腕を下ろしている時(肩と肘が 0 に近い)は効かせない(袖の上に髪が乗っているのが、止まった姿の絵)。腕の点は体の動きの前の場所で見る(体の揺れの分だけ、少しずれる)
-  _armContact(after, dt) {
-    const C = this.rig.armFx && this.rig.armFx.core, A = this.rig.arms;
-    if (!C || !A) return null;
-    const V = this.values, st = this._core || (this._core = {});
-    let o = null;
-    for (const sd of ['r', 'l']) {
-      const J = A[sd], P = sd === 'r' ? 'armR_' : 'armL_';
-      if (!J) continue;
-      const up = clamp((Math.abs(V[P + 'shoulder'] || 0) + Math.abs(V[P + 'elbow'] || 0) - 25) / 25, 0, 1);
-      if (!up) { st[sd] = null; continue; }
-      if (J.side !== sd) J.side = sd;
-      const ang = { shoulder: V[P + 'shoulder'], elbow: V[P + 'elbow'], wrist: V[P + 'wrist'], short: V[P + 'short'], lift: V[P + 'lift'] };
-      const e = armPoint(J.elbow[0], J.elbow[1], 'limb', J, ang, [0, 0]).slice(), w = armPoint(J.wrist[0], J.wrist[1], 'hand', J, ang, [0, 0]).slice();
-      const L = Math.hypot(w[0] - e[0], w[1] - e[1]) || 1, ux = (w[0] - e[0]) / L, uy = (w[1] - e[1]) / L;
-      const t = [w[0] + ux * (C.hand ?? 70), w[1] + uy * (C.hand ?? 70)], len = L + (C.hand ?? 70);
-      const prev = st[sd]; st[sd] = { e, t };
-      for (const name of C.springs) {
-        const s = this.springs[name];
-        if (!s || !s.cq) continue;
-        const g = s.cfg, N = g.chain;
-        for (let j = 1; j <= N; j++) {
-          const x = after[name][j] + g.rootX + s.cq[j], y = lerp(g.rootY, g.tipY, j / N);
-          const k = clamp(((x - e[0]) * ux + (y - e[1]) * uy) / len, 0, 1), cx = e[0] + (t[0] - e[0]) * k, cy = e[1] + (t[1] - e[1]) * k;
-          const d = Math.hypot(x - cx, y - cy), wt = up * (1 - smooth(C.r, C.reach, d));
-          if (wt <= 0) continue;
-          const a = ((o || (o = {}))[name] || (o[name] = { w: new Float64Array(N + 1), vx: new Float64Array(N + 1), px: new Float64Array(N + 1) }));
-          const pcx = prev ? prev.e[0] + (prev.t[0] - prev.e[0]) * k : cx;
-          if (wt > a.w[j]) { a.w[j] = wt; a.vx[j] = clamp((cx - pcx) / dt, -1500, 1500); a.px[j] = Math.abs(uy) > 0.6 ? Math.sign(x - cx || (sd === 'r' ? 1 : -1)) * Math.max(0, C.r - d) * up : 0; }
-        }
+  // ---- ひもの物理(rig.json の rope { ropes, colliders }。計算は runtime/rope.js。無ければ今までどおり) ----
+  // じゅん「髪と手は絶対に貫通させないように芯を入れたらいい」「物理演算あるのに貫通しちゃうのはなんで?」。前の作り(腕の芯が髪の節を押す・引きずる「力」)は、速い手がすり抜け、節の間も素通りした。
+  // ひも = ばね(springs)で揺れるレイヤー 1 枚。節 M+1 個を、高さ rootY〜tipY を等分した所に置く(横は通り道 path。無ければ ばねの rootX の柱)。
+  //   節の「自由な場所」= その点を、レイヤーと同じ計算(_deformPoint + 揺れ _swing + ふわふわ)で動かした点 = 今までの揺れの形そのもの。ひもが持つのは、そこからのずれ D だけ。
+  //   当たり相手に一度も触れていない間、D は厳密に 0 のまま = 今までの揺れと 1px も変わらない。
+  // 当たり相手(colliders)= 円の並び。今ある種類は kind: "hand"(腕を上げている間の手。前腕の袖と上腕は当たらない = 髪の手前を通る)。
+  //   円は、その側の手のレイヤーと同じ計算で動かす = 描かれる手と同じ場所(体の揺れ・追尾の分も入る)。別の種類(体・肩など)を足す時は、ここに種類を足す
+  _buildRopes() {
+    const RC = this.rig.rope;
+    if (!RC || RC.on === false) return null;
+    const list = [], cols = [];
+    for (const g of RC.ropes || []) for (const name of g.springs || []) {
+      const s = this.springs[name], L = this.layers.find((l) => l.cfg.spring === name);
+      if (!s || !L) continue;
+      const c = s.cfg, M = g.M ?? 20, P = g.path && g.path[name], px = new Float64Array(M + 1), py = new Float64Array(M + 1);
+      for (let i = 0; i <= M; i++) {
+        const y = py[i] = lerp(c.rootY, c.tipY, i / M);
+        if (!P) { px[i] = c.rootX; continue; }
+        // 通り道 [[x, y], …](上から下): その高さの x(間はまっすぐつなぐ。外は端の値)
+        let k = 1; while (k < P.length - 1 && P[k][1] < y) k++;
+        px[i] = lerp(P[k - 1][0], P[k][0], clamp((y - P[k - 1][1]) / (P[k][1] - P[k - 1][1]), 0, 1));
       }
+      // 戻りのばね(hz・damping)は、書いていなければ元のばねの値。ほかは rope.js の既定(ROPE_DEFAULTS)を、書いた物だけ上書き
+      const opt = { hz: c.hz, damping: c.damping };
+      for (const k in ROPE_DEFAULTS) if (g[k] != null) opt[k] = g[k];
+      // rootFreeY [y0, y1](画面の高さ): 当たらない所を、ひもごとの根元からの長さ(rootFree)に直す。根元の高さ(rootY)が違う ひもでも、同じ高さから当たり始める
+      if (g.rootFreeY) opt.rootFree = [g.rootFreeY[0] - c.rootY, g.rootFreeY[1] - c.rootY];
+      s.rope = { R: makeRope(M), px, py, opt, F0: new Float64Array(2 * M + 2), F1: new Float64Array(2 * M + 2), has: false, work: {} };
+      list.push({ name, s, L });
+    }
+    for (const col of RC.colliders || []) {
+      if (col.kind !== 'hand' || !this.rig.arms) continue;
+      // 手: circles = [[外へ, 先へ, 半径], …](下ろした姿で、手首から 体の外へ・指先へ 何 px か)。up [a, b] = 肩と肘の角度の和が a 度から効き始め、b 度で全部(下ろしている間は当たらない)
+      for (const sd of ['r', 'l']) {
+        const J = this.rig.arms[sd], H = this.layers.find((l) => l.cfg.arm && l.cfg.arm.seg === 'hand' && l.cfg.arm.side === sd);
+        if (!J || !H) continue;
+        for (const [out, down, r] of col.circles || []) cols.push({ cfg: H.cfg, x: J.wrist[0] + (sd === 'r' ? -out : out), y: J.wrist[1] + down, r, P: sd === 'r' ? 'armR_' : 'armL_', up: col.up || [25, 50] });
+      }
+    }
+    return list.length ? { list, cols, C0: new Float64Array(cols.length * 4), C1: new Float64Array(cols.length * 4), has: false } : null;
+  }
+  // 揺れもの(ばね)が、止めた姿に戻された直後か(道具の pose が ばねの持ち越しを消す)。その間は、ひものずれも無い物として扱う
+  _ropeStale(s) { return s.cq ? !s.rj : s.r === null; }
+  // 当たり相手の円を、今の姿で並べる。C に [x, y, 半径, 効き, …]。効き(0〜1)= 腕を上げた量(up)。効いている円があれば true。S が無ければ効きだけ見る(場所は出さない)
+  _ropeCircles(S, C) {
+    const t = this._rt || (this._rt = [0, 0]), cols = this._ropes.cols, V = this.values;
+    let on = false;
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i], k = smooth(c.up[0], c.up[1], Math.abs(V[c.P + 'shoulder'] || 0) + Math.abs(V[c.P + 'elbow'] || 0));
+      if (k > 0) on = true;
+      if (!S) continue;
+      this._deformPoint(c.x, c.y, c.cfg, S, t);
+      C[4 * i] = t[0]; C[4 * i + 1] = t[1]; C[4 * i + 2] = c.r; C[4 * i + 3] = k;
+    }
+    return on;
+  }
+  // ひもの節の自由な場所(_deformLayer が頂点を動かすのと同じ計算)。F に [x0, y0, x1, y1, …]
+  _ropeFree(e, S, F) {
+    const rp = e.s.rope, c = e.L.cfg, t = this._rt || (this._rt = [0, 0]), fl = this.rig.fluff && this.rig.fluff[e.L.name] && this._fluff;
+    for (let i = 0; i < rp.px.length; i++) {
+      const x = rp.px[i], y = rp.py[i];
+      this._deformPoint(x, y, c, S, t);
+      F[2 * i] = t[0] + this._swing(e.s, y); F[2 * i + 1] = t[1];
+      if (fl) { const d = this._fluffAt(e.L.name, x, y, this._fo || (this._fo = [0, 0])); F[2 * i] += d[0]; F[2 * i + 1] += d[1]; }
+    }
+  }
+  // ひもを dt 秒進める(update の最後。揺れの出力が決まった後)
+  _ropeStep(dt) {
+    const Q = this._ropes;
+    if (!Q) return;
+    const on = this._ropeCircles(null);
+    let live = false;
+    for (const e of Q.list) if (e.s.rope.R.live) live = true;
+    // 当たり相手が無く、どのひももずれていない: 何もしない(今までの揺れのまま)
+    if (!on && !live) { Q.has = false; for (const e of Q.list) e.s.rope.has = false; return; }
+    const S = this._frameState();
+    this._ropeCircles(S, Q.C1);
+    if (!Q.has) Q.C0.set(Q.C1);          // 前のコマの円が無い(効き始め): 今の場所から
+    for (const e of Q.list) {
+      const rp = e.s.rope;
+      this._ropeFree(e, S, rp.F1);
+      if (!rp.has) rp.F0.set(rp.F1);
+      stepRope(rp.R, dt, rp.F0, rp.F1, Q.C0, Q.C1, rp.opt, rp.work);
+      const f = rp.F0; rp.F0 = rp.F1; rp.F1 = f; rp.has = true;
+    }
+    const c = Q.C0; Q.C0 = Q.C1; Q.C1 = c; Q.has = true;
+  }
+  // ひものずれを、頂点の高さ y で読む(節の間は _swing と同じ Catmull-Rom)。[dx, dy]。入れ物は使い回す
+  _ropeAt(rp, g, y) {
+    const R = rp.R, M = R.M, o = this._ro || (this._ro = [0, 0]);
+    const f = clamp((y - g.rootY) / (g.tipY - g.rootY), 0, 1) * M, j = Math.min(M - 1, Math.floor(f)), u = f - j, u2 = u * u, u3 = u2 * u;
+    for (let k = 0; k < 2; k++) {
+      const c = k ? R.dy : R.dx;
+      const p0 = j > 0 ? c[j - 1] : 2 * c[0] - c[1], p1 = c[j], p2 = c[j + 1], p3 = j + 2 <= M ? c[j + 2] : 2 * c[M] - c[M - 1];
+      o[k] = 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (3 * p1 - p0 - 3 * p2 + p3) * u3);
+    }
+    return o;
+  }
+  // 点検用(tools/kf_hairhit.py): 今の姿で、ひもの節が当たり相手の円にどれだけ入っているか(px。根元の近くは rootFree で弱めた半径で数える)。
+  //   depth = めり込みの最大(円の半径は、今の効き = 腕を上げた量 up で弱めた値)・free = ひもの物理が無かったら(ずれ 0 なら)めり込んでいた量の最大・
+  //   over = 効きに関係なく、全部の半径で数えた重なりの最大(腕を上げ始めて、当たりが効き切る前に、手が髪の上を通っている量)・shift = ずれの最大・live = ずれているひもの名前
+  ropeHit() {
+    const Q = this._ropes, o = { depth: 0, free: 0, over: 0, shift: 0, live: [] };
+    if (!Q) return o;
+    const S = this._frameState(), C = new Float64Array(Q.cols.length * 4), A = new Float64Array(C.length);
+    this._ropeCircles(S, C);
+    A.set(C);
+    for (let i = 3; i < A.length; i += 4) A[i] = 1;
+    for (const e of Q.list) {
+      const rp = e.s.rope, R = rp.R, F = new Float64Array(rp.F0.length), moved = R.live && !this._ropeStale(e.s);
+      this._ropeFree(e, S, F);
+      o.free = Math.max(o.free, ropeDepth(R, F, C, rp.opt, true));
+      o.depth = Math.max(o.depth, ropeDepth(R, F, C, rp.opt, !moved));
+      o.over = Math.max(o.over, ropeDepth(R, F, A, rp.opt, !moved));
+      if (!moved) continue;
+      o.live.push(e.name);
+      for (let i = 1; i <= R.M; i++) o.shift = Math.max(o.shift, Math.hypot(R.dx[i], R.dy[i]));
     }
     return o;
   }
 
-  _stepChain(s, c, h, before, after, f, push, hit) {
+  _stepChain(s, c, h, before, after, f) {
     const N = c.chain, q = s.cq, v = s.cv;
     if (!s.rj) { s.rj = Float64Array.from(after); s.rvj = new Float64Array(N + 1); s.raj = new Float64Array(N + 1); }
     const w = 2 * Math.PI * c.hz, D = 2 * c.damping * w;
@@ -870,10 +958,7 @@ export class Puppet {
     for (let j = 1; j <= N; j++) {
       const up = q[j - 1] - q[j], down = j < N ? q[j + 1] - q[j] : 0;
       const vup = v[j - 1] - v[j], vdown = j < N ? v[j + 1] - v[j] : 0;
-      // push: 腕に押されている間は、押された形(毛先で px)へ引くばねを足す(揺れの速さの 3 倍の強さ = すぐ寄って、少し揺れる)
-      const pf = push ? 9 * w * w * (push.px * Math.pow(j / N, push.exp) - q[j]) : 0;
-      const CR = hit && hit.w[j] ? this.rig.armFx.core : null, hf = CR ? hit.w[j] * (CR.drag ?? 20) * (hit.vx[j] - v[j]) + (CR.push ?? 9) * w * w * hit.px[j] : 0;
-      v[j] += h * (K * (up + down) + wallF(q[j], v[j], c.maxPx * j / N, K, D) + Di * (vup + vdown) - D * v[j] - c.gain * s.raj[j] + pf + hf);
+      v[j] += h * (K * (up + down) + wallF(q[j], v[j], c.maxPx * j / N, K, D) + Di * (vup + vdown) - D * v[j] - c.gain * s.raj[j]);
       v[j] = clamp(v[j], -lim * 20, lim * 20);
     }
     for (let j = 1; j <= N; j++) q[j] = clamp(q[j] + h * v[j], -3 * c.maxPx * j / N, 3 * c.maxPx * j / N);
@@ -1373,15 +1458,10 @@ export class Puppet {
     // hand = 着いた時の手の絵(armFx.hands の名前)・front = 描く場所(armFx.frontAfter の何番目)・wiggle { wrist, hz } = 着いている間、手首を小さく振る(目をこする)。
     // 身振り(手を振る・ピース)がその腕を使っている間は出さない
     // どちらの手で出すかは human.js の handSide(r / l / both。仕草のたびにくじ引き・合図で指定もできる)。左右は同じ角度(腕の計算が左右を裏返す)
-    const FX0 = this.rig.armFx;
     const YP = this.rig.armFx && this.rig.armFx.poses, YC = YP && hu && hu.hand > 0.002 && YP[hu.handPose];
-    this._push = null;
     if (YC) for (const sd of hu.handSide === 'both' ? ['r', 'l'] : [hu.handSide || YC.side || 'r']) {
       const P = sd === 'l' ? 'armL_' : 'armR_', u = hu.hand;
       if (gv && (P + 'shoulder') in gv) continue;
-      // 髪を押しのける(じゅん「髪の毛を動かせば良いんじゃない?」= 目をこする腕が、胸に垂れる長い髪を貫通して見える): 仕草の push { px, from, exp } がある間、
-      //   その側の髪の束(armFx.pushSpring { r, l } = ばねの名前)を外へ px(毛先で。節 j は (j/N)^exp 倍)押す。from〜1 の hand でだんだん効く。戻る時はばねで揺れながら戻る
-      if (YC.push && FX0.pushSpring && FX0.pushSpring[sd]) (this._push || (this._push = {}))[FX0.pushSpring[sd]] = { px: (sd === 'r' ? -1 : 1) * YC.push.px * smooth(YC.push.from ?? 0.5, 1, u), exp: YC.push.exp ?? 1 };
       const wg = YC.wiggle ? YC.wiggle.wrist * Math.sin(2 * Math.PI * YC.wiggle.hz * t) * clamp((u - 0.85) / 0.1, 0, 1) : 0;
       // 通り道(じゅん「これもおねがい」= 手がおなかの前を横向きに通る・指が一瞬横を指す): 途中は前腕がこちらを向く(short)ので、
       //   手首を先に起こして(wristLead 度。途中だけ)手が横を向く時間を短くし、手の絵は握った手(armFx.transit)にする = こちらを向いた手に見える。着く少し前に、その仕草の手に替える
@@ -2083,31 +2163,36 @@ export class Puppet {
     return o;
   }
 
+  // 揺れもの(ばね s)が、高さ y の点を横へずらす量 px
+  _swing(s, y) {
+    const g = s.cfg;
+    const t = clamp((y - g.rootY) / (g.tipY - g.rootY), 0, 1);
+    // pin: [始まり, 終わり, 残す割合] 服に乗る所から下は揺れを止める
+    const pin = g.pin ? lerp(1, g.pin[2], smooth(g.pin[0], g.pin[1], y)) : 1;
+    if (s.co) {
+      // 節の間はなめらかな曲線(Catmull-Rom)でつなぐ。直線だと大きく揺れた時に節の所で髪が折れる
+      const N = g.chain, f = t * N, j = Math.min(N - 1, Math.floor(f)), u = f - j, c = s.co;
+      const p0 = j > 0 ? c[j - 1] : 2 * c[0] - c[1], p1 = c[j], p2 = c[j + 1], p3 = j + 2 <= N ? c[j + 2] : 2 * c[N] - c[N - 1];
+      const u2 = u * u, u3 = u2 * u;
+      return 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (3 * p1 - p0 - 3 * p2 + p3) * u3) * pin;
+    }
+    return s.out * Math.pow(t, g.exp) * pin;
+  }
+
   _deformLayer(L, S) {
     const c = L.cfg, rest = L.rest, pos = L.pos, tmp = [0, 0];
     const sp = c.spring ? this.springs[c.spring] : null;
     // springMix: 左右のばねを x で混ぜる(後ろ髪の上と左右の房の継ぎ目を一緒に動かす)
     const mx = c.springMix ? [this.springs[c.springMix.left], this.springs[c.springMix.right]] : null;
     const fl = this.rig.fluff && this.rig.fluff[L.name] && this._fluff;
-    const swing = (s, y) => {
-      const g = s.cfg;
-      const t = clamp((y - g.rootY) / (g.tipY - g.rootY), 0, 1);
-      // pin: [始まり, 終わり, 残す割合] 服に乗る所から下は揺れを止める
-      const pin = g.pin ? lerp(1, g.pin[2], smooth(g.pin[0], g.pin[1], y)) : 1;
-      if (s.co) {
-        // 節の間はなめらかな曲線(Catmull-Rom)でつなぐ。直線だと大きく揺れた時に節の所で髪が折れる
-        const N = g.chain, f = t * N, j = Math.min(N - 1, Math.floor(f)), u = f - j, c = s.co;
-        const p0 = j > 0 ? c[j - 1] : 2 * c[0] - c[1], p1 = c[j], p2 = c[j + 1], p3 = j + 2 <= N ? c[j + 2] : 2 * c[N] - c[N - 1];
-        const u2 = u * u, u3 = u2 * u;
-        return 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (3 * p1 - p0 - 3 * p2 + p3) * u3) * pin;
-      }
-      return s.out * Math.pow(t, g.exp) * pin;
-    };
+    // ひもの物理(rope): 当たり相手に押されてずれている間だけ、揺れの横ずれに、ひものずれ [dx, dy] を足す。ずれていなければ今までと同じ計算
+    const rp = sp && sp.rope && sp.rope.R.live && !this._ropeStale(sp) ? sp.rope : null;
     for (let k = 0; k < rest.length; k += 2) {
       const x = rest[k], y = rest[k + 1];
       this._deformPoint(x, y, c, S, tmp);
-      if (sp) tmp[0] += swing(sp, y);
-      if (mx) tmp[0] += lerp(swing(mx[0], y), swing(mx[1], y), smooth(c.springMix.x[0], c.springMix.x[1], x));
+      if (sp) tmp[0] += this._swing(sp, y);
+      if (rp) { const d = this._ropeAt(rp, sp.cfg, y); tmp[0] += d[0]; tmp[1] += d[1]; }
+      if (mx) tmp[0] += lerp(this._swing(mx[0], y), this._swing(mx[1], y), smooth(c.springMix.x[0], c.springMix.x[1], x));
       if (fl) { const d = this._fluffAt(L.name, x, y, this._fo || (this._fo = [0, 0])); tmp[0] += d[0]; tmp[1] += d[1]; }
       pos[k] = tmp[0]; pos[k + 1] = tmp[1];
     }
