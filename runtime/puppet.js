@@ -1387,7 +1387,7 @@ export class Puppet {
       const wg = YC.wiggle ? YC.wiggle.wrist * Math.sin(2 * Math.PI * YC.wiggle.hz * t) * clamp((u - 0.85) / 0.1, 0, 1) : 0;
       // 通り道(じゅん「これもおねがい」= 手がおなかの前を横向きに通る・指が一瞬横を指す): 途中は前腕がこちらを向く(short)ので、
       //   手首を先に起こして(wristLead 度。途中だけ)手が横を向く時間を短くし、手の絵は握った手(armFx.transit)にする = こちらを向いた手に見える。着く少し前に、その仕草の手に替える
-      const FX = this.rig.armFx, lead = (YC.wristLead ?? FX.wristLead ?? 0) * Math.sin(Math.PI * u);
+      const FX = this.rig.armFx, lead = (YC.wristLead ?? FX.wristLead ?? 0) * Math.sin(Math.PI * Math.pow(u, YC.leadPow ?? FX.leadPow ?? 1));          // leadPow が 1 より小さいと、上げ始めに早く手首が起きる
       const mid = Math.pow(Math.sin(Math.PI * u), YC.midPow ?? 1);          // 途中だけ効く量の山(midPow が小さいほど、早く縮んで遅く伸びる)
       const V = YC.via;
       if (V) {
