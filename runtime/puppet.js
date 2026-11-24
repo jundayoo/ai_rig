@@ -927,8 +927,10 @@ export class Puppet {
     if (FAs) for (const d of list) {
       const ar = !d.under && d.L.cfg.arm;
       if (!ar || d.L.alpha <= 0 || d.L.name.startsWith('arm_upper') || ar.seg === 'cloth') continue;          // 上腕側の袖・半袖の布は胴の所のまま
-      const n = Math.round(S.v[ar.side === 'r' ? 'armR_front' : 'armL_front'] || 0);
+      // 値が整数でない間(n−1 と n の間)は切り替えの途中: いつもの場所にも描いたまま、n 番目の場所の絵をその割合の濃さで重ねる(描く順番がぱっと替わって見えないように)
+      const fv = S.v[ar.side === 'r' ? 'armR_front' : 'armL_front'] || 0, n = Math.ceil(fv - 1e-6);
       if (n < 1) continue;
+      d.L._lateA = Math.min(1, fv - (n - 1));
       const fa = Array.isArray(FAs) ? FAs[Math.min(n, FAs.length) - 1] : FAs;
       (late[fa] || (late[fa] = [])).push(d.L); d.L._late = true;
     }
@@ -936,10 +938,10 @@ export class Puppet {
     for (const d of list) {
       const L = d.L;
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
-      if (a > 0 && !(L._late && !d.under)) this._draw(L, S, a);
-      if (!d.under && late[L.name]) { for (const l2 of late[L.name]) { this._draw(l2, S, l2.alpha); l2._late = false; } delete late[L.name]; }
+      if (a > 0 && !(L._late && !d.under && L._lateA >= 1)) this._draw(L, S, a);
+      if (!d.under && late[L.name]) { for (const l2 of late[L.name]) { this._draw(l2, S, l2.alpha * l2._lateA); l2._late = false; } delete late[L.name]; }
     }
-    for (const k in late) for (const l2 of late[k]) { this._draw(l2, S, l2.alpha); l2._late = false; }
+    for (const k in late) for (const l2 of late[k]) { this._draw(l2, S, l2.alpha * l2._lateA); l2._late = false; }
   }
 
   // ---------- 中身 ----------
@@ -1403,8 +1405,10 @@ export class Puppet {
           out[P + 'lift'] = L(V.lift || 0, YC.lift || 0); out[P + 'short'] = L(V.short || 0, YC.shortEnd || 0);
         }
       } else {
-        out[P + 'shoulder'] = YC.shoulder * u; out[P + 'elbow'] = YC.elbow * u + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
-        out[P + 'lift'] = (YC.lift || 0) * u + (YC.liftMid || 0) * mid; out[P + 'short'] = (YC.short || 0) * mid + (YC.shortEnd || 0) * u;
+        // 上げる順番(armFx.order { shoulder, elbow }。仕草ごとに上書きできる): 肩(と lift)・肘の進み方の指数。1 = 同時。肩を 1 より小さく・肘を 1 より大きくすると、先に肘が持ち上がってから前腕が上がる
+        const OD = YC.order || FX.order, us = OD ? Math.pow(u, OD.shoulder ?? 1) : u, ue = OD ? Math.pow(u, OD.elbow ?? 1) : u;
+        out[P + 'shoulder'] = YC.shoulder * us; out[P + 'elbow'] = YC.elbow * ue + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
+        out[P + 'lift'] = (YC.lift || 0) * us + (YC.liftMid || 0) * mid; out[P + 'short'] = (YC.short || 0) * mid + (YC.shortEnd || 0) * u;
       }
       // 追尾(じゅん「位置じゃなくて目に追尾させられる?」。仕草の track = "eye" | "mouth"): 手の行き先を、顔の今の目・口の場所に合わせる。横や上下を向いても手がそこへ行く。
       //   顔のその点が正面の時からどれだけ動いたかを見て、手首が同じだけ動くように肩と肘の角度を足す(手首の動き方をその場で測って解く。2 回くり返す)。着く手前(hand 0.4〜0.9)からだんだん効かせる
@@ -1424,7 +1428,8 @@ export class Puppet {
           out[P + 'shoulder'] = ang.shoulder; out[P + 'elbow'] = ang.elbow;
         }
       }
-      out[P + 'front'] = u > 0.04 ? (YC.front || 1) : 0; out[P + 'hand'] = 0;
+      // 描く場所は、上げ始めの少しの間(hand 0.02〜0.12)でだんだん切り替える(値が整数でない間は、render が両方の場所に描く)
+      out[P + 'front'] = u > 0.02 ? (YC.front || 1) - 1 + clamp((u - 0.02) / 0.1, 0, 1) : 0; out[P + 'hand'] = 0;
       const HN = FX.hands || ['cover'], tr = YC.transit ?? FX.transit, T0 = FX.transitAt || [0.3, 0.3];
       out[P + 'cover'] = u > T0[1] ? 1 + Math.max(0, HN.indexOf(YC.hand || 'cover')) : tr && u > T0[0] ? 1 + Math.max(0, HN.indexOf(tr)) : 0;
     }
