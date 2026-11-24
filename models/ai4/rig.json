@@ -1096,6 +1096,54 @@
     "seg": "hand",
     "hand": "fist"
    }
+  },
+  "hand_tuck-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "tuck"
+   }
+  },
+  "hand_tuck-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "tuck"
+   }
+  },
+  "hand_edge-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "edge"
+   }
+  },
+  "hand_edge-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "edge"
+   }
+  },
+  "hand_aim-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "aim"
+   }
+  },
+  "hand_aim-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "aim"
+   }
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -1939,16 +1987,28 @@
     "rubEye": {
      "hand": 1
     },
-     "shh": {
+    "shh": {
+     "hand": 1
+    },
+    "guts": {
+     "hand": 1
+    },
+    "cheeks": {
+     "hand": 1
+    },
+    "chest": {
+     "hand": 1
+    },
+     "pray": {
       "hand": 1
      },
-     "guts": {
+     "clap": {
       "hand": 1
      },
-     "cheeks": {
+     "aim": {
       "hand": 1
      },
-     "chest": {
+     "tuck": {
       "hand": 1
      }
    }
@@ -4969,17 +5029,87 @@
  "_lashHairsDoc": "eyes.lashHairs: まつげの毛(F62。じゅんが毛先に赤い点を打った 5 本)だけを、目を閉じている間は寝かせておき、開く時にジワンと立たせる。hairs = 毛ごとの [根元 x, y, 毛先 x, y](画面左の目。右の目は x を mirror − x で裏返す。まつげの絵を拡大して読んだ値)、deg = 寝かせる角度、hz・zeta = 立つ速さ(まぶたの開きを遅れて追う ばね。zeta 1 = 跳ね返らない)、width・root = 毛と一緒に回る幅と、回さない付け根の割合。on: false で切る。動かし方は runtime/puppet.js の _lashStep・_lashHair",
  "_humanDoc": "auto.human: 人間らしい通常モード(F57。じゅん「あいの通常モードをもっと人間らしくしよう」→ まとめての OK の後「いつも動くようにする」2026-11-23)。on: true で、何もしていない時の動きを runtime/human.js が決める(基本はこちらを見て、たまによそ見・目が先で首が後・固視微動・止まる → ふっと姿勢を変える・仕草 = かしげ / うなずき / 考える顔 / 深呼吸 / あくび)。値は human.js の HUMAN_DEFAULTS(ここに同じ形で書けば、その項目だけ上書き)。on: false か、この項目を消すと、前の動き(波でゆらゆら・目線はランダム)に戻る。マウス追従の間は休む",
  "armFx": {
-  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(左右共通。どちらの手で出すかは human.js がくじ引き・合図で指定)(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り。transit = 上げ下げの途中の手の絵(握った手 = こちらを向いた手に見える)・transitAt = [途中の手に替える所, その仕草の手に替える所](hand 0〜1)・wristLead = 途中だけ手首を先に起こす度。via = 2 段で動かす時の途中の姿(目をこする: 体の前を通って胸の前へ → 肘を外へ回して目へ)。track = 手の行き先を顔の今の場所に追尾させる(eye = その手の側の目・mouth = 口。横や上下を向いても手がそこへ行く)。手の出し方(じゅん「今はまだ違和感ある」): order = 上げる順番(肩・肘の進み方の指数。前腕を先に起こしてから腕ごと上げる)・leadPow = 手首を起こす山を前へ寄せる・仕草の transit = その仕草だけの途中の手(口を隠す仕草は開いた手のまま上げる = 握った手でおなかを殴るように見えない)・仕草の both = 両手で出す時だけ変える値(途中の前腕の縮めを増やして、両手が交差しないように)。足した仕草(2026-11-24): shh しーっ・guts ガッツポーズ・cheeks 両手で頬・chest 胸に手。wiggle { wrist, elbow, lift, hz, decay } = 着いている間の小さな動き(decay があれば着いた時から数えて止まっていく)",
+  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(左右共通。どちらの手で出すかは human.js がくじ引き・合図で指定)(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り。transit = 上げ下げの途中の手の絵(握った手 = こちらを向いた手に見える)・transitAt = [途中の手に替える所, その仕草の手に替える所](hand 0〜1)・wristLead = 途中だけ手首を先に起こす度。via = 2 段で動かす時の途中の姿(目をこする: 体の前を通って胸の前へ → 肘を外へ回して目へ)。track = 手の行き先を顔の今の場所に追尾させる(eye = その手の側の目・mouth = 口。横や上下を向いても手がそこへ行く)。手の出し方(じゅん「今はまだ違和感ある」): order = 上げる順番(肩・肘の進み方の指数。前腕を先に起こしてから腕ごと上げる)・leadPow = 手首を起こす山を前へ寄せる・仕草の transit = その仕草だけの途中の手(口を隠す仕草は開いた手のまま上げる = 握った手でおなかを殴るように見えない)・仕草の both = 両手で出す時だけ変える値(途中の前腕の縮めを増やして、両手が交差しないように)。足した仕草(2026-11-24): shh しーっ・guts ガッツポーズ・cheeks 両手で頬・chest 胸に手。wiggle { wrist, elbow, lift, hz, decay } = 着いている間の小さな動き(decay があれば着いた時から数えて止まっていく)。さらに足した仕草: pray 手を合わせる・clap 拍手(wiggle の abs = 合わせた姿から外へ開いて戻る)・aim こっちを指差す・tuck 髪を耳にかける。手の絵 tuck / edge(横から見た手)/ aim(こっちを指す手)は source/hands/hands_new_sheet.png から",
   "hands": [
    "cover",
    "point",
-   "fist"
+   "fist",
+   "tuck",
+   "edge",
+   "aim"
   ],
   "frontAfter": [
    "m_mouth_sad",
    "front hair"
   ],
   "poses": {
+   "pray": {
+    "transit": "edge",
+    "both": {
+     "short": 0.8
+    },
+    "shoulder": -26,
+    "elbow": -98,
+    "lift": 0.45,
+    "short": 0.35,
+    "shortEnd": 0.3,
+    "wrist": -65,
+    "hand": "edge",
+    "front": 1
+   },
+   "clap": {
+    "transit": "edge",
+    "both": {
+     "short": 0.8
+    },
+    "shoulder": -32,
+    "elbow": -80,
+    "lift": 0.4,
+    "short": 0.35,
+    "shortEnd": 0.4,
+    "wrist": -77,
+    "hand": "edge",
+    "front": 1,
+    "wiggle": {
+     "shoulder": 16,
+     "wrist": -11,
+     "hz": 1.8,
+     "abs": true
+    }
+   },
+   "aim": {
+    "shoulder": -10,
+    "elbow": -100,
+    "lift": 0.5,
+    "short": 0.35,
+    "shortEnd": 0.6,
+    "wrist": -60,
+    "hand": "aim",
+    "front": 1
+   },
+   "tuck": {
+    "transit": "tuck",
+    "shoulder": -32,
+    "elbow": -160,
+    "lift": 0.45,
+    "wrist": 3,
+    "via": {
+     "at": 0.55,
+     "shoulder": -26,
+     "elbow": -148,
+     "lift": 0.4,
+     "short": 0.1,
+     "shortMid": 0.35
+    },
+    "hand": "tuck",
+    "front": 2,
+    "wiggle": {
+     "wrist": 6,
+     "elbow": 4,
+     "hz": 1.1,
+     "decay": 1.2
+    }
+   },
    "shh": {
     "track": "mouth",
     "shoulder": -28,
