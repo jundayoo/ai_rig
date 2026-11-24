@@ -1430,8 +1430,11 @@ export class Puppet {
           out[P + 'shoulder'] = ang.shoulder; out[P + 'elbow'] = ang.elbow;
         }
       }
-      // 描く場所は、上げ始めの少しの間(hand 0.02〜0.12)でだんだん切り替える(値が整数でない間は、render が両方の場所に描く)
-      out[P + 'front'] = u > 0.02 ? (YC.front || 1) - 1 + clamp((u - 0.02) / 0.1, 0, 1) : 0; out[P + 'hand'] = 0;
+      // 描く場所は 0.1 秒かけて切り替える(値が整数でない間は、render が両方の場所に描く)。上げる時は動き出してすぐ(hand 0.03)、下ろす時は腕がまだ動いている間(hand 0.12)に替える。
+      // hand の値に比例させると、下ろし終わりのゆっくりした所で、半透明の袖が髪の上に何コマも残る
+      const FS = (this._frontSt || (this._frontSt = {}))[sd] || (this._frontSt[sd] = { f: 0, u: 0 });
+      FS.f = clamp(FS.f + (u > (u >= FS.u ? 0.03 : 0.12) ? 1 : -1) * dt / 0.1, 0, 1); FS.u = u;
+      out[P + 'front'] = FS.f > 0 ? (YC.front || 1) - 1 + FS.f : 0; out[P + 'hand'] = 0;
       const HN = FX.hands || ['cover'], tr = YC.transit ?? FX.transit, T0 = FX.transitAt || [0.3, 0.3];
       out[P + 'cover'] = u > T0[1] ? 1 + Math.max(0, HN.indexOf(YC.hand || 'cover')) : tr && u > T0[0] ? 1 + Math.max(0, HN.indexOf(tr)) : 0;
     }
