@@ -6134,7 +6134,7 @@
   ],
   "poses": {
    "rubA": {
-    "wristLead": -15,
+    "wristLead": 0,
     "track": "eye",
     "transit": "rubfist",
     "shoulder": -36,
@@ -6150,7 +6150,7 @@
     }
    },
    "rubB": {
-    "wristLead": -15,
+    "wristLead": 0,
     "track": "eye",
     "transit": "rubfist",
     "shoulder": 120,
@@ -6171,7 +6171,7 @@
     }
    },
    "rubC": {
-    "wristLead": -15,
+    "wristLead": 0,
     "track": "eye",
     "transit": "paw",
     "shoulder": -32,
@@ -6187,7 +6187,7 @@
     }
    },
    "rubD": {
-    "wristLead": -15,
+    "wristLead": 0,
     "track": "eye",
     "transit": "sleeve",
     "shoulder": -36,
