@@ -1386,13 +1386,13 @@ export class Puppet {
       // 髪を押しのける(じゅん「髪の毛を動かせば良いんじゃない?」= 目をこする腕が、胸に垂れる長い髪を貫通して見える): 仕草の push { px, from, exp } がある間、
       //   その側の髪の束(armFx.pushSpring { r, l } = ばねの名前)を外へ px(毛先で。節 j は (j/N)^exp 倍)押す。from〜1 の hand でだんだん効く。戻る時はばねで揺れながら戻る
       if (YC.push && FX0.pushSpring && FX0.pushSpring[sd]) (this._push || (this._push = {}))[FX0.pushSpring[sd]] = { px: (sd === 'r' ? -1 : 1) * YC.push.px * smooth(YC.push.from ?? 0.5, 1, u), exp: YC.push.exp ?? 1 };
-      // wiggle { wrist, elbow, lift, hz, decay }: 着いている間の小さな動き。decay(1/秒)があれば、着いた時から数えてだんだん止まる(ガッツポーズの「ぐっ」)。無ければ振り続ける(目をこする)
+      // wiggle { wrist, elbow, shoulder, lift, hz, decay, abs }: 着いている間の小さな動き。decay(1/秒)があれば、着いた時から数えてだんだん止まる(ガッツポーズの「ぐっ」)。無ければ振り続ける(目をこする)
       const WG = YC.wiggle, WS = this._wigT || (this._wigT = {});
       if (!WG || u < 0.8) WS[sd] = null; else if (WS[sd] == null) WS[sd] = t;
       const wt = WG && WS[sd] != null ? t - WS[sd] : 0;
       const wk0 = WG ? Math.sin(2 * Math.PI * WG.hz * (WG.decay || WG.abs ? wt : t)) : 0;          // abs = 片側だけに振る(拍手: 合わせた姿から外へ開いて戻る)
       const wk = WG ? (WG.abs ? Math.abs(wk0) : wk0) * clamp((u - 0.85) / 0.1, 0, 1) * (WG.decay ? Math.exp(-WG.decay * wt) : 1) : 0;
-      const wg = WG ? (WG.wrist || 0) * wk : 0, wgE = WG ? (WG.elbow != null ? WG.elbow * wk : wg * 0.35) : 0, wgL = WG ? (WG.lift || 0) * wk : 0;
+      const wg = WG ? (WG.wrist || 0) * wk : 0, wgE = WG ? (WG.elbow != null ? WG.elbow * wk : wg * 0.35) : 0, wgL = WG ? (WG.lift || 0) * wk : 0, wgS = WG ? (WG.shoulder || 0) * wk : 0;
       // 通り道(じゅん「これもおねがい」= 手がおなかの前を横向きに通る・指が一瞬横を指す): 途中は前腕がこちらを向く(short)ので、
       //   手首を先に起こして(wristLead 度。途中だけ)手が横を向く時間を短くし、手の絵は握った手(armFx.transit)にする = こちらを向いた手に見える。着く少し前に、その仕草の手に替える
       const FX = this.rig.armFx, lead = (YC.wristLead ?? FX.wristLead ?? 0) * Math.sin(Math.PI * Math.pow(u, YC.leadPow ?? FX.leadPow ?? 1));          // leadPow が 1 より小さいと、上げ始めに早く手首が起きる
@@ -1415,7 +1415,7 @@ export class Puppet {
       } else {
         // 上げる順番(armFx.order { shoulder, elbow }。仕草ごとに上書きできる): 肩(と lift)・肘の進み方の指数。1 = 同時。肩を 1 より小さく・肘を 1 より大きくすると、先に肘が持ち上がってから前腕が上がる
         const OD = YC.order || FX.order, us = OD ? Math.pow(u, OD.shoulder ?? 1) : u, ue = OD ? Math.pow(u, OD.elbow ?? 1) : u;
-        out[P + 'shoulder'] = YC.shoulder * us; out[P + 'elbow'] = YC.elbow * ue + wgE; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
+        out[P + 'shoulder'] = YC.shoulder * us + wgS; out[P + 'elbow'] = YC.elbow * ue + wgE; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
         out[P + 'lift'] = (YC.lift || 0) * us + (YC.liftMid || 0) * mid + wgL; out[P + 'short'] = (YC.short || 0) * mid + (YC.shortEnd || 0) * u;
       }
       // 追尾(じゅん「位置じゃなくて目に追尾させられる?」。仕草の track = "eye" | "mouth"): 手の行き先を、顔の今の目・口の場所に合わせる。横や上下を向いても手がそこへ行く。
