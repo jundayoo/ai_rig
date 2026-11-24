@@ -44,10 +44,15 @@ export const HUMAN_DEFAULTS = {
     // 予備動作(ため): 本番の前に、逆向きへ小さく動く(じゅん「予備動作なさすぎ」2026-11-23)。antic = 量の倍率(0 で無し)。秒は仕草ごと
     antic: 1,
     // 出やすさ。微笑み(smile・tiltSmile)は既定では出さない: 何も無いのに急に にこっ とするのは謎(じゅん 2026-11-23)。きっかけ(話しかけられた等)がある時に外から出す物
-    list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0, shy: 0, gasp: 0, rubEye: 0 },      // shy・gasp・rubEye は合図(play)で出す(ふだんのくじ引きには入れない)
+    list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0, shy: 0, gasp: 0, rubEye: 0, shh: 0, guts: 0, cheeks: 0, chest: 0 },      // shy・gasp・rubEye は合図(play)で出す(ふだんのくじ引きには入れない)
     shy: { expr: 'shy', hold: [1.8, 2.6], headY: -0.18, headZ: 0.3, bodyZ: 0.25, hand: 0, both: 0.3 },      // 照れて口元を隠す
     gasp: { expr: 'surprised', hold: [1.2, 1.7], headY: 0.14, bodyY: 0.35, hand: 0, handHz: 3.2, both: 0.4 },      // both = 両手で出す確率(残りは左右半々)      // びっくりして口に手(速い)
     rubEye: { hold: [1.6, 2.2], headY: -0.12, headZ: 0.2, lid: 0.12, hand: 0 },      // 目をこする(手首を小さく振るのは armFx.poses.rub.wiggle)
+    // 手の仕草(型どおりに作る物。pose = armFx.poses の名前)。合図(play)で出す。expr = 表情・headY / headZ / bodyY / bodyZ = 首と体・lid = まぶた・vowel + mouth = 口の形・handHz = 手を上げる速さ・both = 両手で出す確率
+    shh: { pose: 'shh', hold: [1.6, 2.4], headY: -0.06, headZ: 0.22, bodyZ: 0.18, vowel: 'u', mouth: 0.16, hand: 0 },      // しーっ(人差し指を口の前に立てる)
+    guts: { pose: 'guts', expr: 'smile', hold: [1.1, 1.6], headY: 0.1, bodyY: 0.3, hand: 0, handHz: 2.4 },      // ガッツポーズ(握った手を胸の横で小さく引く。引く動きは armFx.poses.guts.wiggle)
+    cheeks: { pose: 'cheeks', expr: 'shy', hold: [1.7, 2.5], headY: -0.1, headZ: 0.18, bodyZ: 0.15, hand: 0, both: 1 },      // 両手で頬を押さえる(いつも両手)
+    chest: { pose: 'chest', hold: [1.8, 2.6], headY: -0.14, bodyY: -0.2, lid: 0.14, breath: 1, hand: 0 },      // 胸に手を当てる(ほっとする。目を細めて息をつく)
     // 体も一緒に動かす(じゅん「体の動きもしっかりね」2026-11-23): bodyZ = 体の傾き・bodyX = 体の向き・bodyY = 反る +/かがむ −
     tilt: { z: 0.5, bodyZ: 0.3, hold: [1.2, 2.4] },
     nod: { y: -0.24, bodyY: -0.14, twice: 0.5 },
@@ -191,6 +196,14 @@ export class Human {
       const K = A.gasp, hold = this._r(K.hold);
       keys.push([0, { expr: K.expr, y: K.headY, by: K.bodyY, br: 1 }, ], [0.05, K.hand ? { hand: 1, pose: 'gasp', hs: K.handHz } : {}], [hold, { hand: 0, hs: 1.4, br: 0 }], [hold + 0.3, { expr: null, y: 0, by: 0 }]);
       dur = hold + 1.0;
+    } else if (A[name] && A[name].pose) {
+      // 型どおりの手の仕草(shh・guts・cheeks・chest など): 表情と首・体を作り、手を上げて、hold 秒たったら下ろす
+      const K = A[name], hold = this._r(K.hold);
+      if (K.vowel) this.vowel = K.vowel;
+      keys.push([0, { expr: K.expr || null, y: K.headY || 0, z: tiltDir * (K.headZ || 0), bz: -tiltDir * (K.bodyZ || 0), by: K.bodyY || 0, br: K.breath || 0, blink: true }],
+        [0.1, K.hand ? { hand: 1, pose: K.pose, ...(K.handHz ? { hs: K.handHz } : {}) } : {}], [0.3, { ...(K.mouth ? { mouth: K.mouth } : {}), ...(K.lid != null ? { lid: K.lid } : {}) }],
+        [hold, { hand: 0, hs: DOWN, br: 0 }], [hold + 0.2, { mouth: 0, lid: 1 }], [hold + 0.35, { expr: null, y: 0, z: 0, bz: 0, by: 0 }]);
+      dur = hold + 1.1;
     } else if (name === 'rubEye') {
       const K = A.rubEye, hold = this._r(K.hold);
       keys.push([0, K.hand ? { hand: 1, pose: 'rub' } : {}], [0.45, { lid: K.lid, y: K.headY, z: K.headZ }], [hold, { hand: 0, hs: DOWN }], [hold + 0.25, { lid: 1, y: 0, z: 0, blink: true }]);
