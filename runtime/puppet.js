@@ -1376,7 +1376,9 @@ export class Puppet {
     // 身振り(手を振る・ピース)がその腕を使っている間は出さない
     // どちらの手で出すかは human.js の handSide(r / l / both。仕草のたびにくじ引き・合図で指定もできる)。左右は同じ角度(腕の計算が左右を裏返す)
     const FX0 = this.rig.armFx;
-    const YP = this.rig.armFx && this.rig.armFx.poses, YC = YP && hu && hu.hand > 0.002 && YP[hu.handPose];
+    const YP = this.rig.armFx && this.rig.armFx.poses, YC0 = YP && hu && hu.hand > 0.002 && YP[hu.handPose];
+    // 両手で出す時だけ変える値(仕草の both { … }。例: 途中の前腕の縮めを増やして、両手がおなかの前で交差しないようにする)
+    const YC = YC0 && hu.handSide === 'both' && YC0.both ? { ...YC0, ...YC0.both } : YC0;
     this._push = null;
     if (YC) for (const sd of hu.handSide === 'both' ? ['r', 'l'] : [hu.handSide || YC.side || 'r']) {
       const P = sd === 'l' ? 'armL_' : 'armR_', u = hu.hand;
