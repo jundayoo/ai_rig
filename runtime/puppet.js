@@ -1528,6 +1528,16 @@ export class Puppet {
         const d = this._trackShift(YC.track, sd), am = smooth(0.4, 0.9, u), J = this.rig.arms[sd];
         if (d && am > 0 && J) {
           if (J.side !== sd) J.side = sd;
+          // 腕は、肩の所の体の動き(体の向き bodyX・呼吸・傾き)に固いまま乗って動く。顔の点の動きからその分を引かないと、体が回った分だけ手が行き過ぎる
+          // (じゅん「あくびでめっちゃ口から手がはずれてる」= 顔を左右 25 度に向けると、手のひらが口から 100〜130px 外れていた)
+          const HL = (this._handL || (this._handL = {}))[sd] || (this._handL[sd] = this.layers.find((l) => l.cfg.arm && l.cfg.arm.seg === 'hand' && l.cfg.arm.side === sd));
+          if (HL) {
+            const S0 = this._frameState(), V0 = S0.v, q = this._deformPoint(J.wrist[0], J.wrist[1], HL.cfg, S0, [0, 0]);
+            const a0 = armPoint(J.wrist[0], J.wrist[1], 'hand', J, { shoulder: V0[P + 'shoulder'], elbow: V0[P + 'elbow'], wrist: V0[P + 'wrist'], short: V0[P + 'short'], lift: V0[P + 'lift'] }, [0, 0]);
+            d[0] -= q[0] - a0[0]; d[1] -= q[1] - a0[1];
+          }
+          // trackOff [x, y](px): 手の行き先を、顔の点からずらす量。x の + = 顔の真ん中へ寄せる向き(右手は画面の右・左手は画面の左)
+          if (YC.trackOff) { d[0] += (sd === 'l' ? -1 : 1) * YC.trackOff[0]; d[1] += YC.trackOff[1]; }
           const ang = { shoulder: out[P + 'shoulder'], elbow: out[P + 'elbow'], wrist: out[P + 'wrist'], short: out[P + 'short'], lift: out[P + 'lift'] };
           const W = (o) => armPoint(J.wrist[0], J.wrist[1], 'hand', J, o, [0, 0]).slice(), w0 = W(ang), tx = w0[0] + d[0] * am, ty = w0[1] + d[1] * am, s0 = ang.shoulder, e0 = ang.elbow;
           // 腕を深く折った姿(肘 −150 度あたり)では、肩と肘が手首をほぼ同じ向きに動かすので、そのまま解くと角度が大きく跳ぶ(目をこする手が口へ行った)。
