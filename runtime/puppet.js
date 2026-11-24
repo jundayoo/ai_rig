@@ -964,6 +964,9 @@ export class Puppet {
     for (let j = 1; j <= N; j++) q[j] = clamp(q[j] + h * v[j], -3 * c.maxPx * j / N, 3 * c.maxPx * j / N);
   }
 
+  // その層が両目をまたいでいるか(目の間の線 eyes.sideSplitX の両側に 10px 以上ある)
+  _twoEyes(L) { const x = this.rig.eyes.sideSplitX, m = L.meta; return m.x < x - 10 && m.x + m.w > x + 10; }
+
   hairState() {
     const o = {};
     for (const n in this.springs) o[n] = this.springs[n].out;
@@ -1023,9 +1026,9 @@ export class Puppet {
     for (const d of list) {
       const L = d.L;
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
-      // 片目だけ閉じた時(目をこする): 両目が 1 枚に入っている絵(幅 200 より広い目の層)は、開いている方の目に合わせて出ているので、閉じた目の側にも つぶれた絵が残る。
+      // 片目だけ閉じた時(目をこする): 両目が 1 枚に入っている絵(目の間をまたぐ層。まつげ・白目・黒目)は、開いている方の目に合わせて出ているので、閉じた目の側にも つぶれた絵が残る。
       // 左右の開きが違う間だけ、目の間で画面を 2 つに切って、側ごとの濃さで 2 回描く(ふだん = 左右同じ時は今までどおり 1 回)
-      const EV = S.v, EC = !this.noEyeSplit && L.cfg.eye && !d.under && L.meta.w > 200 && Math.abs(EV.eyeOpenL - EV.eyeOpenR) > 0.02 ? this.rig.eyes : null;
+      const EV = S.v, EC = !this.noEyeSplit && L.cfg.eye && !d.under && this._twoEyes(L) && Math.abs(EV.eyeOpenL - EV.eyeOpenR) > 0.02 ? this.rig.eyes : null;
       if (EC && a > 0) {
         const ef = (L.cfg.lid && EC.lid && EC.lid.eyeFade) || EC.eyeFade, m = smooth(ef[0], ef[1], Math.max(EV.eyeOpenL, EV.eyeOpenR));
         const sp = this._deformPoint(EC.sideSplitX, EC.lineY, L.cfg, S, [0, 0]), px = Math.round((sp[0] - VW[0]) / VW[2] * this.canvas.width);
@@ -2337,7 +2340,7 @@ export class Puppet {
       // 左右で開き具合が違う時は、レイヤーの中心がある側で決める
       const cx = L.meta.x + L.meta.w / 2;
       const o = cx >= E.sideSplitX ? v.eyeOpenL : v.eyeOpenR;
-      const oo = L.meta.w > 200 ? Math.max(v.eyeOpenL, v.eyeOpenR) : o;
+      const oo = this._twoEyes(L) ? Math.max(v.eyeOpenL, v.eyeOpenR) : o;          // 両目が 1 枚に入っている絵(目の間をまたぐ層)は、開いている方に合わせて出す(側ごとの濃さは render が分けて描く)
       const ef = (c.lid && E.lid.eyeFade) || E.eyeFade;
       a *= smooth(ef[0], ef[1], oo);
     }
