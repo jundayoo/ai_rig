@@ -1148,6 +1148,66 @@
    "h": 165,
    "visible": true,
    "opacity": 1.0
+  },
+  {
+   "name": "hand_tuck-r",
+   "file": "layers/hand_tuck_r.png",
+   "x": 165,
+   "y": 1145,
+   "w": 75,
+   "h": 173,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_tuck-l",
+   "file": "layers/hand_tuck_l.png",
+   "x": 728,
+   "y": 1145,
+   "w": 75,
+   "h": 173,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_edge-r",
+   "file": "layers/hand_edge_r.png",
+   "x": 183,
+   "y": 1147,
+   "w": 42,
+   "h": 169,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_edge-l",
+   "file": "layers/hand_edge_l.png",
+   "x": 743,
+   "y": 1147,
+   "w": 42,
+   "h": 169,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_aim-r",
+   "file": "layers/hand_aim_r.png",
+   "x": 149,
+   "y": 1144,
+   "w": 103,
+   "h": 156,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_aim-l",
+   "file": "layers/hand_aim_l.png",
+   "x": 716,
+   "y": 1144,
+   "w": 103,
+   "h": 156,
+   "visible": true,
+   "opacity": 1.0
   }
  ]
 }

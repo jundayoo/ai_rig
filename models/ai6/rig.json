@@ -1145,6 +1145,54 @@
     "seg": "hand",
     "hand": "fist"
    }
+  },
+  "hand_tuck-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "tuck"
+   }
+  },
+  "hand_tuck-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "tuck"
+   }
+  },
+  "hand_edge-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "edge"
+   }
+  },
+  "hand_edge-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "edge"
+   }
+  },
+  "hand_aim-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "hand",
+    "hand": "aim"
+   }
+  },
+  "hand_aim-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "hand",
+    "hand": "aim"
+   }
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -2048,18 +2096,18 @@
     "rubEye": {
      "hand": 1
     },
-     "shh": {
-      "hand": 1
-     },
-     "guts": {
-      "hand": 1
-     },
-     "cheeks": {
-      "hand": 1
-     },
-     "chest": {
-      "hand": 1
-     }
+    "shh": {
+     "hand": 1
+    },
+    "guts": {
+     "hand": 1
+    },
+    "cheeks": {
+     "hand": 1
+    },
+    "chest": {
+     "hand": 1
+    }
    }
   }
  },
@@ -5204,7 +5252,10 @@
   "hands": [
    "cover",
    "point",
-   "fist"
+   "fist",
+   "tuck",
+   "edge",
+   "aim"
   ],
   "core": {
    "r": 55,
