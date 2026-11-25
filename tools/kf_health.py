@@ -7,7 +7,7 @@
   python3 tools/kf_health.py --models ai4,ai4t            # 体の点検・紐の揺れ・絵の差を見るモデル(省くと models/ の下で body.src.json があるもの)
 
 - この道具自身は標準ライブラリだけで動く。中で、ほかの道具を `uv run ... python tools/kf_xxx.py` で 1 つずつ順に呼ぶ(同時には流さない)
-- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・cubism.json は作り直しても同じ(build で消える設定の点検)・腕の下ろした姿と袖の縁・絵の足りない所の判定の試し・見回り(kf_sweep.py --quick)
+- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・cubism.json は作り直しても同じ(build で消える設定の点検)・腕の下ろした姿と袖の縁・描く順番・手のおさまり・袖先の手・腕のデフォーマ(kf_deform.py check と kf_arms.py deform。armFx のあるモデルごと)・絵の足りない所の判定の試し・見回り(kf_sweep.py --quick)
 - 1 つ失敗しても、残りは最後まで流す。各コマンドは 10 分で時間切れ(外れ扱い)
 - 最後に表を出す。外れが 1 個でもあれば終了コード 1。外れた物は、その道具の出力の最後の 15 行を表の後に出す
 - 前の版との絵の差は「知らせ」だけで、合否にしない
@@ -152,6 +152,22 @@ def check_handcover(m):
     return ("OK" if rc == 0 else "外れ"), last_line(out)[:60], out, False
 
 
+def check_deform(m):
+    """腕のデフォーマの崩れ(kf_deform.py check = 骨のまっすぐさ・網のゆがみ・模様の溶け・継ぎ目・穴・半透明の重なり・長さと太さ・コマごとの飛び)と、
+    肩まわりの崩れ(kf_arms.py deform = 脇の段・肩の上の縁の波・縁取りの階段・袖の網の裏返り)を続けて流す。キャラは環境変数で渡す"""
+    outs, bad, notes = [], False, []
+    for name, cmd in (("kf_arms deform", py("kf_arms.py", "deform")), ("kf_deform", py("kf_deform.py", "check"))):
+        try:
+            q = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT, env={**os.environ, "AI_RIG_MODEL": m})
+            rc, out = q.returncode, (q.stdout or "") + (q.stderr or "")
+        except subprocess.TimeoutExpired:
+            return "外れ", f"{name} が時間切れ", "\n".join(outs), True
+        outs.append(f"[{name}] 終了コード {rc}\n{out}"); bad = bad or rc != 0
+        last = last_line(out); k = re.search(r"外れ \d+ 個(?:(外れた項目: [^)]*))?", last)
+        notes.append(f"{name}: {k.group(0) if k else last[:30]}")
+    return ("外れ" if bad else "OK"), "・".join(notes)[:90], "\n".join(outs), False
+
+
 def check_arms():
     """腕を下ろした姿が元の絵と同じか・袖の縁が荒れていないか(kf_arms.py rest。腕の部品のある既定のモデル)"""
     rc, out, to = run(py("kf_arms.py", "rest"))
@@ -208,7 +224,7 @@ def main():
         items.append(("腕の下ろした姿と袖の縁", check_arms))
     if not a.quick:
         for m in models:
-            if '"armFx"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"描く順番 {m}", lambda m=m: check_layers(m))); items.append((f"手のおさまり {m}", lambda m=m: check_handfit(m))); items.append((f"袖先の手 {m}", lambda m=m: check_handcover(m)))
+            if '"armFx"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"描く順番 {m}", lambda m=m: check_layers(m))); items.append((f"手のおさまり {m}", lambda m=m: check_handfit(m))); items.append((f"袖先の手 {m}", lambda m=m: check_handcover(m))); items.append((f"腕のデフォーマ {m}", lambda m=m: check_deform(m)))
     if not a.quick:
         items.append(("絵の足りない所の判定の試し", check_reveal))
         items.append(("見回り(quick)", lambda: check_sweep(models)))
