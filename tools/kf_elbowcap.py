@@ -7,6 +7,7 @@ import numpy as np
 import kf_arms as K
 
 ap = argparse.ArgumentParser(); ap.add_argument("--r", type=float); ap.add_argument("--feather", type=float, default=1.5); a = ap.parse_args()
+RIG = [70, 105]
 MODEL = K.MODEL
 m = json.loads((MODEL / "model.json").read_text()); rig = json.loads((MODEL / "rig.json").read_text())
 YY, XX = np.mgrid[0:K.HX, 0:K.W].astype(np.float32)
@@ -31,12 +32,23 @@ for s in ("r", "l"):
     up[..., 3] *= np.maximum(np.clip(-se / 1.5 + 0.5, 0, 1), disc)
     # 前腕側の円(肘の線より手前)は、縁を a.feather px かけてぼかして上腕の絵に溶かす(模様がスパッと切れない)。外の輪郭は上腕側の絵が作るので透けない
     fo[..., 3] *= np.maximum(np.clip(se / 1.5 + 0.5, 0, 1), np.clip((r - d) / a.feather, 0, 1))
-    for n, im in ((f"arm_upper-{s}", up), (f"arm_fore-{s}", fo)):
+    # 肘の無地の当て布(arm_elbowcap): 前腕側の円(肘の線より手前)の模様を塗りつぶした絵。前腕と同じ動きで、固い関節へ移る角度(RIG)で 0 → 全部出る。
+    # 下ろした姿・浅い角度では出ない(絵は前のまま)。深く曲げた時、円の中の模様が上腕の模様と食い違う・肘の外へ模様がはみ出すのを隠す
+    capf = ndi.binary_dilation(blue, iterations=3) & (se < 2)
+    ec = arm.copy(); ec[..., :3][capf] = np.median(rgb[dark], axis=0)
+    ec[..., 3] *= np.clip(-se / 1.5 + 1.5, 0, 1) * disc
+    cn = f"arm_elbowcap-{s}"
+    if not any(l["name"] == cn for l in m["layers"]):
+        at = next(i for i, l in enumerate(m["layers"]) if l["name"] == f"arm_fore-{s}") + 1
+        m["layers"].insert(at, {"name": cn, "file": f"layers/arm_elbowcap_{s}.png", "visible": True, "opacity": 1.0})
+    rig["layers"][cn] = json.loads(json.dumps(rig["layers"][f"arm_fore-{s}"])); rig["layers"][cn]["arm"]["rim"] = RIG
+    J.setdefault("blend", {})["rigid"] = RIG
+    for n, im in ((f"arm_upper-{s}", up), (f"arm_fore-{s}", fo), (cn, ec)):
         L = next(l for l in m["layers"] if l["name"] == n)
         L.update(K.crop_save(im, L["file"]))
         print(n, "r =", round(r, 1), L["x"], L["y"], L["w"], L["h"])
     rig["layers"][f"arm_upper-{s}"]["arm"]["rigid"] = "upper"
-    for n in (f"arm_fore-{s}", f"arm_rim-{s}", f"hand_sleevecuff-{s}"):
+    for n in (f"arm_fore-{s}", f"arm_rim-{s}", f"hand_sleevecuff-{s}", cn):
         if n in rig["layers"]: rig["layers"][n]["arm"]["rigid"] = "fore"
 (MODEL / "model.json").write_text(json.dumps(m, ensure_ascii=False, indent=1) + "\n")
 (MODEL / "rig.json").write_text(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")

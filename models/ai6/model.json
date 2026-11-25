@@ -138,6 +138,16 @@
    "opacity": 1.0
   },
   {
+   "name": "arm_elbowcap-r",
+   "file": "layers/arm_elbowcap_r.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 191,
+   "y": 787,
+   "w": 134,
+   "h": 81
+  },
+  {
    "name": "arm_rim-r",
    "file": "layers/arm_rim_r.png",
    "x": 138,
@@ -156,6 +166,16 @@
    "h": 394,
    "visible": true,
    "opacity": 1.0
+  },
+  {
+   "name": "arm_elbowcap-l",
+   "file": "layers/arm_elbowcap_l.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 644,
+   "y": 788,
+   "w": 131,
+   "h": 80
   },
   {
    "name": "arm_rim-l",

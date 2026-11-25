@@ -1223,6 +1223,32 @@
     "over": true,
     "rigid": "fore"
    }
+  },
+  "arm_elbowcap-r": {
+   "role": "body",
+   "arm": {
+    "side": "r",
+    "seg": "sleeve",
+    "rigid": "fore",
+    "rim": [
+     70,
+     105
+    ]
+   },
+   "cell": 8
+  },
+  "arm_elbowcap-l": {
+   "role": "body",
+   "arm": {
+    "side": "l",
+    "seg": "sleeve",
+    "rigid": "fore",
+    "rim": [
+     70,
+     105
+    ]
+   },
+   "cell": 8
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -2722,7 +2748,11 @@
       125
      ],
      "rise": 15
-    }
+    },
+    "rigid": [
+     70,
+     105
+    ]
    },
    "bend": {
     "angle": [
@@ -3667,7 +3697,11 @@
       125
      ],
      "rise": 15
-    }
+    },
+    "rigid": [
+     70,
+     105
+    ]
    },
    "bend": {
     "angle": [
