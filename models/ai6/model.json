@@ -20,10 +20,10 @@
   {
    "name": "arm_upper-r",
    "file": "layers/arm_upper_r.png",
-   "x": 189,
+   "x": 191,
    "y": 418,
-   "w": 268,
-   "h": 458,
+   "w": 266,
+   "h": 505,
    "visible": true,
    "opacity": 1.0
   },
@@ -32,8 +32,8 @@
    "file": "layers/arm_upper_l.png",
    "x": 511,
    "y": 418,
-   "w": 266,
-   "h": 459,
+   "w": 265,
+   "h": 504,
    "visible": true,
    "opacity": 1.0
   },
@@ -131,9 +131,9 @@
    "name": "arm_fore-r",
    "file": "layers/arm_fore_r.png",
    "x": 137,
-   "y": 844,
-   "w": 178,
-   "h": 339,
+   "y": 788,
+   "w": 187,
+   "h": 395,
    "visible": true,
    "opacity": 1.0
   },
@@ -150,10 +150,10 @@
   {
    "name": "arm_fore-l",
    "file": "layers/arm_fore_l.png",
-   "x": 652,
-   "y": 844,
-   "w": 174,
-   "h": 339,
+   "x": 644,
+   "y": 789,
+   "w": 182,
+   "h": 394,
    "visible": true,
    "opacity": 1.0
   },
