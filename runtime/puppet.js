@@ -461,6 +461,11 @@ export class Puppet {
     const V = this.rig.visemes, sh = V.shapes[key], n = this.visNat[sh.layer];
     return [n[0] * sh.width, n[1] * clamp(open / sh.ref, V.squash[0], V.squash[1])];
   }
+  // しゃべっている重み: mouthOpen を外から入れている間(声・マイク・スライダー)は 1 へ速く、離したら 0 へゆっくり戻る(間の無音で、表情の口へ跳ね戻らない)
+  _talkStep(dt) {
+    const on = 'mouthOpen' in this.manual;
+    this.talkW += ((on ? 1 : 0) - this.talkW) * (1 - Math.exp(-dt / (on ? 0.04 : 0.25)));
+  }
   _mouthStep(dt) {
     const V = this.rig.visemes, C = V && V.smooth;
     if (!C || C.on === false) { this.mouthS = null; return; }
@@ -754,6 +759,7 @@ export class Puppet {
     this._exprSnap();
     this.lid = { o: 1, v: 0, from: 1 };          // まぶたの開き(開く時の跳ねのばね)
     this.mouthS = null;                            // 口の形のなめらかな切り替え(visemes.smooth)の状態
+    this.talkW = 0;                                // しゃべっている重み 0〜1(mouthOpen が外から入っている間 1。丸い口の表情が口パクに勝たないように。_talkStep)
     this.pupilLag = { x: 0, y: 0, vx: 0, vy: 0 };   // 瞳孔・ハイライトの遅れ(目標からのずれ px)
     this.hlLag = { x: 0, y: 0, vx: 0, vy: 0 };      // ハイライトの層の遅れ(瞳孔とは別のばね。irisFx.hl)
   }
@@ -791,6 +797,7 @@ export class Puppet {
     this.time += dt;
     this._exprStep(dt);
     this._pupilStep(dt);
+    this._talkStep(dt);
     this._mouthStep(dt);
     for (const name in this.springs) {
       const s = this.springs[name], c = s.cfg;
@@ -1658,9 +1665,8 @@ export class Puppet {
       let curve = base, hw0 = P.line.hw, cx = P.cx, holes = null;
       const FM = this.mpForms;
       if (FM && this.exprW) for (const n in FM) {
-        const w = this._ew(n, 'mouth');
+        const F = FM[n], w = this._ew(n, 'mouth') * (F.hole ? 1 - this.talkW : 1);      // 穴の口(丸い口)の表情は、しゃべっている間は口パクに譲る(穴の形が固定で口が動かなくなる)。線の口(への字など)はそのまま喋れる
         if (w < 1e-4) continue;
-        const F = FM[n];
         if (curve === base) curve = base.slice();
         for (let i = 0; i < curve.length; i++) curve[i] += w * (F.curve[i] - base[i]);
         hw0 += w * (F.hw - P.line.hw); cx += w * (F.cx - P.cx);
