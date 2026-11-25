@@ -140,7 +140,9 @@ export function armPoint(x, y, seg, J, ang, out) {
   if (soft) {
     const B = J.blend, ux = J.elbow[0] - J.shoulder[0], uy = J.elbow[1] - J.shoulder[1], ul = Math.hypot(ux, uy);
     // ang.rigid(試作: 円の関節。レイヤーの arm.rigid = 'upper' | 'fore'): 肘では固く回す(上腕側の絵は回らない・前腕側の絵は全部回る)。絵は肘の点を中心の円で互いに重なる
-    we = cloth ? 0 : ang.rigid ? (ang.rigid === 'fore' ? 1 : 0) : sstep(-B.elbow, B.elbow, af * Math.sqrt(f2));          // 袖(cloth)は肘では曲がらない
+    we = cloth ? 0 : sstep(-B.elbow, B.elbow, af * Math.sqrt(f2));          // 袖(cloth)は肘では曲がらない
+    // 浅い角度はやわらかい曲げ方のまま(じゅん 2026-11-25「45は前の方が全然きれい」)。B.rigid [a0, a1](度)の間で、固い関節へ移る(深く曲げても袖と模様が溶けない)
+    if (ang.rigid && !cloth) { const R = B.rigid || [50, 95], k = sstep(R[0], R[1], Math.abs(ang.elbow)); we += ((ang.rigid === 'fore' ? 1 : 0) - we) * k; }
     // 素肌の腕(limb)は肩で全部回る(付け根は袖と胴の下に隠れる)。袖は付け根の線からの深さ。線が無い長袖は、腕の軸に沿った位置で決める
     ws = limb ? 1 : J.seam ? wseam : B.fan ? fanWeight(x - J.shoulder[0], y - J.shoulder[1], J, ang.shoulder, s) : sstep(-B.shoulder, B.shoulder, ((p[0] - J.shoulder[0]) * ux + (p[1] - J.shoulder[1]) * uy) / ul);
   }
@@ -155,7 +157,7 @@ export function armPoint(x, y, seg, J, ang, out) {
   if (J.bend) { const e = Math.abs(ang.elbow); sh = Math.min(0.85, sh + at(J.bend.angle, J.bend.short, e)); lf = Math.min(0.7, lf + at(J.bend.angle, J.bend.lift, e)); }
   const gx = J.elbow[0] - J.shoulder[0], gy = J.elbow[1] - J.shoulder[1];                         // 上腕の軸(肩 → 肘)
   const au = seg === 'hand' ? 1 : Math.min(1, Math.max(0, ((p[0] - J.shoulder[0]) * gx + (p[1] - J.shoulder[1]) * gy) / (gx * gx + gy * gy)));
-  if (sh && seg !== 'upper' && ang.rigid !== 'upper') {
+  if (sh && seg !== 'upper') {
     const a = seg === 'hand' ? 1 : soft ? Math.max(0, af) : af;
     p[0] -= sh * a * fx; p[1] -= sh * a * fy;
   }

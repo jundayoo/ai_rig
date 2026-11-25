@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import kf_arms as K
 
-ap = argparse.ArgumentParser(); ap.add_argument("--r", type=float); ap.add_argument("--feather", type=float, default=14); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument("--r", type=float); ap.add_argument("--feather", type=float, default=1.5); a = ap.parse_args()
 MODEL = K.MODEL
 m = json.loads((MODEL / "model.json").read_text()); rig = json.loads((MODEL / "rig.json").read_text())
 YY, XX = np.mgrid[0:K.HX, 0:K.W].astype(np.float32)

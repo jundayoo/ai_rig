@@ -32,8 +32,8 @@
    "file": "layers/arm_upper_l.png",
    "x": 511,
    "y": 418,
-   "w": 265,
-   "h": 504,
+   "w": 266,
+   "h": 505,
    "visible": true,
    "opacity": 1.0
   },
@@ -150,10 +150,10 @@
   {
    "name": "arm_fore-l",
    "file": "layers/arm_fore_l.png",
-   "x": 645,
-   "y": 790,
-   "w": 181,
-   "h": 393,
+   "x": 644,
+   "y": 789,
+   "w": 182,
+   "h": 394,
    "visible": true,
    "opacity": 1.0
   },
