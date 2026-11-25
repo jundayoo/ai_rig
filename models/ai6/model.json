@@ -142,10 +142,10 @@
    "file": "layers/arm_elbowcap_r.png",
    "visible": true,
    "opacity": 1.0,
-   "x": 191,
-   "y": 787,
-   "w": 134,
-   "h": 81
+   "x": 190,
+   "y": 785,
+   "w": 136,
+   "h": 83
   },
   {
    "name": "arm_rim-r",
@@ -172,10 +172,10 @@
    "file": "layers/arm_elbowcap_l.png",
    "visible": true,
    "opacity": 1.0,
-   "x": 644,
-   "y": 788,
-   "w": 131,
-   "h": 80
+   "x": 643,
+   "y": 786,
+   "w": 132,
+   "h": 82
   },
   {
    "name": "arm_rim-l",

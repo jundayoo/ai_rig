@@ -36,12 +36,12 @@ for s in ("r", "l"):
     # 下ろした姿・浅い角度では出ない(絵は前のまま)。深く曲げた時、円の中の模様が上腕の模様と食い違う・肘の外へ模様がはみ出すのを隠す
     capf = ndi.binary_dilation(blue, iterations=3) & (se < 2)
     ec = arm.copy(); ec[..., :3][capf] = np.median(rgb[dark], axis=0)
-    ec[..., 3] *= np.clip(-se / 1.5 + 1.5, 0, 1) * disc
+    ec[..., 3] *= np.clip(-se / 1.5 + 1.5, 0, 1) * np.clip((r + 1.5 - d) / 1.5 + 0.5, 0, 1)        # 前腕側の円より 1.5px 広く(縁から下の模様がのぞかない)
     cn = f"arm_elbowcap-{s}"
     if not any(l["name"] == cn for l in m["layers"]):
         at = next(i for i, l in enumerate(m["layers"]) if l["name"] == f"arm_fore-{s}") + 1
         m["layers"].insert(at, {"name": cn, "file": f"layers/arm_elbowcap_{s}.png", "visible": True, "opacity": 1.0})
-    rig["layers"][cn] = json.loads(json.dumps(rig["layers"][f"arm_fore-{s}"])); rig["layers"][cn]["arm"]["rim"] = RIG
+    rig["layers"][cn] = json.loads(json.dumps(rig["layers"][f"arm_fore-{s}"])); rig["layers"][cn]["arm"]["rim"] = [RIG[0], RIG[0] + 15]        # 移り始めの 15 度で出し切る(半透明の模様が長く見えない)
     J.setdefault("blend", {})["rigid"] = RIG
     for n, im in ((f"arm_upper-{s}", up), (f"arm_fore-{s}", fo), (cn, ec)):
         L = next(l for l in m["layers"] if l["name"] == n)
