@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import kf_arms as K
 
-ap = argparse.ArgumentParser(); ap.add_argument("--r", type=float); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument("--r", type=float); ap.add_argument("--feather", type=float, default=14); a = ap.parse_args()
 MODEL = K.MODEL
 m = json.loads((MODEL / "model.json").read_text()); rig = json.loads((MODEL / "rig.json").read_text())
 YY, XX = np.mgrid[0:K.HX, 0:K.W].astype(np.float32)
@@ -20,8 +20,17 @@ for s in ("r", "l"):
     r = a.r or float(d[line].max()) + 4
     disc = np.clip((r - d) / 1.5 + 0.5, 0, 1)
     up, fo = arm.copy(), arm.copy()
+    # 上腕側の円の先(肘の線より先): 青い模様を布の色で塗りつぶす。下ろした姿では前腕側の絵の下に隠れ、曲げた時に肘の外へ出る丸みが無地になる(模様がはみ出さない)
+    import scipy.ndimage as ndi
+    rgb = arm[..., :3]
+    blue = (rgb[..., 2] > 110) & (rgb[..., 2] - rgb[..., 0] > 40)
+    dark = (arm[..., 3] > 250) & (rgb.max(-1) < 90) & (d < r + 20)
+    cap = ndi.binary_dilation(blue, iterations=3) & (se > 0)
+    k = np.clip(se / 6, 0, 1)[..., None] * cap[..., None]
+    up[..., :3] = rgb * (1 - k) + np.median(rgb[dark], axis=0) * k
     up[..., 3] *= np.maximum(np.clip(-se / 1.5 + 0.5, 0, 1), disc)
-    fo[..., 3] *= np.maximum(np.clip(se / 1.5 + 0.5, 0, 1), disc)
+    # 前腕側の円(肘の線より手前)は、縁を a.feather px かけてぼかして上腕の絵に溶かす(模様がスパッと切れない)。外の輪郭は上腕側の絵が作るので透けない
+    fo[..., 3] *= np.maximum(np.clip(se / 1.5 + 0.5, 0, 1), np.clip((r - d) / a.feather, 0, 1))
     for n, im in ((f"arm_upper-{s}", up), (f"arm_fore-{s}", fo)):
         L = next(l for l in m["layers"] if l["name"] == n)
         L.update(K.crop_save(im, L["file"]))

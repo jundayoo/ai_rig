@@ -20,10 +20,10 @@
   {
    "name": "arm_upper-r",
    "file": "layers/arm_upper_r.png",
-   "x": 191,
+   "x": 190,
    "y": 418,
-   "w": 266,
-   "h": 505,
+   "w": 267,
+   "h": 506,
    "visible": true,
    "opacity": 1.0
   },
@@ -150,10 +150,10 @@
   {
    "name": "arm_fore-l",
    "file": "layers/arm_fore_l.png",
-   "x": 644,
-   "y": 789,
-   "w": 182,
-   "h": 394,
+   "x": 645,
+   "y": 790,
+   "w": 181,
+   "h": 393,
    "visible": true,
    "opacity": 1.0
   },
