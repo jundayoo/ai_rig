@@ -135,6 +135,27 @@ export class Human {
   // 仕草を今すぐ 1 回出す(画面のボタン・外からの合図)。名前 = tilt / nod / think / sigh / yawn / smile
   play(name, side, pose) { if (name in this.c.acts.list) { this._force = name; this._forceSide = side === 'r' || side === 'l' || side === 'both' ? side : null; this._forcePose = pose || null; } }          // pose = 腕の姿の名前を指定(目をこする の 4 通りなど。省くとくじ引き)
 
+  // 仕草を「合図が来るまで」続ける(考える顔のみ。他の名前は 1 回出すだけ)。同じ名前で呼び直しても何もしない(やり直さない)。
+  // 別の名前で呼ぶと、今のを release してから(終わってから)新しいのを始める。入る → 保つ(視線はゆっくり流れ続ける)→ release で出る
+  hold(name, side, pose) {
+    if (!(name in this.c.acts.list)) return;
+    if (name !== 'think') { this.play(name, side, pose); return; }
+    if (this.holdName === name) return;
+    if (this.holdName) { this._releaseHold(); this._holdPending = [name, side, pose]; return; }
+    this._holdPending = null; this.holdName = name; this._forceHold = true; this.play(name, side, pose);
+  }
+  // 保っている仕草を終える: 今の姿勢から、戻る + 小さくうなずく(跳ばない。入る途中でも、その位置から出る)。何も保っていなければ何もしない
+  release() { this._holdPending = null; this._releaseHold(); }
+  _releaseHold() {
+    if (!this.holdName) return;
+    if (this._forceHold && !this.actHold) { this._force = null; this._forceHold = false; this.holdName = null; return; }          // まだ始まっていない
+    if (!this.actHold) return;
+    const K = this.c.acts.think, r = this.lastT - this.actT0, keys = [[r, { mouth: 0 }]];
+    if (K.hand) keys[0][1].hand = 0, keys[0][1].hs = DOWN;
+    keys.push([r + 0.15, { g: [0, 0], z: 0, y: 0, x: 0, bz: 0, bx: 0, by: 0 }], [r + 0.5, { y: K.nod, by: -0.12 }], [r + 0.7, { y: 0, by: 0 }]);
+    this.actKeys = keys; this.actI = 0; this.actDur = r + 1.45; this.actHold = false; this.holdName = null;
+  }
+
   _startAct(t, forced) {
     const A = this.c.acts, L = A.list;
     let sum = 0; for (const k in L) sum += L[k];
@@ -154,6 +175,7 @@ export class Human {
       this.actDef = def; this.actTa = -1; this.actName = name; this.actKeys = []; this.actT0 = t; this.actDur = def.dur ?? end + 0.3; this.actI = 0;
       return;
     }
+    const hold0 = !!(forced && this._forceHold && forced === 'think'); this._forceHold = false; this.actHold = hold0; this.holdDrift = null;
     const keys = [];          // [秒, { z / y / by: 目標 }] か [秒, { expr }]・[秒, { blink: true }]
     let dur = 1;
     const tiltDir = this.poseT.az > 0 ? -1 : 1;          // 今の姿勢と反対へかしげる
@@ -177,12 +199,17 @@ export class Human {
     }
     else if (name === 'think') {
       const K = A.think, hold = this._r(K.hold), sx = this.rand() < 0.5 ? -1 : 1;
+      this.holdSx = sx;
       this.vowel = K.vowel; this.recK = K.recenter;          // 考えている間は、首がついて来ても目は斜め上に残す
-      if (K.hand) keys.push([0.25, { hand: 1, pose: 'think' }], [hold - 0.25, { hand: 0, hs: DOWN }]);
-      keys.push([0, { g: [sx * K.gaze[0], K.gaze[1]], z: -sx * K.z, y: K.headY, x: sx * K.headX, bz: -sx * K.bodyZ, bx: sx * K.bodyX, by: K.bodyY }], [0.3, { mouth: K.mouth }],
-        [hold * (0.45 + 0.2 * this.rand()), { g: [sx * K.gaze[0] * 0.55, K.gaze[1] * 1.1] }],
-        [hold - 0.15, { mouth: 0 }], [hold, { g: [0, 0], z: 0, y: 0, x: 0, bz: 0, bx: 0, by: 0 }], [hold + 0.35, { y: K.nod, by: -0.12 }], [hold + 0.55, { y: 0, by: 0 }]);
-      dur = hold + 1.3;
+      if (K.hand) keys.push([0.25, { hand: 1, pose: 'think' }]);
+      if (K.hand && !hold0) keys.push([hold - 0.25, { hand: 0, hs: DOWN }]);
+      keys.push([0, { g: [sx * K.gaze[0], K.gaze[1]], z: -sx * K.z, y: K.headY, x: sx * K.headX, bz: -sx * K.bodyZ, bx: sx * K.bodyX, by: K.bodyY }], [0.3, { mouth: K.mouth }]);
+      if (hold0) dur = 1e9;          // 保つ: 出る(release)まで。視線の流れは step が続ける
+      else {
+        keys.push([hold * (0.45 + 0.2 * this.rand()), { g: [sx * K.gaze[0] * 0.55, K.gaze[1] * 1.1] }],
+          [hold - 0.15, { mouth: 0 }], [hold, { g: [0, 0], z: 0, y: 0, x: 0, bz: 0, bx: 0, by: 0 }], [hold + 0.35, { y: K.nod, by: -0.12 }], [hold + 0.55, { y: 0, by: 0 }]);
+        dur = hold + 1.3;
+      }
     } else if (name === 'shy') {
       const K = A.shy, hold = this._r(K.hold);
       keys.push([0, { expr: K.expr, y: K.headY, z: tiltDir * K.headZ, bz: -tiltDir * K.bodyZ, blink: true }], [0.1, K.hand ? { hand: 1, pose: 'shy' } : {}], [hold, { hand: 0, hs: DOWN }], [hold + 0.35, { expr: null, y: 0, z: 0, bz: 0 }]);
@@ -231,9 +258,11 @@ export class Human {
   _endAct(t) {
     if (this.actName === 'yawn' && !this.actDef && this.c.acts.yawn.rub && !this._force && this.rand() < this.c.acts.yawn.rub) this._force = 'rubEye';          // あくびの後に目をこする
     const hadG = this.actG; this.actG = false; this._forced = false;
+    this.actHold = false; if (!this._force) { this.holdName = null; this._forceHold = false; }          // 次の合図(hold)が待っている時は、その印を消さない
     this.actName = null; this.actKeys = null; this.actDef = null; this._cu = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = this.actT.hand = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
     if (hadG && (this.g[0] || this.g[1])) this._shift(t, 0, 0, 'cam');
     this.aNext = t + this._r(this.c.acts.every);
+    if (this._holdPending) { const [n, sd, pz] = this._holdPending; this._holdPending = null; this.hold(n, sd, pz); }
   }
 
   // 視線の的を変える(よそ見へ・こちらへ)。量に応じてまばたき、首の的は少し遅れて入る
@@ -249,6 +278,7 @@ export class Human {
   }
 
   step(dt, t, o = {}) {
+    this.lastT = t;
     // busy = マウス追従の間(仕草とよそ見を休む)。ただし合図(play)で出した仕草は、追従の間でも最後までやる(ボタンを押しに行くマウスで消えない)
     if (this._force && o.busy) { if (this.actName) this._endAct(t); this._startAct(t, this._force); this._force = null; this._forced = true; }
     const C = this.c, G = C.gaze, busy = !!o.busy && !this._forced;
@@ -309,7 +339,17 @@ export class Human {
         for (const b of D.blinks || []) if (b > this.actTa && b <= ta) this._blink = true;
         this.actTa = ta;
       }
-      if (this.gNext < this.actT0 + this.actDur + 0.5) this.gNext = this.actT0 + this.actDur + 0.5;
+      if (this.actHold && this.actI >= this.actKeys.length) {          // 保っている間: 視線をときどきゆっくり流す(止まって見えない)
+        const K = this.c.acts.think;
+        if (this.holdDrift == null) this.holdDrift = t + this._r([1.6, 2.6]);
+        else if (t >= this.holdDrift) {
+          const sx = this.holdSx; this.actG = true;
+          this._shift(t, sx * K.gaze[0] * (0.55 + 0.45 * this.rand()), K.gaze[1] * (0.9 + 0.2 * this.rand()), 'cam');
+          this.holdDrift = t + this._r([1.6, 2.6]);
+        }
+      }
+      const actEnd = this.actHold ? t : this.actT0 + this.actDur;
+      if (this.gNext < actEnd + 0.5) this.gNext = actEnd + 0.5;
       if (ta >= this.actDur) this._endAct(t);
     }
     follow(this.actS.x, this.actT.x, 1.3, 0.85, dt);

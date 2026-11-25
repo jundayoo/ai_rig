@@ -355,3 +355,57 @@ test('手の仕草: 仕草ごとの姿の名前と、hand = 0 では上がらな
     assert.equal(m0, 0, name);
   }
 });
+
+// ---- 仕草を続ける(holdAct / releaseAct。考える顔)----
+function holdRun(plan, sec = 14, seed = 7) {
+  const h = new Human({}, rng(seed)), rows = [];
+  for (let i = 0, t = 0; t < sec; i++, t = i * DT) {
+    plan(h, t);
+    const o = h.step(DT, t, { busy: false });
+    rows.push({ t, headX: o.headX, headY: o.headY, headZ: o.headZ, eyeX: o.eyeX, eyeY: o.eyeY, bodyY: o.bodyY, mouth: o.mouth, act: h.actName, hold: h.actHold });
+  }
+  return rows;
+}
+const ev = (list) => (h, t) => { for (const [at, f] of list) if (Math.abs(t - at) < DT / 2) f(h); };
+const maxJump = (rows, k, a, b) => { let m = 0; for (let i = 1; i < rows.length; i++) if (rows[i].t >= a && rows[i].t <= b) m = Math.max(m, Math.abs(rows[i][k] - rows[i - 1][k])); return m; };
+
+test('holdAct: 保っている間は出るまで続く・同じ名前の呼び直しでやり直さない', () => {
+  let n = 0;
+  const rows = holdRun(ev([[1, (h) => h.hold('think')], [3, (h) => h.hold('think')], [5, (h) => { h.hold('think'); n++; }], [10, (h) => h.release()]]), 14);
+  assert.ok(rows.filter((r) => r.t > 2 && r.t < 9.9).every((r) => r.act === 'think' && r.hold), '保っている間は think のまま');
+  const a = rows.find((r) => Math.abs(r.t - 2.9) < DT), b = rows.find((r) => Math.abs(r.t - 3.2) < DT);
+  assert.ok(Math.abs(b.eyeY - a.eyeY) < 0.3 && Math.abs(b.headZ - a.headZ) < 0.05, '呼び直しで跳ばない(やり直し = 一度正面へ戻る、が起きない)');
+  const mid = rows.filter((r) => r.t > 4 && r.t < 9.9);
+  assert.ok(Math.abs(mid[mid.length - 1].headZ) > 0.1, '保っている間はかしげたまま');
+});
+
+test('releaseAct: 正面へ戻り、値は跳ばない(首・目の 1 コマの動きが小さい)', () => {
+  const rows = holdRun(ev([[1, (h) => h.hold('think')], [9, (h) => h.release()]]), 16);
+  const end = rows[rows.length - 1];
+  assert.equal(end.act, null);
+  assert.ok(Math.abs(end.headZ) < 0.25 && Math.abs(end.eyeY) < 0.3, `戻った headZ ${end.headZ} eyeY ${end.eyeY}`);
+  for (const k of ['headX', 'headY', 'headZ']) assert.ok(maxJump(rows, k, 8.9, 12) < 0.08, `${k} jump ${maxJump(rows, k, 8.9, 12)}`);
+  // 目は、今までの think の終わりと同じ素早い跳び(eyeTau 0.035 秒。今までの最大 0.44/コマ)を超えない
+  assert.ok(maxJump(rows, 'eyeY', 8.9, 12) < 0.44 && maxJump(rows, 'eyeX', 8.9, 12) < 0.34);
+});
+
+test('releaseAct: 入る途中でも、その位置から出る(跳ばない)。何も保っていない時は何もしない', () => {
+  const rows = holdRun(ev([[0.5, (h) => h.hold('think')], [1.2, (h) => h.release()], [0.2, (h) => h.release()]]), 8);
+  for (const k of ['headX', 'headY', 'headZ']) assert.ok(maxJump(rows, k, 1.1, 6) < 0.08, `${k} jump`);
+  assert.ok(maxJump(rows, 'eyeY', 1.1, 6) < 0.44);
+  assert.equal(rows[rows.length - 1].act, null);
+  const none = holdRun(ev([[2, (h) => h.release()]]), 4);
+  assert.ok(none.every((r) => r.act !== 'think'));
+});
+
+test('holdAct: 保っている間、視線はゆっくり流れ続ける(止まって見えない)', () => {
+  const rows = holdRun(ev([[1, (h) => h.hold('think')]]), 16).filter((r) => r.t > 4);
+  const ys = rows.map((r) => r.eyeY), xs = rows.map((r) => r.eyeX);
+  assert.ok(Math.max(...xs) - Math.min(...xs) > 0.05 || Math.max(...ys) - Math.min(...ys) > 0.05);
+});
+
+test('holdAct: 別の名前なら今のを終えてから始める', () => {
+  const rows = holdRun(ev([[1, (h) => h.hold('think')], [5, (h) => h.hold('nod')]]), 12);
+  assert.ok(rows.some((r) => r.t > 5.2 && r.act === 'nod'), 'nod が出る');
+  assert.ok(!rows.some((r) => r.t > 8 && r.hold));
+});
