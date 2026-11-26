@@ -130,12 +130,12 @@ test('拍手: 左右同じ値・両端は下ろした姿・3D の手で手のひ
       const w = armPoint(Jn.wrist[0], Jn.wrist[1], 'hand', Jn, { shoulder: v[P + 'shoulder'], elbow: v[P + 'elbow'], wrist: v[P + 'wrist'], short: v[P + 'short'], lift: v[P + 'lift'] }, [0, 0]);
       assert.ok(sd === 'r' ? w[0] < mid - 15 : w[0] > mid + 15, `t=${t.toFixed(2)} ${sd}: 手首 x ${w[0].toFixed(0)}`);
     }
-    // 上げている間(up 〜 release)は、指をそろえた 3D の手で、手のひらが内向きの真横の前後(向き −0.5 ± 0.1。1.5 と同じ)
+    // 上げている間(up 〜 release)は、指をそろえた 3D の手で、手のひらが内向き・少しこちら向きの斜め(向き −0.45〜−0.25。1.55〜1.75 と同じ。真横 −0.5 では合わせない = 手が細く見える)
     if (t >= G.up && t <= G.release) {
       assert.equal(v.armR_h3d, flat);
       const p = ((v.armR_palm + 1) % 2 + 2) % 2 - 1;
-      assert.ok(Math.abs(p - -0.5) <= 0.1, `t=${t.toFixed(2)}: 向き ${p}`);
-      if (p < -0.5) shut++;
+      assert.ok(p >= -0.45 && p <= -0.25, `t=${t.toFixed(2)}: 向き ${p}`);
+      if (p < -0.33) shut++;
     }
   }
   assert.ok(shut > 0);

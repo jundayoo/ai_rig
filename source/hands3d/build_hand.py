@@ -48,7 +48,11 @@ CUT_Y = 3.0              # 手首を切る y(見本の手首の上の端)
 WRIST_ROW = 12           # この行の幅で手首を上へ伸ばす
 LINE_OUT = 1.05          # 輪郭線は形の外に付くので、そのぶん形を内側へ(px)
 YSCALE = 0.86            # 厚み(輪郭までの距離に掛ける)
-RMAX_PALM, RMAX_WRIST = 10.5, 13.0
+RMAX_PALM, RMAX_WRIST = 10.5, 13.0     # 2 回目までの厚み(半分の厚み px の上限)。今は下の THICK を使う
+# 厚み(じゅん「なんでこんな細くなるの?」2026-11-27 = 真横の手が約 22px・手のひらの幅の 18% しか無かった → 手のひらで 35px 前後 = 幅の 28〜30% へ)。
+# 半分の厚み(px)の上限を場所で変える: 手首 WRIST・手のひらの付け根(y HEEL_Y)で HEEL・指の付け根(y KNUCKLE_Y)で KNUCKLE・親指の付け根(母指球。THENAR の所)は + THENAR_UP。
+# 指は輪郭までの距離で決まる(= 今の細さのまま)。正面の輪郭は変わらない(厚みは奥行きだけ)
+THICK = dict(WRIST=16.0, HEEL=20.5, KNUCKLE=15.5, HEEL_Y=45.0, KNUCKLE_Y=112.0, THENAR=(74.0, 62.0), THENAR_R=22.0, THENAR_UP=2.5)
 VOXEL = 0.75 * U
 SMOOTH_ITERS = 8
 SDF_BLUR = 1.6            # 輪郭の階段をならす幅(px)
@@ -134,9 +138,12 @@ def sphere_mesh(dt):
     cs, rs = [], []
     for yy in range(H):
         y = yy - PAD + 0.5
+        T = THICK
         k = min(1.0, max(0.0, (y - 25) / 20.0))
-        rmax = RMAX_WRIST + (RMAX_PALM - RMAX_WRIST) * k
+        kk = min(1.0, max(0.0, (y - T["HEEL_Y"]) / (T["KNUCKLE_Y"] - T["HEEL_Y"])))
+        row = T["WRIST"] + (T["HEEL"] + (T["KNUCKLE"] - T["HEEL"]) * kk - T["WRIST"]) * k
         for xx in range(W):
+            rmax = row + T["THENAR_UP"] * math.exp(-0.5 * (((xx + 0.5 - T["THENAR"][0]) ** 2 + (y - T["THENAR"][1]) ** 2) / T["THENAR_R"] ** 2))
             d = dt[yy, xx]
             if d <= 0:
                 continue

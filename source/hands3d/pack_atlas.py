@@ -142,6 +142,18 @@ def check(model, meta):
         "wrist_in_ref_px": [ox, oy],
         "rig_hand3d_wrist_r": [lay["x"] + ox, lay["y"] + oy],
     }
+    # 真横(向き ±0.5)の厚み: 手首の切り口から下へ(見本の y と同じ数え方)の行の幅(等倍の px)と、手のひら正面の同じ行の幅に対する割合
+    def side_width(shape, ang, y):
+        Sx = meta["shapes"][shape]
+        f = min(Sx["frames"], key=lambda q: abs(q[0] - ang))
+        im = np.array(Image.open(os.path.join(ROOT, "models", model, "hand3d", Sx["file"])).convert("RGBA").crop((f[1], f[2], f[1] + f[3], f[2] + f[4])))
+        r = int(round(f[6] + (y - oy) * sc))
+        return round(float((im[max(0, min(im.shape[0] - 1, r)), :, 3] > 128).sum()) / sc, 1)
+    rep["thickness_px"] = {"how": "真横(向き −0.5 / +0.5)の絵の、その行の幅(等倍の px。線込み)。pct = 手のひら正面(向き 0)の y80 の幅に対する %",
+                           **{sh: {f"y{y}": [side_width(sh, -0.5, y), side_width(sh, 0.5, y)] for y in (12, 50, 65, 80, 100, 150)} for sh in ("open", "flat")}}
+    front = side_width("open", 0.0, 80)
+    rep["thickness_px"]["palm_front_width_y80"] = front
+    rep["thickness_px"]["pct_of_palm_width"] = {f"y{y}": round(100 * max(rep["thickness_px"]["open"][f"y{y}"]) / front, 1) for y in (50, 65, 80, 100)}
     for k, v in rep["color"].items():
         v["diff"] = [v["ours"][i] - v["ref"][i] for i in range(3)]
     qa = os.path.join(ROOT, "docs", "qa", "hand3d")

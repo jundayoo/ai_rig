@@ -7,7 +7,7 @@
  "fine": {"steps": 96, "range": [0.375, 0.625]},
  "shapes": {
   "open": {},
-  "flat": {"thumb": 0.2, "index": 0.1, "middle": 0.1, "ring": 0.12, "pinky": 0.16, "spread": 0.0, "thumbIn": 0.0},
+  "flat": {"thumb": 0.3, "index": 0.1, "middle": 0.1, "ring": 0.12, "pinky": 0.16, "spread": 0.0, "thumbIn": 0.5},
   "relax": {"thumb": 0.2, "index": 0.2, "middle": 0.27, "ring": 0.33, "pinky": 0.38},
   "fist": {"thumb": 1.0, "index": 1.0, "middle": 1.0, "ring": 1.0, "pinky": 1.0}
  }
