@@ -1,0 +1,13 @@
+Create a SET of 3 images using ONLY your built-in image_gen tool, one image_gen call per image, in this order.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine — NO transparency needed.
+
+CHARACTER: exactly the girl in the attached image — same face, same long straight blonde hair, same blue eyes, same black hoodie with cyan drawstrings, cyan hood lining and cyan geometric pattern on the sleeves. Same anime illustration style, same line weight and cel shading, same framing (waist-up, front view, facing the camera, body straight). Plain white background. No text, no watermark.
+
+POSE: she is clapping her hands in front of her chest, happy smile. The hands must look natural and full-sized (not thin): the palms meet, seen at a slight angle so part of each palm/back of hand is visible, fingers together. The hoodie sleeves stay loose and wide at the wrists; the sleeves must NOT cross each other in an X. Elbows bent, forearms angled up toward the center.
+1. Hands just touching at chest height, fingers pointing up and slightly forward, palms seen at a slight angle.
+2. Hands a little apart (just before the clap), palms facing each other, at upper chest height.
+3. Hands clapped with fingers slightly overlapping, held a bit lower in front of the chest, cheerful closed-eye smile.
+SHARED STYLE (identical across all): match the attached image exactly in style, colors and proportions.
+
+When finished, print done.
