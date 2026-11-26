@@ -138,16 +138,6 @@
    "opacity": 1.0
   },
   {
-   "name": "arm_elbowcap-r",
-   "file": "layers/arm_elbowcap_r.png",
-   "visible": true,
-   "opacity": 1.0,
-   "x": 190,
-   "y": 785,
-   "w": 136,
-   "h": 83
-  },
-  {
    "name": "arm_rim-r",
    "file": "layers/arm_rim_r.png",
    "x": 138,
@@ -166,16 +156,6 @@
    "h": 394,
    "visible": true,
    "opacity": 1.0
-  },
-  {
-   "name": "arm_elbowcap-l",
-   "file": "layers/arm_elbowcap_l.png",
-   "visible": true,
-   "opacity": 1.0,
-   "x": 643,
-   "y": 786,
-   "w": 132,
-   "h": 82
   },
   {
    "name": "arm_rim-l",
@@ -1348,6 +1328,26 @@
    "y": 816,
    "w": 113,
    "h": 96
+  },
+  {
+   "name": "arm_elbowcap-r",
+   "file": "layers/arm_elbowcap_r.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 190,
+   "y": 785,
+   "w": 136,
+   "h": 83
+  },
+  {
+   "name": "arm_elbowcap-l",
+   "file": "layers/arm_elbowcap_l.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 643,
+   "y": 786,
+   "w": 132,
+   "h": 82
   }
  ]
 }

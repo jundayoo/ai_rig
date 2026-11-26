@@ -39,9 +39,12 @@ for s in ("r", "l"):
     ec[..., 3] *= np.clip(-se / 1.5 + 1.5, 0, 1) * np.clip((r + 1.5 - d) / 1.5 + 0.5, 0, 1)        # 前腕側の円より 1.5px 広く(縁から下の模様がのぞかない)
     cn = f"arm_elbowcap-{s}"
     if not any(l["name"] == cn for l in m["layers"]):
-        at = next(i for i, l in enumerate(m["layers"]) if l["name"] == f"arm_fore-{s}") + 1
-        m["layers"].insert(at, {"name": cn, "file": f"layers/arm_elbowcap_{s}.png", "visible": True, "opacity": 1.0})
+        # 並びの最後に足す(途中に入れると golden の「何番目のレイヤー」がずれる)。描く場所は arm.after = 前腕の袖のすぐ後(z: 袖 0 → 当て布 0.5 → 縁取り 1)
+        m["layers"].append({"name": cn, "file": f"layers/arm_elbowcap_{s}.png", "visible": True, "opacity": 1.0})
+    old = rig["layers"].get(cn, {}).get("arm", {})
     rig["layers"][cn] = json.loads(json.dumps(rig["layers"][f"arm_fore-{s}"])); rig["layers"][cn]["arm"]["rim"] = [RIG[0], RIG[0] + 15]        # 移り始めの 15 度で出し切る(半透明の模様が長く見えない)
+    rig["layers"][cn]["arm"].update({"after": f"arm_fore-{s}", "z": 0.5, **({"unlook": old["unlook"]} if "unlook" in old else {})})          # unlook = 肘の見せ方(kf_elbowlook.py)が書く印を残す
+    if f"arm_rim-{s}" in rig["layers"]: rig["layers"][f"arm_rim-{s}"]["arm"]["z"] = 1
     J.setdefault("blend", {})["rigid"] = RIG
     for n, im in ((f"arm_upper-{s}", up), (f"arm_fore-{s}", fo), (cn, ec)):
         L = next(l for l in m["layers"] if l["name"] == n)
