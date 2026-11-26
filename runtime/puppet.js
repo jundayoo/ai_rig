@@ -260,7 +260,18 @@ export class Puppet {
     this.H = model.canvas.h;
     this.clearColor = opts.clearColor || [0, 0, 0, 0];
     this.cameraGaze = !!(rig.auto && rig.auto.cameraGaze && rig.auto.cameraGaze.on);
-    this.gest = new GesturePlayer(rig.gestures);
+    // 身振りの型を、反対の手でも出せるようにする(名前 + '-l' / '-r'): 腕の名前を入れ替え、首の向き(angleX・angleZ)を裏返す。rig.json は書き換えない(ここだけの写し)
+    const GS = rig.gestures ? { ...rig.gestures } : undefined;
+    if (GS) for (const n in rig.gestures) {
+      const G = rig.gestures[n], ks = Object.keys(G.keys[0][1]), from = ks.some((k) => k.startsWith('armR_')) ? 'armR_' : ks.some((k) => k.startsWith('armL_')) ? 'armL_' : null;
+      if (!from) continue;
+      const to = from === 'armR_' ? 'armL_' : 'armR_', mk = (k) => (k.startsWith(from) ? to + k.slice(5) : k), mv = (k, v) => (k === 'angleX' || k === 'angleZ' ? -v : v);
+      const mo = (o) => { const q = {}; for (const k in o) q[mk(k)] = mv(k, o[k]); return q; }, lag = {};
+      for (const k in G.lag || {}) lag[mk(k)] = G.lag[k];
+      const nm = n + (to === 'armL_' ? '-l' : '-r');
+      if (!GS[nm]) GS[nm] = { ...G, lag, keys: G.keys.map(([t, v]) => [t, mo(v)]) };
+    }
+    this.gest = new GesturePlayer(GS);
     // モデルごとの既定値(例: 口を閉じた絵が元なら mouthOpen は 0)
     for (const [k, v] of Object.entries(rig.defaults || {})) if (k in PARAMS) PARAMS[k].def = v;
     const ctxOpts = { alpha: true, premultipliedAlpha: true, stencil: true, antialias: false, preserveDrawingBuffer: true };
@@ -690,7 +701,7 @@ export class Puppet {
   // 身振り(rig.json の gestures。F39): 手を振る 'wave'・ピース 'peace'。途中で次を出しても跳ばずにつながる(runtime/gestures.js)
   gesture(name) {
     // 身振りが使う関節に、手で入れた値(set・スライダー)が残っていたら外して、今の値から身振りへつなぐ(残したままだと、その関節だけ身振りが効かない)
-    const G = this.rig.gestures?.[name];
+    const G = this.gest.G[name];
     if (G) for (const [, v] of G.keys) for (const k in v) if (k in this.manual) { this.gest.vals[k] = this.manual[k]; delete this.manual[k]; }
     return this.gest.play(name);
   }
@@ -709,9 +720,9 @@ export class Puppet {
 
   // 口パクの母音(a / i / u / e / o)。開き具合は mouthOpen。rig.json に visemes がある時だけ効く
   // 人間らしい通常モードの仕草を 1 回出す(rig.json の auto.human がある時だけ。名前は runtime/human.js の acts.list)
-  holdAct(name, side, pose) { if (this._hum) this._hum.hold(name, side, pose); }          // 仕草を releaseAct まで続ける(考える顔 'think'。同じ名前で呼び直しても何もしない・別の名前なら今のを終えてから)
+  holdAct(name, side, pose, opt) { if (this._hum) this._hum.hold(name, side, pose, opt); }          // 仕草を releaseAct まで続ける(考える顔 'think'。同じ名前で呼び直しても何もしない・別の名前なら今のを終えてから)
   releaseAct() { if (this._hum) this._hum.release(); }          // holdAct を終える(今の姿勢から、戻る + 小さくうなずく)
-  playAct(name, side, pose) { if (this._hum) this._hum.play(name, side, pose); }          // side = 手の仕草をどちらの手で出すか(r / l / both。省くとくじ引き)
+  playAct(name, side, pose, opt) { if (this._hum) this._hum.play(name, side, pose, opt); }          // opt = { speed 0.6〜1.6(動きの速さ), hold 秒(止めて保つ長さ) }。pose は null でよい          // side = 手の仕草をどちらの手で出すか(r / l / both。省くとくじ引き)
 
   setVowel(v) { if (this.rig.visemes?.shapes[v]) this.vowel = v; }
 
@@ -1528,7 +1539,14 @@ export class Puppet {
     }
     if (hu) out.bodyY += hu.bodyY;
     // 身振り: 腕の関節と手の差し替えを書く(表情・目線・口・首はそのまま動く。手で入れた値 set が勝つ)
-    const gv = this.gest.step(dt);
+    // 仕草からの合図(human.js の gest。手を振る 'wave'): その手の型を出す(型が右手なら、左手は裏返した 'wave-l'。両手は両方)
+    if (hu && hu.gest) for (const sd of hu.handSide === 'both' ? ['r', 'l'] : [hu.handSide || 'r']) {
+      const G0 = this.gest.G[hu.gest], own = G0 && ('armR_shoulder' in G0.keys[0][1] ? 'r' : 'l');
+      if (G0) this.gesture(sd === own ? hu.gest : hu.gest + '-' + sd);
+      this._gestSp = hu.speed || 1;
+    }
+    if (!this.gest.list.length) this._gestSp = 1;
+    const gv = this.gest.step(dt * (this._gestSp || 1));          // 仕草から出した身振りは、仕草の速さ(playAct の speed)で進める
     if (gv) for (const k in gv) {
       // 腕の関節と手は書き込む。首(angleX / Y / Z)は、自動の動きやマウス追従に足す(身振りにつられて頭も少し動く)
       if (k.startsWith('arm')) out[k] = gv[k]; else if (k in out) out[k] += gv[k];
@@ -1549,6 +1567,8 @@ export class Puppet {
       //   手首を先に起こして(wristLead 度。途中だけ)手が横を向く時間を短くし、手の絵は握った手(armFx.transit)にする = こちらを向いた手に見える。着く少し前に、その仕草の手に替える
       const FX = this.rig.armFx, lead = (YC.wristLead ?? FX.wristLead ?? 0) * Math.sin(Math.PI * Math.pow(u, YC.leadPow ?? FX.leadPow ?? 1));          // leadPow が 1 より小さいと、上げ始めに早く手首が起きる
       const mid = Math.pow(Math.sin(Math.PI * u), YC.midPow ?? 1);          // 途中だけ効く量の山(midPow が小さいほど、早く縮んで遅く伸びる)
+      // beat { hz, shoulder, elbow, wrist }(拍手): 着いている間、1 秒に hz 回、手を開いて(書いた角度だけ足す)→ 閉じる。閉じる所は とがらせる(|sin| = 当たって はね返る)
+      const BT = YC.beat, bt = BT ? Math.abs(Math.sin(Math.PI * BT.hz * (hu.speed || 1) * t)) * clamp((u - 0.85) / 0.1, 0, 1) : 0;
       const V = YC.via;
       if (V) {
         // via { at, shoulder, elbow, lift, short }: 2 段で動かす(目をこする)。前半(hand 0 → at)は体の前を通って via の姿(握った手を胸の前へ)。
@@ -1571,7 +1591,7 @@ export class Puppet {
         //   手は体のわきをほぼまっすぐ上がる(+ の向きにそのまま回すと、前腕が外へ振り出されて「やあ」と手を挙げたようになる)。−180 を越えたら + の数え方に直す(腕のばねの今の値も同じだけずらす)
         const eU = (YC.sweep === 'front' ? YC.elbow - 360 : YC.elbow) * ue, wr = eU < -180, SW = this._swWrap || (this._swWrap = {}), spE = this._armSpr && this._armSpr[P + 'elbow'];
         if (YC.sweep && wr !== !!SW[sd]) { if (spE) spE.x += wr ? 360 : -360; SW[sd] = wr; }
-        out[P + 'shoulder'] = YC.shoulder * us; out[P + 'elbow'] = (wr ? eU + 360 : eU) + wg * 0.35; out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead;
+        out[P + 'shoulder'] = YC.shoulder * us + (bt ? (BT.shoulder || 0) * bt : 0); out[P + 'elbow'] = (wr ? eU + 360 : eU) + wg * 0.35 + (bt ? (BT.elbow || 0) * bt : 0); out[P + 'wrist'] = (YC.wrist || 0) * u + wg + lead + (bt ? (BT.wrist || 0) * bt : 0);
         out[P + 'lift'] = (YC.lift || 0) * us + (YC.liftMid || 0) * mid; out[P + 'short'] = (YC.short || 0) * mid + (YC.shortEnd || 0) * u;
       }
       // 追尾(じゅん「位置じゃなくて目に追尾させられる?」。仕草の track = "eye" | "mouth"): 手の行き先を、顔の今の目・口の場所に合わせる。横や上下を向いても手がそこへ行く。

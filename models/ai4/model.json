@@ -1188,6 +1188,46 @@
    "h": 114,
    "visible": true,
    "opacity": 1.0
+  },
+  {
+   "name": "hand_press-l",
+   "file": "layers/hand_press_l.png",
+   "x": 734,
+   "y": 1145,
+   "w": 68,
+   "h": 195,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_cheek-l",
+   "file": "layers/hand_cheek_l.png",
+   "x": 713,
+   "y": 1145,
+   "w": 93,
+   "h": 193,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_press-r",
+   "file": "layers/hand_press_r.png",
+   "x": 166,
+   "y": 1145,
+   "w": 68,
+   "h": 195,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_cheek-r",
+   "file": "layers/hand_cheek_r.png",
+   "x": 162,
+   "y": 1145,
+   "w": 93,
+   "h": 193,
+   "visible": true,
+   "opacity": 1.0
   }
  ]
 }

@@ -39,7 +39,7 @@ async def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--rev'); ap.add_argument('--model'); a = ap.parse_args()
     rig = json.loads((kf_cdp.ROOT / kf_cdp.MODEL / 'rig.json').read_text()) if not a.rev else json.loads(kf_cdp.git_show(a.rev, kf_cdp.MODEL + 'rig.json'))
     P = (rig.get('armFx') or {}).get('poses') or {}
-    acts = [['yawn', None], ['think', None], ['shy', None], ['gasp', None]] + [['rubEye', k] for k in P if k.startswith('rub') and k != 'rub'] + ([['rubEye', None]] if not any(k.startswith('rub') and k != 'rub' for k in P) else [])
+    acts = [['yawn', None], ['think', None], ['shy', None], ['gasp', None]] + [[k, None] for k in ('cheek', 'pray', 'clap') if k in P] + [['rubEye', k] for k in P if k.startswith('rub') and k != 'rub'] + ([['rubEye', None]] if not any(k.startswith('rub') and k != 'rub' for k in P) else [])
     async with Page() as pg:
         await pg.puppet(KEY, a.rev, seed=7)
         await pg.pose(KEY, {})

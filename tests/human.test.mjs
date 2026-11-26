@@ -409,3 +409,134 @@ test('holdAct: 別の名前なら今のを終えてから始める', () => {
   assert.ok(rows.some((r) => r.t > 5.2 && r.act === 'nod'), 'nod が出る');
   assert.ok(!rows.some((r) => r.t > 8 && r.hold));
 });
+
+// ---- 合図で出す手の仕草(手を振る wave・拍手 clap・ほっぺに手 cheek・両手を合わせる pray)----
+// 1 回出して、毎コマの記録と、仕草の長さ(秒)・手が上がっていた長さ(hand > 0.9 の秒)を返す
+function actRun(name, { side, pose = null, opt, hand = 1, cfg = {}, seed = 9, sec = 20, via = 'play', releaseAt = null } = {}) {
+  // ふだんの姿勢の入れ替え・よそ見・仕草のくじ引きは止める(合図で出した仕草だけを見る)
+  const h = new Human({ ...cfg, pose: { hold: [1e9, 1e9] }, gaze: { camHold: [1e9, 1e9] }, acts: { every: [1e9, 1e9], [name]: { hand }, yawn: { rub: 0 }, ...(cfg.acts || {}) } }, rng(seed)), rows = [];
+  h[via](name, side, pose, opt);
+  let len = 0, up = 0, gests = 0;
+  for (let i = 0; i < 60 * sec; i++) {
+    const t = i * DT;
+    if (releaseAt != null && Math.abs(t - releaseAt) < DT / 2) h.release();
+    const o = h.step(DT, t, {});
+    if (h.actName === name) len = t + DT;
+    if (o.hand > 0.9) up += DT;
+    if (o.gest) gests++;
+    rows.push({ t, ...o, act: h.actName });
+  }
+  return { rows, len, up, gests, h };
+}
+const peak = (rows, k) => rows.reduce((m, r) => (Math.abs(r[k]) > Math.abs(m) ? r[k] : m), 0);
+
+test('手を振る・拍手・ほっぺに手・両手を合わせる: ふだんのくじには入らない(合図の時だけ)', () => {
+  const seen = new Set(R.map((r) => r.act));
+  for (const n of ['wave', 'clap', 'cheek', 'pray']) assert.ok(!seen.has(n), n);
+});
+
+test('ほっぺに手: 手が上がって下りる・姿は cheek・手の側へ首をかしげる(左右で逆。両手はかしげない)・表情付き', () => {
+  const r = actRun('cheek', { side: 'r' }), l = actRun('cheek', { side: 'l' }), b = actRun('cheek', { side: 'both' });
+  for (const [x, sd] of [[r, 'r'], [l, 'l'], [b, 'both']]) {
+    assert.ok(peak(x.rows, 'hand') > 0.9, sd + ' 上がりきらない');
+    assert.ok(x.rows[x.rows.length - 1].hand < 0.03, sd + ' 下りきらない');
+    const top = x.rows.find((q) => q.hand > 0.9);
+    assert.equal(top.handPose, 'cheek'); assert.equal(top.handSide, sd); assert.equal(top.expr, 'shy');
+  }
+  assert.ok(peak(r.rows, 'headZ') > 0.15 && peak(l.rows, 'headZ') < -0.15, 'かしげる向きが左右で逆');
+  assert.ok(Math.abs(peak(b.rows, 'headZ')) < 0.02, '両手はかしげない');
+  assert.equal(peak(actRun('cheek', { side: 'r', hand: 0 }).rows, 'hand'), 0, 'hand 0 のキャラは腕を出さない');
+});
+
+test('両手を合わせる・拍手: いつも両手・それぞれの姿・終わると下りる。合わせる時は目を閉じて頭を下げる', () => {
+  for (const [name, pose] of [['pray', 'pray'], ['clap', 'clap']]) for (const sd of [undefined, 'r', 'l']) {
+    const x = actRun(name, { side: sd }), top = x.rows.find((q) => q.hand > 0.9);
+    assert.ok(top, name); assert.equal(top.handPose, pose); assert.equal(top.handSide, 'both');
+    assert.ok(x.rows[x.rows.length - 1].hand < 0.03, name + ' 下りきらない');
+  }
+  const p = actRun('pray');
+  assert.ok(Math.min(...p.rows.map((q) => q.lid)) < 0.1, '目を閉じる');
+  assert.ok(peak(p.rows, 'headY') < -0.15 && peak(p.rows, 'bodyY') < -0.1, '頭を下げる');
+  assert.ok(p.rows[p.rows.length - 1].lid > 0.99);
+  assert.equal(actRun('clap').rows.find((q) => q.hand > 0.9).expr, 'smile');
+});
+
+test('手を振る: 身振りの合図 gest を出す(hand 1 の時だけ)・指定が無ければ右手・顔は微笑む', () => {
+  const w = actRun('wave');
+  assert.equal(w.gests, 3, '型の 1 回 + 足す 2 回');
+  assert.equal(w.rows.find((q) => q.gest).gest, 'wave'); assert.equal(w.rows.find((q) => q.gest).handSide, 'r');
+  assert.equal(actRun('wave', { side: 'l' }).rows.find((q) => q.gest).handSide, 'l');
+  assert.ok(w.rows.some((q) => q.expr === 'smile')); assert.equal(peak(w.rows, 'hand'), 0, '腕は身振りが動かす(手の仕草の hand は使わない)');
+  assert.equal(actRun('wave', { hand: 0 }).gests, 0);
+});
+
+test('holdAct: 手の仕草(ほっぺ・合わせる・拍手・手を振る)も releaseAct まで続き、放すと下りる', () => {
+  for (const name of ['cheek', 'pray', 'clap']) {
+    const x = actRun(name, { via: 'hold', releaseAt: 8, sec: 12 });
+    assert.ok(x.rows.filter((q) => q.t > 1.5 && q.t < 7.9).every((q) => q.act === name && q.hand > 0.9), name + ' 保っている間は上げたまま');
+    assert.ok(x.rows[x.rows.length - 1].hand < 0.03 && x.rows[x.rows.length - 1].act !== name, name + ' 放すと下りて終わる');
+    let j = 0; for (let i = 1; i < x.rows.length; i++) j = Math.max(j, Math.abs(x.rows[i].hand - x.rows[i - 1].hand));
+    assert.ok(j < 0.06, name + ' 手は跳ばない ' + j);
+  }
+  const w = actRun('wave', { via: 'hold', releaseAt: 6, sec: 10 });
+  assert.ok(w.gests > 10, '保っている間は振りを足し続ける ' + w.gests);
+  assert.ok(!w.rows.some((q) => q.t > 6.05 && q.gest), '放したら足さない');
+  assert.ok(w.rows[w.rows.length - 1].act !== 'wave');
+});
+
+// ---- playAct の 4 つ目 { speed, hold }(じゅん「手が動く速さとか いつまでその手をそのままにするとかもあるよ」)----
+test('playAct の opt: 省けば今までと同じ(空の opt・speed 1 でも、毎コマ同じ値)', () => {
+  for (const name of ['shy', 'think', 'yawn', 'tilt', 'cheek', 'pray']) {
+    const a = actRun(name, {}).rows, b = actRun(name, { opt: {} }).rows, c = actRun(name, { opt: { speed: 1 } }).rows, d = actRun(name, { pose: undefined, opt: undefined }).rows;
+    for (let i = 0; i < a.length; i += 7) for (const k of ['headY', 'headZ', 'bodyY', 'hand', 'mouth', 'lid']) { assert.equal(b[i][k], a[i][k], name + k); assert.equal(c[i][k], a[i][k], name + k); assert.equal(d[i][k], a[i][k]); }
+  }
+});
+
+test('playAct の opt.hold: 手を保つ長さが、その秒になる(コードの仕草・新しい仕草)。pose は null でよい', () => {
+  for (const name of ['shy', 'gasp', 'rubEye', 'think', 'cheek', 'pray', 'clap']) {
+    const a = actRun(name, { opt: { hold: 1.5 } }), b = actRun(name, { opt: { hold: 5 } });
+    assert.ok(Math.abs((b.up - a.up) - 3.5) < 0.25, `${name}: 上げている長さの差 ${(b.up - a.up).toFixed(2)}(3.5 のはず)`);
+    assert.ok(Math.abs((b.len - a.len) - 3.5) < 0.05, `${name}: 仕草の長さの差 ${(b.len - a.len).toFixed(2)}`);
+  }
+  const t1 = actRun('tilt', { opt: { hold: 1 }, hand: 0 }), t4 = actRun('tilt', { opt: { hold: 4 }, hand: 0 });
+  assert.ok(Math.abs(t4.len - t1.len - 3) < 0.05, 'かしげ');
+  const y1 = actRun('yawn', { opt: { hold: 0.5 } }), y3 = actRun('yawn', { opt: { hold: 3 } });
+  assert.ok(Math.abs(y3.len - y1.len - 2.5) < 0.05, 'あくび(口を開けたままの長さ)');
+  const w1 = actRun('wave', { opt: { hold: 0.9 } }), w3 = actRun('wave', { opt: { hold: 3 } });
+  assert.equal(w1.gests, 1); assert.equal(w3.gests, 1 + Math.round(2.1 / 0.36), '手を振る: 振っている長さに合う回数だけ足す');
+});
+
+test('playAct の opt.speed: 動きが速く・遅くなる(上げる時間と仕草の長さ)。保つ長さ hold は変わらない。0.6〜1.6 に丸める', () => {
+  for (const name of ['shy', 'cheek', 'pray', 'think']) {
+    const rise = (x) => x.rows.find((q) => q.hand > 0.9).t - x.rows.find((q) => q.hand > 0.02).t;
+    const s = actRun(name, { opt: { speed: 0.6, hold: 2 } }), n = actRun(name, { opt: { hold: 2 } }), f = actRun(name, { opt: { speed: 1.6, hold: 2 } });
+    assert.ok(Math.abs(rise(n) / rise(f) - 1.6) < 0.12, `${name}: 上げる時間の比 ${(rise(n) / rise(f)).toFixed(2)}(1.6 のはず)`);
+    assert.ok(Math.abs(rise(s) / rise(n) - 1 / 0.6) < 0.12, `${name}: 遅い方 ${(rise(s) / rise(n)).toFixed(2)}`);
+    assert.ok(f.len < n.len && n.len < s.len, name + ' 長さ');
+    // 保つ長さ(着いてから下ろし始めるまで)は、どの速さでもほぼ同じ(上げ切るまでの時間の分だけずれる。速さの比 2.7 倍に比べて小さい)
+    assert.ok(Math.abs(f.up - n.up) < 0.5 && Math.abs(s.up - n.up) < 0.75, `${name}: 保つ長さ 遅 ${s.up.toFixed(2)} / 並 ${n.up.toFixed(2)} / 速 ${f.up.toFixed(2)}`);
+    assert.equal(actRun(name, { opt: { speed: 9, hold: 2 } }).len, f.len, '上は 1.6 に丸める');
+    assert.equal(actRun(name, { opt: { speed: 0.1, hold: 2 } }).len, s.len, '下は 0.6 に丸める');
+  }
+  const n = actRun('nod', { hand: 0 }), f = actRun('nod', { hand: 0, opt: { speed: 1.6 } });
+  assert.ok(Math.abs(n.len / f.len - 1.6) < 0.05, 'うなずき(保つ所の無い仕草は、全体が速くなる)');
+  assert.equal(actRun('wave', { opt: { speed: 1.6 } }).rows.find((q) => q.act === 'wave').speed, 1.6, '身振りの速さ用に speed を出す');
+});
+
+test('playAct の opt はデータの仕草にも効く: speed = 時刻を縮める・hold = いちばん長く止まっている区間をその秒に', async () => {
+  const { holdSpan } = await import('../runtime/human.js');
+  const def = { dur: 3, weight: 0, tracks: { headZ: [[0, 0], [0.5, 0.4], [1.5, 0.4], [2.2, 0]], bodyY: [[0, 0], [0.5, 0.2], [1.5, 0.2], [2.5, 0]] }, exprs: [[0.2, 2.0, 'smile']] };
+  assert.deepEqual(holdSpan(def), [0.5, 1.5]);
+  assert.deepEqual(holdSpan({ dur: 2, tracks: { headZ: [[0, 0], [1, 0.4], [2, 0]] } }), [1, 1], '止まる所が無ければ まん中の 1 点');
+  const cfg = { acts: { custom: { bow: def } } };
+  const run = (opt) => actRun('bow', { cfg, opt, hand: 0 });
+  const stay = (x) => x.rows.filter((q) => q.act === 'bow' && Math.abs(q.headZ - x.rows[0].headZ - 0.4) < 0.004).length * DT;
+  const a = run(), h = run({ hold: 4 }), f = run({ speed: 1.6 }), fh = run({ speed: 1.6, hold: 4 });
+  assert.ok(Math.abs(a.len - 3) < 0.03 && Math.abs(stay(a) - 1) < 0.08, `元: 長さ ${a.len} 止まる ${stay(a)}`);
+  assert.ok(Math.abs(h.len - 6) < 0.03 && Math.abs(stay(h) - 4) < 0.08, `hold 4: 長さ ${h.len} 止まる ${stay(h)}`);
+  assert.ok(Math.abs(f.len - 3 / 1.6) < 0.03, `speed 1.6: 長さ ${f.len}`);
+  assert.ok(Math.abs(stay(fh) - 4) < 0.08 && Math.abs(fh.len - (2 / 1.6 + 4)) < 0.03, `speed 1.6 + hold 4: 長さ ${fh.len} 止まる ${stay(fh)}`);
+  let j = 0; for (let i = 1; i < h.rows.length; i++) j = Math.max(j, Math.abs(h.rows[i].headZ - h.rows[i - 1].headZ));
+  assert.ok(j < 0.03, '跳ばない ' + j);
+  assert.ok(h.rows.some((q) => q.t > 4.5 && q.t < 5.4 && q.expr === 'smile'), '表情の区間も一緒にずれる');
+});

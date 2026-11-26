@@ -1070,6 +1070,8 @@ def deform(a):
         acts += [("rubEye", q) for q in (H["rubEye"].get("poses") or [None])]
     if rig.get("armFx") and H.get("yawn", {}).get("hand"):
         acts.append(("yawn", None))
+    for k in ("cheek", "pray", "clap", "wave"):          # 合図で出す手の仕草(袖の網の裏返りを、仕草の全コマで見る)
+        if rig.get("armFx") and H.get(k, {}).get("hand"): acts.append((k, None))
 
     async def run():
         rows, bad = [], []

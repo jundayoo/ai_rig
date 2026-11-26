@@ -44,10 +44,15 @@ export const HUMAN_DEFAULTS = {
     // 予備動作(ため): 本番の前に、逆向きへ小さく動く(じゅん「予備動作なさすぎ」2026-11-23)。antic = 量の倍率(0 で無し)。秒は仕草ごと
     antic: 1,
     // 出やすさ。微笑み(smile・tiltSmile)は既定では出さない: 何も無いのに急に にこっ とするのは謎(じゅん 2026-11-23)。きっかけ(話しかけられた等)がある時に外から出す物
-    list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0, shy: 0, gasp: 0, rubEye: 0 },      // shy・gasp・rubEye は合図(play)で出す(ふだんのくじ引きには入れない)
+    list: { tilt: 3, nod: 2, think: 2, sigh: 1, yawn: 1, smile: 0, tiltSmile: 0, shy: 0, gasp: 0, rubEye: 0, wave: 0, clap: 0, cheek: 0, pray: 0 },      // shy・gasp・rubEye・wave・clap・cheek・pray は合図(play)で出す(ふだんのくじ引きには入れない)
     shy: { expr: 'shy', hold: [1.8, 2.6], headY: -0.18, headZ: 0.3, bodyZ: 0.25, hand: 0, both: 0.3 },      // 照れて口元を隠す
     gasp: { expr: 'surprised', hold: [1.2, 1.7], headY: 0.14, bodyY: 0.35, hand: 0, handHz: 3.2, both: 0.4 },      // both = 両手で出す確率(残りは左右半々)      // びっくりして口に手(速い)
     rubEye: { hold: [1.8, 2.6], headY: -0.1, headZ: 0.12, lid: 0, lidOther: 0.6, mouth: 0.13, vowel: 'u', poses: ['rub'], hand: 0 },      // 目をこする(見本から作った 4 通り。じゅん「これくらい全部つくれないとだめよ」): poses = 腕の姿の名前の並び(armFx.poses。出すたびにくじ引き)・lid = こする側の目・lidOther = 反対の目(半分開いた眠そうな目)・手首を小さく振るのは armFx.poses.<名前>.wiggle
+    // 合図で出す手の仕草(配信から puppet.playAct(名前, side)。hand = 1 のキャラだけ腕が動く。0 なら顔と体だけ)。どれも holdAct で保てる(releaseAct まで)
+    wave: { expr: 'smile', bodyZ: 0.2, bodyY: 0.12, more: 2, hand: 0 },      // 手を振る(あいさつ・またね): 腕は身振り gestures.wave(左手は左右を裏返した型)。more = 振りを足す回数(1 回 = 往復 1 つ)。side both = 両手
+    clap: { expr: 'smile', hold: [1.8, 2.4], headY: 0.06, bodyY: 0.14, hand: 0, handHz: 1.5 },      // 拍手(いつも両手。胸の前でたたく。たたく速さと幅は armFx.poses.clap.beat)
+    cheek: { expr: 'shy', hold: [2.0, 2.8], headZ: 0.3, headY: -0.06, bodyZ: 0.2, hand: 0, both: 0.3 },      // ほっぺに手(照れ・うっとり): 手の方へ首をかしげる(両手の時はかしげない)。both = 両手で出す確率
+    pray: { expr: null, hold: [1.7, 2.3], headY: -0.28, bodyY: -0.3, lid: 0, hand: 0 },      // 両手を合わせる(お願い・ごめん。いつも両手): 目を閉じて小さく頭を下げる
     // 体も一緒に動かす(じゅん「体の動きもしっかりね」2026-11-23): bodyZ = 体の傾き・bodyX = 体の向き・bodyY = 反る +/かがむ −
     tilt: { z: 0.5, bodyZ: 0.3, hold: [1.2, 2.4] },
     nod: { y: -0.24, bodyY: -0.14, twice: 0.5 },
@@ -67,6 +72,7 @@ export const HUMAN_DEFAULTS = {
 // tracks の行 → 中の名前。値はキーの間をなめらかにつなぎ(行き過ぎない 3 次の線)、その線のとおりに出す(ばねで追わない = 描いた線がそのまま動きになる)。
 // 行に無い項目は動かさない。最初のキーが 0 秒より後なら、0 秒の「何もしない値」(0。lid は 1)からつなぐ。終わる(dur)と、ばねで元へ戻る
 const DOWN = 0.85;      // 手を下ろす速さ(Hz)。上げる時(1.1)より少しゆっくり = 力を抜いて下ろす
+const HOLDABLE = ['think', 'wave', 'clap', 'cheek', 'pray'];          // holdAct で保てる仕草
 export const ACT_TRACKS = { headX: 'x', headY: 'y', headZ: 'z', bodyX: 'bx', bodyY: 'by', bodyZ: 'bz', breath: 'br', mouth: 'mouth', lid: 'lid', hand: 'hand', gazeX: 'gx', gazeY: 'gy' };
 export const trackRest = (name) => (name === 'lid' ? 1 : 0);
 // キーの列 keys([[秒, 値], …]。秒の順)の、時刻 t の値
@@ -88,6 +94,24 @@ export function trackAt(keys, t, rest = 0) {
   };
   const h = T(i + 1) - T(i), u = (t - T(i)) / h, u2 = u * u, u3 = u2 * u;
   return (2 * u3 - 3 * u2 + 1) * V(i) + (u3 - 2 * u2 + u) * h * m(i) + (-2 * u3 + 3 * u2) * V(i + 1) + (u3 - u2) * h * m(i + 1);
+}
+
+// データの仕草で「いちばん長く止まっている区間」[始め, 終わり](秒)。全部の線が動かない(キーの間で値の差が 0.02 以下)区間をつなげて、いちばん長い物。
+// 止まっている所が無い仕草は、まん中の 1 点([dur / 2, dur / 2])= そこで止めて保つ
+export function holdSpan(def) {
+  const TR = def.tracks || {}, ts = new Set([0]);
+  let end = 0;
+  for (const k in TR) for (const q of TR[k]) { ts.add(q[0]); end = Math.max(end, q[0]); }
+  const T = [...ts].sort((a, b) => a - b);
+  let best = null, cur = null;
+  for (let i = 0; i + 1 < T.length; i++) {
+    let still = true;
+    for (const k in TR) { if (!TR[k].length) continue; const r = trackRest(k), a = trackAt(TR[k], T[i], r); for (const u of [0.5, 1]) if (Math.abs(trackAt(TR[k], T[i] + (T[i + 1] - T[i]) * u, r) - a) > 0.02) still = false; }
+    // 最初の区間(まだ何も始まっていない)は数えない
+    if (still && i > 0) { cur = cur ? [cur[0], T[i + 1]] : [T[i], T[i + 1]]; if (!best || cur[1] - cur[0] > best[1] - best[0]) best = cur; } else cur = null;
+  }
+  const d = def.dur ?? end;
+  return best || [d / 2, d / 2];
 }
 
 function merge(a, b) {
@@ -133,16 +157,24 @@ export class Human {
   }
 
   // 仕草を今すぐ 1 回出す(画面のボタン・外からの合図)。名前 = tilt / nod / think / sigh / yawn / smile
-  play(name, side, pose) { if (name in this.c.acts.list) { this._force = name; this._forceSide = side === 'r' || side === 'l' || side === 'both' ? side : null; this._forcePose = pose || null; } }          // pose = 腕の姿の名前を指定(目をこする の 4 通りなど。省くとくじ引き)
-
-  // 仕草を「合図が来るまで」続ける(考える顔のみ。他の名前は 1 回出すだけ)。同じ名前で呼び直しても何もしない(やり直さない)。
-  // 別の名前で呼ぶと、今のを release してから(終わってから)新しいのを始める。入る → 保つ(視線はゆっくり流れ続ける)→ release で出る
-  hold(name, side, pose) {
+  // opt = { speed, hold }: speed = 動きの速さ(0.6〜1.6。1 = いつもどおり。範囲の外は丸める)・hold = 手や姿を止めて保つ秒(省くと、いつものくじ引き)。
+  //   speed は、仕草の中の時計を速める(キーの時刻・ばね・データの仕草の線、全部)。保つ長さは speed に依らない(hold 秒 = 実際の秒)。
+  //   データの仕草(acts.custom)の hold は、いちばん長く止まっている区間の長さを hold 秒にする(holdSpan)
+  play(name, side, pose, opt) {
     if (!(name in this.c.acts.list)) return;
-    if (name !== 'think') { this.play(name, side, pose); return; }
+    this._force = name; this._forceSide = side === 'r' || side === 'l' || side === 'both' ? side : null; this._forcePose = pose || null;
+    const sp = opt && Number.isFinite(+opt.speed) && opt.speed != null ? clamp(+opt.speed, 0.6, 1.6) : 1, hd = opt && opt.hold != null && Number.isFinite(+opt.hold) ? Math.max(0, +opt.hold) : null;
+    this._forceOpt = { speed: sp, hold: hd };
+  }          // pose = 腕の姿の名前を指定(目をこする の 4 通りなど。省くとくじ引き)
+
+  // 仕草を「合図が来るまで」続ける(考える顔・手を振る・拍手・ほっぺに手・両手を合わせる。他の名前は 1 回出すだけ)。同じ名前で呼び直しても何もしない(やり直さない)。
+  // 別の名前で呼ぶと、今のを release してから(終わってから)新しいのを始める。入る → 保つ(視線はゆっくり流れ続ける)→ release で出る
+  hold(name, side, pose, opt) {
+    if (!(name in this.c.acts.list)) return;
+    if (!HOLDABLE.includes(name)) { this.play(name, side, pose, opt); return; }
     if (this.holdName === name) return;
-    if (this.holdName) { this._releaseHold(); this._holdPending = [name, side, pose]; return; }
-    this._holdPending = null; this.holdName = name; this._forceHold = true; this.play(name, side, pose);
+    if (this.holdName) { this._releaseHold(); this._holdPending = [name, side, pose, opt]; return; }
+    this._holdPending = null; this.holdName = name; this._forceHold = true; this.play(name, side, pose, opt);
   }
   // 保っている仕草を終える: 今の姿勢から、戻る + 小さくうなずく(跳ばない。入る途中でも、その位置から出る)。何も保っていなければ何もしない
   release() { this._holdPending = null; this._releaseHold(); }
@@ -150,20 +182,33 @@ export class Human {
     if (!this.holdName) return;
     if (this._forceHold && !this.actHold) { this._force = null; this._forceHold = false; this.holdName = null; return; }          // まだ始まっていない
     if (!this.actHold) return;
-    const K = this.c.acts.think, r = this.lastT - this.actT0, keys = [[r, { mouth: 0 }]];
+    if (this._exit) {          // 合図で出す手の仕草: その仕草の「終わり方」のキーを、今の時刻から入れる
+      const r = this._ta(this.lastT), [ks, tail] = this._exit(r);
+      this.actKeys = ks.sort((a, b) => a[0] - b[0]); this.actI = 0; this.actDur = r + tail; this.actHold = false; this.holdName = null; this._exit = null;
+      return;
+    }
+    const K = this.c.acts.think, r = this._ta(this.lastT), keys = [[r, { mouth: 0 }]];
     if (K.hand) keys[0][1].hand = 0, keys[0][1].hs = DOWN;
     keys.push([r + 0.15, { g: [0, 0], z: 0, y: 0, x: 0, bz: 0, bx: 0, by: 0 }], [r + 0.5, { y: K.nod, by: -0.12 }], [r + 0.7, { y: 0, by: 0 }]);
     this.actKeys = keys; this.actI = 0; this.actDur = r + 1.45; this.actHold = false; this.holdName = null;
   }
 
+  _ta(t) { return (t - this.actT0) * (this.actSp || 1); }          // 仕草の中の時刻(速さ speed の分だけ速く進む)
+
   _startAct(t, forced) {
     const A = this.c.acts, L = A.list;
+    const OP = forced ? this._forceOpt : null; this._forceOpt = null;
+    const sp = this.actSp = OP ? OP.speed : 1, oh = OP ? OP.hold : null;
+    // 保つ長さ: 合図で hold 秒が来ていればそれ、無ければ いつものくじ引き。仕草の中の時計は sp 倍で進むので、実際の秒に合わせて sp を掛ける
+    const HD = (range) => (oh != null ? oh : typeof range === 'number' ? range : this._r(range)) * sp;
+    this._warp = null;
     let sum = 0; for (const k in L) sum += L[k];
     let r = this.rand() * sum, name = forced || null;
     if (!name) for (const k in L) { r -= L[k]; if (r <= 0) { name = k; break; } }
     name = name || Object.keys(L)[0];
     // 手の仕草をどちらの手で出すか(F66): 合図で指定があればそれ。無ければ、両手の確率 both → 両手、あとは左右半々(hand が入のキャラだけくじを引く)
     const AK = A[name];
+    const sideGiven = !!(this._forceSide && forced);
     if (this._forceSide && forced) this.handSide = this._forceSide;
     else if (AK && AK.hand) this.handSide = this.rand() < (AK.both || 0) ? 'both' : this.rand() < 0.5 ? 'r' : 'l';
     this._forceSide = null; const forcedPose = forced ? this._forcePose : null; this._forcePose = null; this.lidRatio = 1;
@@ -173,14 +218,15 @@ export class Human {
       if (def.vowel) this.vowel = def.vowel;
       if (def.handPose) this.handPose = def.handPose;
       this.actDef = def; this.actTa = -1; this.actName = name; this.actKeys = []; this.actT0 = t; this.actDur = def.dur ?? end + 0.3; this.actI = 0;
+      if (oh != null) { const [a, b] = holdSpan(def); this._warp = { a, L: b - a, H: oh * sp }; this.actDur += oh * sp - (b - a); }
       return;
     }
-    const hold0 = !!(forced && this._forceHold && forced === 'think'); this._forceHold = false; this.actHold = hold0; this.holdDrift = null;
+    const hold0 = !!(forced && this._forceHold && HOLDABLE.includes(forced)); this._forceHold = false; this._exit = null; this.actHold = hold0; this.holdDrift = null;
     const keys = [];          // [秒, { z / y / by: 目標 }] か [秒, { expr }]・[秒, { blink: true }]
     let dur = 1;
     const tiltDir = this.poseT.az > 0 ? -1 : 1;          // 今の姿勢と反対へかしげる
     if (name === 'tilt' || name === 'tiltSmile') {
-      const hold = this._r(A.tilt.hold);
+      const hold = HD(A.tilt.hold);
       keys.push([0, { z: tiltDir * A.tilt.z * (name === 'tiltSmile' ? 0.7 : 1), bz: tiltDir * A.tilt.bodyZ, blink: true }], [hold, { z: 0, bz: 0 }]);
       dur = hold + 0.9;
       if (name === 'tiltSmile') keys.push([0.25, { expr: A.smile.expr }], [Math.max(1.3, hold - 0.1), { expr: null }]);
@@ -189,7 +235,7 @@ export class Human {
       dur = 1.0;
       if (this.rand() < A.nod.twice) { keys.push([0.46, { y: A.nod.y * 0.65 }], [0.64, { y: 0 }]); dur = 1.4; }
     } else if (name === 'smile') {
-      const hold = this._r(A.smile.hold);
+      const hold = HD(A.smile.hold);
       keys.push([0, { expr: A.smile.expr }], [hold, { expr: null }]);
       dur = hold + 0.6;
     } else if (name === 'sigh') {
@@ -198,7 +244,7 @@ export class Human {
       dur = S.in + S.out + 0.8;
     }
     else if (name === 'think') {
-      const K = A.think, hold = this._r(K.hold), sx = this.rand() < 0.5 ? -1 : 1;
+      const K = A.think, hold = HD(K.hold), sx = this.rand() < 0.5 ? -1 : 1;
       this.holdSx = sx;
       this.vowel = K.vowel; this.recK = K.recenter;          // 考えている間は、首がついて来ても目は斜め上に残す
       if (K.hand) keys.push([0.25, { hand: 1, pose: 'think' }]);
@@ -210,22 +256,51 @@ export class Human {
           [hold - 0.15, { mouth: 0 }], [hold, { g: [0, 0], z: 0, y: 0, x: 0, bz: 0, bx: 0, by: 0 }], [hold + 0.35, { y: K.nod, by: -0.12 }], [hold + 0.55, { y: 0, by: 0 }]);
         dur = hold + 1.3;
       }
+    } else if (name === 'wave' || name === 'clap' || name === 'cheek' || name === 'pray') {
+      // 合図で出す手の仕草。入り方のキー + 終わり方 ex(r)(r = 終わり始める秒。返す値 = [キー, そこから仕草が終わるまでの秒])。保つ時(holdAct)は、終わり方を release まで取っておく
+      const K = A[name];
+      if (name === 'clap' || name === 'pray') this.handSide = 'both';
+      else if (!sideGiven && (name === 'wave' || !K.hand)) this.handSide = 'r';          // 手を振るのは、指定が無ければ右手(じゅんが合格を出した型)
+      const sd = this.handSide, sg = sd === 'l' ? -1 : sd === 'r' ? 1 : 0;
+      let hold, ex;
+      if (name === 'wave') {
+        // 振る長さ: 型の 1 回(上げて 2 往復半で 0.9 秒)+ 足す回数 n × 0.36 秒。hold 秒が来ていれば、振っている時間がそれに近くなる n
+        const n = oh != null ? Math.max(0, Math.round((oh * sp - 0.9) / 0.36)) : K.more ?? 2;
+        keys.push([0, { expr: K.expr, bz: -sg * K.bodyZ, by: K.bodyY, blink: true }]);
+        if (K.hand) { keys.push([0, { gest: 'wave' }]); for (let q = 1; q <= n && !hold0; q++) keys.push([0.5 + 0.36 * (q - 1), { gest: 'wave' }]); }
+        hold = 1.4 + 0.36 * n; this._gestNext = K.hand ? t + 0.8 / sp : Infinity;
+        ex = (r) => [[[r + (hold0 ? 0.6 : 0), { bz: 0, by: 0 }], [r + (hold0 ? 0.6 : 0) + 0.3, { expr: null }]], hold0 ? 1.6 : 0.9];
+      } else if (name === 'clap') {
+        hold = HD(K.hold);
+        keys.push([0, { expr: K.expr, y: K.headY, by: K.bodyY, blink: true }], [0, K.hand ? { hand: 1, pose: 'clap', hs: K.handHz } : {}]);
+        ex = (r) => [[[r, { hand: 0, hs: DOWN }], [r + 0.3, { expr: null, y: 0, by: 0 }]], 1.0];
+      } else if (name === 'cheek') {
+        hold = HD(K.hold);
+        keys.push([0, { expr: K.expr, blink: true }], [0.05, K.hand ? { hand: 1, pose: 'cheek' } : {}], [0.35, { z: sg * K.headZ, y: K.headY, bz: sg * K.bodyZ }]);
+        ex = (r) => [[[r, { hand: 0, hs: DOWN, z: 0, y: 0, bz: 0 }], [r + 0.4, { expr: null }]], 1.1];
+      } else {
+        hold = HD(K.hold);
+        keys.push([0, K.hand ? { hand: 1, pose: 'pray' } : {}], [0.4, { y: K.headY, by: K.bodyY, lid: K.lid, expr: K.expr }]);
+        ex = (r) => [[[r, { y: 0, by: 0, lid: 1 }], [r + 0.25, { hand: 0, hs: DOWN, expr: null }]], 1.1];
+      }
+      if (hold0) { dur = 1e9; this._exit = ex; }
+      else { const [ks, tail] = ex(hold); keys.push(...ks); dur = hold + tail; }
     } else if (name === 'shy') {
-      const K = A.shy, hold = this._r(K.hold);
+      const K = A.shy, hold = HD(K.hold);
       keys.push([0, { expr: K.expr, y: K.headY, z: tiltDir * K.headZ, bz: -tiltDir * K.bodyZ, blink: true }], [0.1, K.hand ? { hand: 1, pose: 'shy' } : {}], [hold, { hand: 0, hs: DOWN }], [hold + 0.35, { expr: null, y: 0, z: 0, bz: 0 }]);
       dur = hold + 1.1;
     } else if (name === 'gasp') {
-      const K = A.gasp, hold = this._r(K.hold);
+      const K = A.gasp, hold = HD(K.hold);
       keys.push([0, { expr: K.expr, y: K.headY, by: K.bodyY, br: 1 }, ], [0.05, K.hand ? { hand: 1, pose: 'gasp', hs: K.handHz } : {}], [hold, { hand: 0, hs: 1.4, br: 0 }], [hold + 0.3, { expr: null, y: 0, by: 0 }]);
       dur = hold + 1.0;
     } else if (name === 'rubEye') {
-      const K = A.rubEye, hold = this._r(K.hold), PS = K.poses || ['rub'], pose = forcedPose && PS.includes(forcedPose) ? forcedPose : PS[Math.floor(this.rand() * PS.length) % PS.length];
+      const K = A.rubEye, hold = HD(K.hold), PS = K.poses || ['rub'], pose = forcedPose && PS.includes(forcedPose) ? forcedPose : PS[Math.floor(this.rand() * PS.length) % PS.length];
       // 手が着く頃(0.45 秒)に、こする側の目を閉じる。反対の目は半分(lidOther)。両手の時は両目
       this.lidRatio = K.lid < 1 ? (1 - (K.lidOther ?? K.lid)) / (1 - K.lid) : 1; this.vowel = K.vowel || this.vowel;
       keys.push([0, K.hand ? { hand: 1, pose } : {}], [0.45, { lid: K.lid, y: K.headY, z: K.headZ, mouth: K.mouth || 0 }], [hold, { hand: 0, hs: DOWN }], [hold + 0.25, { lid: 1, y: 0, z: 0, mouth: 0, blink: true }]);
       dur = hold + 1.0;
     } else if (name === 'yawn') {
-      const Y = A.yawn, t1 = Y.in, t2 = Y.in + Y.hold;
+      const Y = A.yawn, t1 = Y.in, t2 = Y.in + HD(Y.hold);
       this.vowel = Y.vowel;
       // ゆっくり口を開けながら上を向いていき、口を閉じながら下を向いていく(じゅん 2026-11-23)。口と首と体を、同じ時間をかけて一緒に動かす
       const zs = this.rand() < 0.5 ? -1 : 1, n = 10, ez = (u) => u * u * (3 - 2 * u);
@@ -246,6 +321,9 @@ export class Human {
       else if (name === 'nod') { a0 = 0.2; ant = { y: 0.08 * k, by: 0.06 * k }; }
       else if (name === 'think') { a0 = 0.45; ant = { g: [0, -0.35 * k], y: -0.1 * k, by: -0.1 * k, blink: true }; }          // いったん目を伏せてから、斜め上へ
       else if (name === 'sigh') { a0 = 0.45; ant = { by: -0.18 * k, y: -0.07 * k }; }
+      else if (name === 'clap') { a0 = 0.18; ant = { by: -0.08 * k }; }
+      else if (name === 'pray') { a0 = 0.2; ant = { y: 0.06 * k, by: 0.08 * k }; }          // 少し起きてから、頭を下げる
+      else if (name === 'cheek') { a0 = 0.18; ant = { y: 0.05 * k }; }
       else if (name === 'yawn') { a0 = 0.8; ant = { lid: 0.9, y: -0.12 * k, by: -0.2 * k, mouth: 0.1 }; }          // まぶたが重くなって少しうつむき、口がゆるむ → 吸い上げる
       if (ant) { for (const q of keys) q[0] += a0; if (keys[0][1].blink && ant.blink) delete keys[0][1].blink; keys.unshift([0, ant]); dur += a0; }
       // あくび: まぶたは半分(0.55)まで、ための間にゆっくり下がる。そこから先は一気に閉じる
@@ -258,11 +336,11 @@ export class Human {
   _endAct(t) {
     if (this.actName === 'yawn' && !this.actDef && this.c.acts.yawn.rub && !this._force && this.rand() < this.c.acts.yawn.rub) this._force = 'rubEye';          // あくびの後に目をこする
     const hadG = this.actG; this.actG = false; this._forced = false;
-    this.actHold = false; if (!this._force) { this.holdName = null; this._forceHold = false; }          // 次の合図(hold)が待っている時は、その印を消さない
-    this.actName = null; this.actKeys = null; this.actDef = null; this._cu = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = this.actT.hand = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
+    this._exit = null; this.actHold = false; if (!this._force) { this.holdName = null; this._forceHold = false; }          // 次の合図(hold)が待っている時は、その印を消さない
+    this.actName = null; this._warp = null; this.actKeys = null; this.actDef = null; this._cu = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = this.actT.hand = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
     if (hadG && (this.g[0] || this.g[1])) this._shift(t, 0, 0, 'cam');
     this.aNext = t + this._r(this.c.acts.every);
-    if (this._holdPending) { const [n, sd, pz] = this._holdPending; this._holdPending = null; this.hold(n, sd, pz); }
+    if (this._holdPending) { const [n, sd, pz, op] = this._holdPending; this._holdPending = null; this.hold(n, sd, pz, op); }
   }
 
   // 視線の的を変える(よそ見へ・こちらへ)。量に応じてまばたき、首の的は少し遅れて入る
@@ -283,7 +361,7 @@ export class Human {
     if (this._force && o.busy) { if (this.actName) this._endAct(t); this._startAct(t, this._force); this._force = null; this._forced = true; }
     const C = this.c, G = C.gaze, busy = !!o.busy && !this._forced;
     if (this.gNext == null) { this.gNext = t + this._r(G.camHold); this.pNext = t + this._r(C.pose.hold) * 0.5; this.aNext = t + this._r(C.acts.every) * 0.6; }
-    this._blink = false;
+    this._blink = false; this._gest = null;
 
     // --- 視線(こちら ↔ よそ見)
     if (busy) {
@@ -315,7 +393,9 @@ export class Human {
     }
     if (!busy && !this.actName && this.mode === 'cam' && t >= this.aNext && this.gNext - t > 0.6) this._startAct(t);
     if (this.actName) {
-      const ta = t - this.actT0;
+      const ta0 = this._ta(t), W = this._warp;
+      // データの仕草の hold: 止まっている区間 [a, a + L] を H 秒に(その間は a のまま。後ろは H − L だけずらす)
+      const ta = W && ta0 > W.a ? (ta0 < W.a + W.H ? W.a : ta0 - W.H + W.L) : ta0;
       while (this.actI < this.actKeys.length && this.actKeys[this.actI][0] <= ta) {
         const k = this.actKeys[this.actI++][1];
         for (const n of ['x', 'z', 'y', 'by', 'bz', 'bx', 'br', 'mouth', 'lid', 'hand']) if (n in k) this.actT[n] = k[n];
@@ -324,14 +404,17 @@ export class Human {
         if (k.g) { this.actG = true; this._shift(t, k.g[0], k.g[1], 'cam'); }          // 仕草の中の視線(考える顔)。よそ見とは別扱い
         if ('expr' in k) this.expr = k.expr;
         if (k.blink) this._blink = true;
+        if (k.gest) this._gest = k.gest;
       }
+      // 手を振るのを保っている間: 振りを足し続ける(身振りの 1 回分 0.36 秒ごと)
+      if (this.actHold && this.actName === 'wave' && t >= this._gestNext) { this._gest = 'wave'; this._gestNext = t + 0.36 / this.actSp; }
       if (this.actDef) {          // データの仕草: 線の値をそのまま目標にする(下で、ばねの今の値にも入れる)
         const D = this.actDef, TR = D.tracks || {}, cu = this._cu = {};
         for (const k in TR) {
           const n = ACT_TRACKS[k]; if (!n || !TR[k].length) continue;
           const v = trackAt(TR[k], ta, trackRest(k));
           if (n === 'gx' || n === 'gy') { this.g[n === 'gx' ? 0 : 1] = v; this.actG = true; continue; }
-          cu[n] = [v, (v - trackAt(TR[k], ta - 1 / 240, trackRest(k))) * 240];
+          cu[n] = [v, (v - trackAt(TR[k], ta - 1 / 240, trackRest(k))) * 240 * this.actSp];
           this.actT[n] = v;
         }
         let ex = null; for (const e of D.exprs || []) if (ta >= e[0] && ta < e[1]) ex = e[2];
@@ -339,7 +422,7 @@ export class Human {
         for (const b of D.blinks || []) if (b > this.actTa && b <= ta) this._blink = true;
         this.actTa = ta;
       }
-      if (this.actHold && this.actI >= this.actKeys.length) {          // 保っている間: 視線をときどきゆっくり流す(止まって見えない)
+      if (this.actHold && this.actName === 'think' && this.actI >= this.actKeys.length) {          // 保っている間: 視線をときどきゆっくり流す(止まって見えない)
         const K = this.c.acts.think;
         if (this.holdDrift == null) this.holdDrift = t + this._r([1.6, 2.6]);
         else if (t >= this.holdDrift) {
@@ -348,20 +431,21 @@ export class Human {
           this.holdDrift = t + this._r([1.6, 2.6]);
         }
       }
-      const actEnd = this.actHold ? t : this.actT0 + this.actDur;
+      const actEnd = this.actHold ? t : this.actT0 + this.actDur / this.actSp;
       if (this.gNext < actEnd + 0.5) this.gNext = actEnd + 0.5;
-      if (ta >= this.actDur) this._endAct(t);
+      if (ta0 >= this.actDur) this._endAct(t);
     }
-    follow(this.actS.x, this.actT.x, 1.3, 0.85, dt);
-    follow(this.actS.z, this.actT.z, 1.5, 0.8, dt);
-    follow(this.actS.y, this.actT.y, 3.2, 0.75, dt);
-    follow(this.actS.by, this.actT.by, 0.8, 0.9, dt);
-    follow(this.actS.bz, this.actT.bz, 0.8, 0.85, dt);
-    follow(this.actS.bx, this.actT.bx, 0.8, 0.85, dt);
-    follow(this.actS.br, this.actT.br, 0.9, 1.0, dt);
-    follow(this.actS.mouth, this.actT.mouth, 1.3, 1.0, dt);
-    follow(this.actS.hand, this.actT.hand, this.handHz || 1.1, 1.0, dt);          // 口を隠す手(あくび。0 = 下ろしたまま・1 = 口の前)
-    follow(this.actS.lid, this.actT.lid, 7, 1.0, dt);          // まぶたはまばたきの速さで動かす(ゆっくり閉じると、開いた目 → 閉じ目の絵の入れ替わりが見える。ゆっくり下げたい所はキーを刻む)
+    const da = dt * (this.actName ? this.actSp || 1 : 1);          // 仕草のばねも、仕草の時計で進める
+    follow(this.actS.x, this.actT.x, 1.3, 0.85, da);
+    follow(this.actS.z, this.actT.z, 1.5, 0.8, da);
+    follow(this.actS.y, this.actT.y, 3.2, 0.75, da);
+    follow(this.actS.by, this.actT.by, 0.8, 0.9, da);
+    follow(this.actS.bz, this.actT.bz, 0.8, 0.85, da);
+    follow(this.actS.bx, this.actT.bx, 0.8, 0.85, da);
+    follow(this.actS.br, this.actT.br, 0.9, 1.0, da);
+    follow(this.actS.mouth, this.actT.mouth, 1.3, 1.0, da);
+    follow(this.actS.hand, this.actT.hand, this.handHz || 1.1, 1.0, da);          // 口を隠す手(あくび。0 = 下ろしたまま・1 = 口の前)
+    follow(this.actS.lid, this.actT.lid, 7, 1.0, da);          // まぶたはまばたきの速さで動かす(ゆっくり閉じると、開いた目 → 閉じ目の絵の入れ替わりが見える。ゆっくり下げたい所はキーを刻む)
     if (this._cu) for (const n in this._cu) { this.actS[n].x = this._cu[n][0]; this.actS[n].v = this._cu[n][1]; }
     if (!this.actDef) this._cu = null;
 
@@ -411,6 +495,8 @@ export class Human {
     out.expr = busy ? null : this.expr;
     out.mouth = clamp(this.actS.mouth.x, 0, 1); out.vowel = this.vowel; out.lid = clamp(this.actS.lid.x, 0, 1); out.lidOther = 1 - (1 - out.lid) * (this.lidRatio ?? 1);          // lidOther = 手の反対側の目(目をこする)
     out.hand = clamp(this.actS.hand.x, 0, 1); out.handPose = this.handPose || 'yawn'; out.handSide = this.handSide || 'r';
+    out.speed = this.actName ? this.actSp || 1 : 1;          // 今の仕草の速さ(身振りと拍手の速さに使う)
+    out.gest = this._gest;          // 身振りを出す合図(その 1 コマだけ名前が入る。puppet が gestures の型を出す。手は handSide)
     return out;
   }
 }

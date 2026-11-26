@@ -26,7 +26,7 @@ import kf_cdp, kf_model
 from kf_cdp import Page
 
 KEY = 'hairhit'
-ACTS = ['yawn', 'think', 'shy', 'gasp', 'rubEye']
+ACTS = ['yawn', 'think', 'shy', 'gasp', 'rubEye', 'cheek', 'pray', 'clap', 'wave']
 SIDES = ['r', 'l', 'both']
 LOOKS = {'正面': None, '右': [1, 0], '左': [-1, 0], '上': [0, 1], '下': [0, -1]}
 

@@ -89,7 +89,7 @@ async def main():
     rig, mj = rd('rig.json'), rd('model.json')
     P = (rig.get('armFx') or {}).get('poses') or {}
     rubs = [k for k in P if k.startswith('rub') and k != 'rub']
-    acts = [[k, None] for k in ('yawn', 'think', 'shy', 'gasp') if k in P] + ([['rubEye', k] for k in rubs] or ([['rubEye', None]] if 'rub' in P else []))
+    acts = [[k, None] for k in ('yawn', 'think', 'shy', 'gasp', 'cheek', 'pray', 'clap') if k in P] + ([['rubEye', k] for k in rubs] or ([['rubEye', None]] if 'rub' in P else []))
     HA = ((rig.get('auto') or {}).get('human') or {}).get('acts') or {}
     if all((HA.get(k) or {}).get('hand') == 0 for k in ('yawn', 'think', 'shy', 'gasp', 'rubEye')):
         print("手のおさまり: このキャラは手の仕草を切ってある(acts.*.hand = 0)ので見ない。外れ 0 個"); return 0
@@ -113,7 +113,9 @@ async def main():
         k = f"{r['act']} {r['sd']}"
         if r['di'] == 0:
             if r['up']:
-                say(abs(r['bend'][0]) <= LIM['bend'], f"a 手首の折れ {k}: {r['bend'][0]} 度({r['bend'][1]} コマ目)")
+                # 姿ごとの上限(armFx.poses.<名前>.wristMax 度): 両手を合わせる姿は、前腕が斜めに入って手は立つ = 手首を深く折るのが正しい形。その姿だけ、書いた値まで
+                bm = (P.get(r['act'].split('/')[-1]) or {}).get('wristMax', LIM['bend'])
+                say(abs(r['bend'][0]) <= bm, f"a 手首の折れ {k}: {r['bend'][0]} 度({r['bend'][1]} コマ目)" + (f"(この姿の上限 {bm} 度)" if bm != LIM['bend'] else ""))
                 if r['lo'][0] < 9: say(r['lo'][0] >= LIM['slot'][0] and r['hi'][0] <= LIM['slot'][1], f"b 袖口のどこから {k}: {r['lo'][0]}({r['lo'][1]} コマ目)〜 {r['hi'][0]}({r['hi'][1]} コマ目)")
             front[k] = r['land']
             if r['land'] and r['track'] == 'mouth': say(abs(r['land'][0]) <= LIM['dx'], f"d 口との横のずれ(正面){k}: {r['land'][0]}px")
