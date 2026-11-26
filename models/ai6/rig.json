@@ -900,7 +900,8 @@
      25,
      80
     ],
-    "rigid": "fore"
+    "rigid": "fore",
+    "unlook": "soft"
    },
    "cell": 8
   },
@@ -913,7 +914,8 @@
      25,
      80
     ],
-    "rigid": "fore"
+    "rigid": "fore",
+    "unlook": "soft"
    },
    "cell": 8
   },
@@ -1233,7 +1235,8 @@
     "rim": [
      70,
      85
-    ]
+    ],
+    "unlook": "soft"
    },
    "cell": 8
   },
@@ -1246,7 +1249,8 @@
     "rim": [
      70,
      85
-    ]
+    ],
+    "unlook": "soft"
    },
    "cell": 8
   },
@@ -1288,6 +1292,70 @@
     ],
     "before": "arm_fore-l",
     "z": 0
+   }
+  },
+  "arm_elbowsoft-r": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "r",
+    "seg": "sleeve",
+    "rigid": "fore",
+    "rim": [
+     70,
+     85
+    ],
+    "look": "soft",
+    "after": "arm_rim-r",
+    "z": 1
+   }
+  },
+  "arm_rimsoft-r": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "r",
+    "seg": "sleeve",
+    "rim": [
+     25,
+     80
+    ],
+    "rigid": "fore",
+    "look": "soft",
+    "after": "arm_rim-r",
+    "z": 3
+   }
+  },
+  "arm_elbowsoft-l": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "l",
+    "seg": "sleeve",
+    "rigid": "fore",
+    "rim": [
+     70,
+     85
+    ],
+    "look": "soft",
+    "after": "arm_rim-l",
+    "z": 1
+   }
+  },
+  "arm_rimsoft-l": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "l",
+    "seg": "sleeve",
+    "rim": [
+     25,
+     80
+    ],
+    "rigid": "fore",
+    "look": "soft",
+    "after": "arm_rim-l",
+    "z": 3
    }
   }
  },

@@ -1268,6 +1268,46 @@
    "y": 761,
    "w": 232,
    "h": 446
+  },
+  {
+   "name": "arm_elbowsoft-r",
+   "file": "layers/arm_elbowsoft_r.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 181,
+   "y": 778,
+   "w": 152,
+   "h": 109
+  },
+  {
+   "name": "arm_rimsoft-r",
+   "file": "layers/arm_rimsoft_r.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 129,
+   "y": 839,
+   "w": 192,
+   "h": 353
+  },
+  {
+   "name": "arm_elbowsoft-l",
+   "file": "layers/arm_elbowsoft_l.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 635,
+   "y": 778,
+   "w": 148,
+   "h": 109
+  },
+  {
+   "name": "arm_rimsoft-l",
+   "file": "layers/arm_rimsoft_l.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 646,
+   "y": 839,
+   "w": 187,
+   "h": 351
   }
  ]
 }
