@@ -1357,6 +1357,70 @@
     "after": "arm_rim-l",
     "z": 3
    }
+  },
+  "arm_elbowcreasen-r": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "r",
+    "seg": "sleeve",
+    "rigid": "fore",
+    "bend": [
+     -95,
+     -128
+    ],
+    "look": "crease",
+    "after": "arm_rim-r",
+    "z": 2
+   }
+  },
+  "arm_elbowcreasep-r": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "r",
+    "seg": "sleeve",
+    "rigid": "fore",
+    "bend": [
+     95,
+     128
+    ],
+    "look": "crease",
+    "after": "arm_rim-r",
+    "z": 2
+   }
+  },
+  "arm_elbowcreasen-l": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "l",
+    "seg": "sleeve",
+    "rigid": "fore",
+    "bend": [
+     -95,
+     -128
+    ],
+    "look": "crease",
+    "after": "arm_rim-l",
+    "z": 2
+   }
+  },
+  "arm_elbowcreasep-l": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "l",
+    "seg": "sleeve",
+    "rigid": "fore",
+    "bend": [
+     95,
+     128
+    ],
+    "look": "crease",
+    "after": "arm_rim-l",
+    "z": 2
+   }
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",

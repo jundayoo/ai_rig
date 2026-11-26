@@ -1308,6 +1308,46 @@
    "y": 839,
    "w": 187,
    "h": 351
+  },
+  {
+   "name": "arm_elbowcreasen-r",
+   "file": "layers/arm_elbowcreasen_r.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 211,
+   "y": 832,
+   "w": 119,
+   "h": 83
+  },
+  {
+   "name": "arm_elbowcreasep-r",
+   "file": "layers/arm_elbowcreasep_r.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 180,
+   "y": 816,
+   "w": 113,
+   "h": 96
+  },
+  {
+   "name": "arm_elbowcreasen-l",
+   "file": "layers/arm_elbowcreasen_l.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 637,
+   "y": 832,
+   "w": 117,
+   "h": 84
+  },
+  {
+   "name": "arm_elbowcreasep-l",
+   "file": "layers/arm_elbowcreasep_l.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 673,
+   "y": 816,
+   "w": 113,
+   "h": 96
   }
  ]
 }
