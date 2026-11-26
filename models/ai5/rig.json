@@ -129,7 +129,7 @@
   "px": 6,
   "topY": 400,
   "bottomY": 960,
-  "idle": 0.45,
+  "idle": 0.65,
   "head": {"px": 3, "lag": 0.25},
   "chest": {"cx": 482, "halfW": 150, "liftY": 540, "widen": 0.45, "widenY": [430, 630, 900], "outer": [330, 470], "shoulder": 0.2, "shoulderY": [430, 510, 640]}
  },
