@@ -1248,6 +1248,26 @@
    "h": 114,
    "visible": true,
    "opacity": 1.0
+  },
+  {
+   "name": "arm_foreshadow-r",
+   "file": "layers/arm_foreshadow_r.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 112,
+   "y": 760,
+   "w": 238,
+   "h": 447
+  },
+  {
+   "name": "arm_foreshadow-l",
+   "file": "layers/arm_foreshadow_l.png",
+   "visible": true,
+   "opacity": 1.0,
+   "x": 618,
+   "y": 761,
+   "w": 232,
+   "h": 446
   }
  ]
 }
