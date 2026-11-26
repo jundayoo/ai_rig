@@ -7,7 +7,7 @@
 - 作業ツリーの今のファイル(rev=None)か、git の版(rev="HEAD" など)のどちらでも作れる(前と後を並べて撮るため)。版を渡すと、絵(layers)もその版から変わった物はその版の絵で作る
 - 終わったら dispose() で WebGL を手放す(1 ページの WebGL は 16 個まで。溜めると見えている方が消える)
 """
-import asyncio, base64, io, json, subprocess, urllib.request
+import asyncio, base64, io, json, os, subprocess, urllib.request
 from pathlib import Path
 
 import websockets
@@ -41,7 +41,16 @@ class Page:
         tabs = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))
         # 作業ツリーを出しているサーバー(8791)のタブを使う。見る専用の画面(8793 など別の作業ツリー)のタブは使わない(そこで作業ツリーの形を読むと、別の版が出る)
         pages = [x for x in tabs if x["type"] == "page" and "index.html" in x["url"]]
-        t = ([x for x in pages if ":8791/" in x["url"]] or pages)[0]
+        # 環境変数 AI_RIG_TAB(URL の一部。例 ':8796/')があれば、その URL のタブを使う(別の作業ツリーのサーバーで流す時。models/ の絵と設定は、そのタブのサーバーから読むので、
+        # 作業ツリーごとにサーバーとタブを分けないと、本体の作業ツリーの設定で測ってしまう。ほかの係が 8791 のタブで同じ道具を流していても、パペットの名前がぶつからない)
+        want = os.environ.get("AI_RIG_TAB")
+        if want:
+            pages = [x for x in tabs if x["type"] == "page" and want in x["url"]]
+            if not pages:
+                raise SystemExit(f"AI_RIG_TAB={want} のタブが無い")
+            t = pages[0]
+        else:
+            t = ([x for x in pages if ":8791/" in x["url"]] or pages)[0]
         self.ws = await websockets.connect(t["webSocketDebuggerUrl"], max_size=None)
         self.i = 0
         self.keys = []

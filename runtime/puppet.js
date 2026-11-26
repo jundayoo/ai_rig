@@ -174,6 +174,9 @@ uniform float uUseClip;
 uniform vec4 uClipC;
 uniform vec4 uClipR;
 uniform float uClipSplit;
+uniform float uUseRamp;
+uniform vec4 uRamp;
+uniform vec2 uRampT;
 varying vec2 vUV;
 varying vec2 vRest;
 varying vec2 vClip;
@@ -194,6 +197,8 @@ void main() {
     vec4 r = uFadeRect[i];
     if (vRest.x >= r.x && vRest.y >= r.y && vRest.x <= r.z && vRest.y <= r.w) a *= uFadeMul[i];
   }
+  // 前腕を途中で分けて描く(armFx.frontSplit): 元の位置の座標で、肘 0 → 手首 1 の位置 t が uRampT の間で 0 → 1
+  if (uUseRamp > 0.5) a *= smoothstep(uRampT.x, uRampT.y, dot(vRest - uRamp.xy, uRamp.zw));
   c *= mix(1.0, step(0.6, c.a), uEdgeCut);
   c *= a;
   if (uUseMask > 0.5) {
@@ -863,6 +868,16 @@ export class Puppet {
       list.push({ name, s, L });
     }
     for (const col of RC.colliders || []) {
+      // 前腕(kind "fore"): circles = [[t, 半径, 外へ], …](t = 肘 0 → 手首 1 の位置。外へ = 下ろした姿で体の外へずらす px。省くと 0)。前腕の袖のレイヤーと同じ計算で動かす。
+      // 手だけだと、動かす側の房が肘のあたりで腕をまたいで、上腕(胴の後ろ)と前腕(髪の手前)の間を通って見えた(じゅん「動かす手側の房が貫通するんよ」2026-11-27)
+      if (col.kind === 'fore' && this.rig.arms) {
+        for (const sd of ['r', 'l']) {
+          const J = this.rig.arms[sd], Fl = this.layers.find((l) => l.name === 'arm_fore-' + sd);
+          if (!J || !Fl) continue;
+          for (const [t, r, off = 0] of col.circles || []) cols.push({ cfg: Fl.cfg, x: lerp(J.elbow[0], J.wrist[0], t) + (sd === 'r' ? -off : off), y: lerp(J.elbow[1], J.wrist[1], t), r, P: sd === 'r' ? 'armR_' : 'armL_', up: col.up || [25, 50] });
+        }
+        continue;
+      }
       if (col.kind !== 'hand' || !this.rig.arms) continue;
       // 手: circles = [[外へ, 先へ, 半径], …](下ろした姿で、手首から 体の外へ・指先へ 何 px か)。up [a, b] = 肩と肘の角度の和が a 度から効き始め、b 度で全部(下ろしている間は当たらない)
       for (const sd of ['r', 'l']) {
@@ -1032,7 +1047,11 @@ export class Puppet {
     const FAs = this.rig.armFx && this.rig.armFx.frontAfter, late = {};
     const list = this.kf ? this.kf.sorted : this.order;
     // _late の印は、このコマの最後まで残す(手の絵は並びの後ろの方にあるので、手前に描いた後で印を消すと、いつもの場所でもう 1 回描かれて、袖口の上に手首が乗る。じゅん「まず袖に入ってないし」)
-    for (const d of list) d.L._late = false;
+    for (const d of list) { d.L._late = false; d.L._split = false; }
+    // armFx.frontSplit [t0, t1](肘 0 → 手首 1): 手前へ出した前腕の袖を、途中で分けて描く。肘の側(t0 まで)は いつもの場所(胸に垂れる長い髪の後ろ)だけ・
+    // t0 → t1 で手前の絵に移る。髪の束が肘のあたりで腕をまたぐ時、束が腕の上に乗って見える(上腕の上を通って前腕の下へもぐって見えない)。手は全部手前のまま
+    // (じゅん「動かす手側の房が貫通するんよ」→ 選んだ物「肘は髪が乗る・手は手前」2026-11-27)
+    const FSP = this.rig.armFx && this.rig.armFx.frontSplit;
     if (FAs) for (const d of list) {
       const ar = !d.under && d.L.cfg.arm;
       if (!ar || d.L.alpha <= 0 || d.L.name.startsWith('arm_upper') || ar.seg === 'cloth') continue;          // 上腕側の袖・半袖の布は胴の所のまま
@@ -1042,7 +1061,14 @@ export class Puppet {
       d.L._lateA = Math.min(1, fv - (n - 1));
       const fa = Array.isArray(FAs) ? FAs[Math.min(n, FAs.length) - 1] : FAs;
       (late[fa] || (late[fa] = [])).push(d.L); d.L._late = true;
+      if (FSP && ar.seg !== 'hand') d.L._split = true;
     }
+    const drawLate = (l2) => {
+      const J = l2._split && this.rig.arms && this.rig.arms[l2.cfg.arm.side];
+      if (J) { const dx = J.wrist[0] - J.elbow[0], dy = J.wrist[1] - J.elbow[1], q = dx * dx + dy * dy || 1; this._ramp = [J.elbow[0], J.elbow[1], dx / q, dy / q, FSP[0], FSP[1]]; }
+      this._draw(l2, S, l2.alpha * l2._lateA);
+      this._ramp = null;
+    };
     // 手 → 袖 の順。ただし arm.over の手(袖に手を入れた袖先の絵 = 前腕の袖口を覆う物)は、袖の後 = 袖の上に描く(袖口が 2 つ見えないように。じゅん「袖が2個ある」)
     const lateRank = (L) => (L.cfg.arm.seg !== 'hand' ? (L.cfg.arm.over ? 2 : 1) : L.cfg.arm.over ? 3 : 0);      // 手 → 袖 → 袖口を隠す布(袖と同じ動き)→ 袖先の手
     for (const k in late) late[k].sort((p, q) => lateRank(p) - lateRank(q));
@@ -1073,11 +1099,11 @@ export class Puppet {
       } else
       {
         if (!d.under && early[L.name]) for (const h of early[L.name]) if (!(h._late && h._lateA >= 1)) this._draw(h, S, h.alpha);
-        if (a > 0 && !(L._late && !d.under && L._lateA >= 1) && !(L._early && !d.under)) this._draw(L, S, a);
+        if (a > 0 && !(L._late && !d.under && L._lateA >= 1 && !L._split) && !(L._early && !d.under)) this._draw(L, S, a);
       }
-      if (!d.under && late[L.name]) { for (const l2 of late[L.name]) this._draw(l2, S, l2.alpha * l2._lateA); delete late[L.name]; }
+      if (!d.under && late[L.name]) { for (const l2 of late[L.name]) drawLate(l2); delete late[L.name]; }
     }
-    for (const k in late) for (const l2 of late[k]) this._draw(l2, S, l2.alpha * l2._lateA);
+    for (const k in late) for (const l2 of late[k]) drawLate(l2);
   }
 
   // ---------- 中身 ----------
@@ -1111,6 +1137,7 @@ export class Puppet {
       clipC: gl.getUniformLocation(p, 'uClipC'),
       clipR: gl.getUniformLocation(p, 'uClipR'),
       clipSplit: gl.getUniformLocation(p, 'uClipSplit'),
+      useRamp: gl.getUniformLocation(p, 'uUseRamp'), ramp: gl.getUniformLocation(p, 'uRamp'), rampT: gl.getUniformLocation(p, 'uRampT'),
     };
   }
 
@@ -2461,6 +2488,9 @@ export class Puppet {
     });
     gl.uniform4fv(this.u.fadeRect, rects);
     gl.uniform1fv(this.u.fadeMul, muls);
+    const R = this._ramp;
+    gl.uniform1f(this.u.useRamp, R ? 1 : 0);
+    if (R) { gl.uniform4f(this.u.ramp, R[0], R[1], R[2], R[3]); gl.uniform2f(this.u.rampT, R[4], R[5]); }
     gl.bindBuffer(gl.ARRAY_BUFFER, L.bPos);
     gl.enableVertexAttribArray(a.pos); gl.vertexAttribPointer(a.pos, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, L.bMask || L.bRest);
