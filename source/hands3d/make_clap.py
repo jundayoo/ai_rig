@@ -1,0 +1,90 @@
+"""拍手(3D の手で、両手のひらを向かい合わせて胸の前で打つ)の身振りの型を作って、rig.json の gestures.clap に書く。
+
+  python3 source/hands3d/make_clap.py --model ai6 [--print]
+型の考え方(数字はこのファイルの上の表だけ。変えたら流し直す):
+  - 腕: 肘を体の横に残して、前腕を「Λ」の形に胸の前へ(袖は交差させない。袖口どうしが真ん中で触れる所まで)。角度は tools/kf_armpose.mjs で手首の行き先から出した
+  - 手: 3D の手(hand3d)。上げ下げの途中は握った手(前腕がこちらを向く間 = こちらを向いた手に見える。今までの仕草の transit と同じ考え)、
+    胸の前で指をそろえた手に替えて、手のひらを向かい合わせる(向き 1.5 = −0.5 = 真横)。途中の向きは手の甲の側を通る(1.1 → 1.5)
+  - 打つ: 開く(手首を外へ倒す・手のひらが少し見える)→ 閉じる(指先から手のひらが合う)を CLAPS 回。閉じるのは速く・開くのはゆっくり
+  - 下ろす: 上げる時の逆
+左右は同じ値(腕も手も、値の意味が左右対称)。
+"""
+import argparse, json, os, re
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+SHAPES = ["open", "flat", "relax", "fist"]          # rig.json の hand3d.shapes の並び(1 番目から)
+FRONT = 1                 # 手と前腕を描く場所(armFx.frontAfter の 1 番目 = 胸に垂れる長い髪の手前)
+FIST_PALM = 1.1           # 上げ下げの途中の握った手の向き(今の握った手の絵に近い向き。fit/params.json の hand_fist_r = 手の甲の側)
+# 姿(左右共通): 肩・肘・手首(度)・short(前腕がこちらを向いて短く見える分)・palm(手のひらの向き。1.5 = −0.5 = 真横で手のひらが内向き)
+OPEN = dict(shoulder=-20.5, elbow=-143, wrist=-19, short=0.22, lift=0, palm=1.52)       # 開いた所: 手首を外へ倒す・手のひらが少し見える
+SHUT = dict(shoulder=-20, elbow=-140, wrist=-12, short=0.20, lift=0, palm=1.44)       # 打った所: 指先 〜 手のひらが合う・手の甲が少し見える
+MID_SHORT, MID_WRIST = 0.8, -25          # 上げ下げの途中の short と手首(前腕が横を向く瞬間に、前腕をこちらへ向けて短く・手首を先に起こす = おなかの前で両手が交差しない)
+#         # 上げ下げの途中の short(前腕をこちらへ向けて、おなかの前で両手が交差しないように)
+T_SWAP, T_MID, T_FLAT, T_UP = 0.17, 0.325, 0.49, 0.56      # 3D の手に替える・途中・指をそろえる・上げ終わる(秒)
+TURN = 0.09               # 握った手 ↔ 指をそろえた手の替え目で、向きを回す長さ(秒)
+CLOSE, HOLD, REOPEN = 0.09, 0.04, 0.21                    # 閉じる・合わせたまま・開く(秒)= 1 回 0.34 秒
+CLAPS = 4
+DOWN = 0.62               # 下ろす長さ(秒)
+
+
+def both(d):
+    return {f"arm{s}_{k}": v for s in "RL" for k, v in d.items()}
+
+
+def build():
+    zero = dict(shoulder=0, elbow=0, wrist=0, short=0, lift=0, hand=0, palm=0, h3d=0, front=FRONT)
+    K = [[0, zero]]
+    fist, flat = SHAPES.index("fist") + 1, SHAPES.index("flat") + 1
+    K.append([T_SWAP, dict(h3d=fist, palm=FIST_PALM, front=FRONT)])
+    K.append([T_MID, dict(short=MID_SHORT, wrist=MID_WRIST, front=FRONT)])
+    # 握った手の間は、向きを握った手の向き(手の甲の側)のまま。指をそろえた手に替える前後 TURN 秒で、真横へ回す(握った手を手のひらの側から見せない)
+    K.append([T_FLAT - TURN / 3, dict(palm=FIST_PALM, front=FRONT)])
+    K.append([T_FLAT, dict(h3d=flat, front=FRONT)])
+    K.append([T_FLAT + TURN * 2 / 3, dict(palm=OPEN["palm"], front=FRONT)])
+    t = T_UP
+    K.append([t, dict(OPEN, front=FRONT)])
+    cyc = CLOSE + HOLD + REOPEN
+    for i in range(CLAPS):
+        K.append([t + CLOSE, dict(SHUT, front=FRONT)])
+        K.append([t + CLOSE + HOLD, dict(SHUT, front=FRONT)])
+        t += cyc
+        K.append([t, dict(OPEN, front=FRONT)])
+    rel = t
+    back = lambda u: rel + DOWN - u * DOWN / T_UP          # 上げる時の時刻 u に当たる、下ろす時の時刻
+    K.append([back(T_FLAT + TURN * 2 / 3), dict(palm=OPEN["palm"], front=FRONT)])
+    K.append([back(T_FLAT), dict(h3d=fist, front=FRONT)])
+    K.append([back(T_FLAT - TURN / 3), dict(palm=FIST_PALM, front=FRONT)])
+    K.append([back(T_MID), dict(short=MID_SHORT, wrist=MID_WRIST, front=FRONT)])
+    K.append([back(T_SWAP), dict(h3d=0, palm=FIST_PALM, front=FRONT)])
+    K.append([rel + DOWN, zero])
+    K.sort(key=lambda k: k[0])
+    keys = [[round(tt, 3), both(v)] for tt, v in K]
+    return {"keys": keys, "up": T_UP, "loop": [T_UP, round(T_UP + cyc, 3)], "release": round(rel, 3)}
+
+
+def save(model, G):
+    p = os.path.join(ROOT, "models", model, "rig.json")
+    s = open(p).read()
+    body = json.dumps(G, ensure_ascii=False, separators=(",", ": "))
+    line = '  "clap": ' + body
+    m = re.search(r'\n  "clap": \{.*\}(?=\n \},\n "_gesturesDoc")', s)
+    if m:
+        s = s[:m.start()] + "\n" + line + s[m.end():]
+    else:
+        a = s.index('\n },\n "_gesturesDoc"')
+        s = s[:a] + ",\n" + line + s[a:]
+    json.loads(s)
+    open(p, "w").write(s)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="ai6")
+    ap.add_argument("--print", action="store_true")
+    a = ap.parse_args()
+    G = build()
+    if a.print:
+        print(json.dumps(G, ensure_ascii=False, indent=1))
+    else:
+        save(a.model, G)
+        print(f"{a.model}: gestures.clap キー {len(G['keys'])} 個・{G['keys'][-1][0]} 秒(up {G['up']}・loop {G['loop']}・release {G['release']})")

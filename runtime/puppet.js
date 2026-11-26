@@ -5,6 +5,7 @@
 // - puppet.update(dt) は同じ dt の列なら同じ結果(乱数は種つき)
 import { armPoint, handAlpha, webShift } from './arms.js';
 import { GesturePlayer, follow } from './gestures.js';
+import { frameMix, frameQuad, fillQuad, shapeName } from './hand3d.js';
 import { Human } from './human.js';
 import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt } from './deformers.js';
 import { ROPE_DEFAULTS, makeRope, resetRope, stepRope, ropeDepth } from './rope.js';
@@ -35,8 +36,9 @@ export const PARAMS = {
   irisSwirl:{ min: 0, max: 1, def: 0 },
   irisPulse:{ min: 0, max: 1, def: 0 },
   // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え hand(0 = 下ろした手・+1 = 開いた手・−1 = ピース)、前腕の縮み short(0〜0.8。前腕が手前へ向いて短く見える分)
-  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -182, max: 260, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 },
-  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -182, max: 260, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 },
+  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -182, max: 260, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 }, armR_h3d: { min: 0, max: 9, def: 0 }, armR_palm: { min: -2, max: 2, def: 0 },
+  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -182, max: 260, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 }, armL_h3d: { min: 0, max: 9, def: 0 }, armL_palm: { min: -2, max: 2, def: 0 },
+  // 3D の手(rig.json の hand3d。runtime/hand3d.js): h3d = 0 今までの 2D の手 / n = hand3d.shapes の n 番目の指の形。palm = 手のひらの向き(0 = 手のひら正面・±0.5 = 真横・±1 = 手の甲。− = 小指の側がこちらへ来る回り方 = 拍手の向き)
 };
 
 const ZERO2 = [0, 0];
@@ -239,6 +241,16 @@ function loadImage(url) {
   });
 }
 
+// 3D の手の絵と情報を読む(rig.json の "hand3d": { file: "hand3d/hand3d.json", … }。無いキャラは null = 今までどおり 2D の手だけ)。Puppet の opts.hand3d に渡す(道具 kf_cdp.py も同じ物を呼ぶ)
+export async function loadHand3d(base, rig) {
+  const H = rig.hand3d;
+  if (!H || !H.file || H.on === false) return null;
+  const dir = H.file.replace(/[^/]*$/, ''), meta = await fetch(base + H.file).then((r) => r.json());
+  const names = H.shapes.filter((n) => meta.shapes[n]);
+  const imgs = await Promise.all(names.map((n) => loadImage(base + dir + meta.shapes[n].file)));
+  return { meta, images: Object.fromEntries(names.map((n, i) => [n, imgs[i]])) };
+}
+
 export async function loadPuppet(canvas, opts = {}) {
   const base = opts.modelBase || 'models/ai/';
   const [model, rig] = await Promise.all([
@@ -250,6 +262,8 @@ export async function loadPuppet(canvas, opts = {}) {
   // 体のデフォーマ(rig.json の "bodyWarp": "body.json"。道具 tools/kf_body.py が書く)
   if (typeof rig.bodyWarp === 'string') rig.bodyWarp = await fetch(base + rig.bodyWarp).then((r) => r.json());
   const images = await Promise.all(model.layers.map((l) => loadImage(base + l.file)));
+  const hand3d = await loadHand3d(base, rig);
+  if (hand3d) opts = { ...opts, hand3d };
   return new Puppet(canvas, model, rig, images, opts);
 }
 
@@ -270,6 +284,7 @@ export class Puppet {
     if (!gl) throw new Error('WebGL が使えません');
     this.gl = gl;
     this._initGL();
+    this._h3dSrc = opts.hand3d || null;
     this._buildLayers(images);
     this._buildStickers(images);
     this._buildKf();
@@ -1050,7 +1065,7 @@ export class Puppet {
       L.underAlpha = 0;
     }
     for (const d of this.order) if (d.under) d.L.underAlpha = Math.max(d.L.underAlpha, this._underAlpha(d.under, S));
-    for (const L of this.layers) if (L.alpha > 0 || L.underAlpha > 0) this._deformLayer(L, S);
+    for (const L of this.layers) if ((L.alpha > 0 || L.underAlpha > 0) && !L.hand3d) this._deformLayer(L, S);          // 3D の手は描く時に、絵の四角ごとに形を作る(_drawHand3d)
 
     // 腕を顔の前へ(rig.json の armFx.frontAfter = レイヤーの名前か、その並び。F66): armR_front / armL_front が n(1 以上)の間、その側の手と前腕側の袖を、
     // いつもの場所(首と顔の後ろ)ではなく frontAfter の n 番目のレイヤーのすぐ上で描く(1 = 顔の前・前髪の後ろ、2 = 前髪の前 など。上腕側の袖は胴の後ろのまま)。
@@ -1247,6 +1262,7 @@ export class Puppet {
         bIdx: mk(idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER), alpha: 1, underAlpha: 0,
       };
     });
+    this._buildHand3d();
     // 描く順。underlays は指定のレイヤーの直後に差分をもう一度(下敷きとして)描く
     const byName = this.byName = Object.fromEntries(this.layers.map((L) => [L.name, L]));
     // 黒目が 虹彩・瞳孔・ハイライト の層に分かれているか(rig.json の layers の irisPart)
@@ -1257,6 +1273,71 @@ export class Puppet {
       for (const u of this.rig.underlays || []) {
         if (u.after === L.name && byName[u.layer]) this.order.push({ L: byName[u.layer], under: u });
       }
+    }
+  }
+
+  // 3D の手(rig.json の hand3d。runtime/hand3d.js): 側ごとに 1 つ、並びの最後にレイヤー hand3d-r / hand3d-l を足す(model.json には書かない。絵 = 指の形ごとのアトラス)。
+  // 手の絵と同じ扱い(layers の arm { seg: 'hand', hand: '3d' } = 手首で回る・袖より先に描く・顔の前へ出す時は armR_front で手前へ)。毎コマ、向きに合う絵の四角へ頂点と絵の座標を書き直す
+  _buildHand3d() {
+    const H = this.rig.hand3d, src = this._h3dSrc;
+    this.h3d = null;
+    if (!H || !src || !this.rig.arms) return;
+    const gl = this.gl, N = 2, nv = (N + 1) * (N + 1);
+    // 絵(指の形ごとのアトラス。1 枚 2000 × 2300 ほど)は、その形を初めて描く時に GPU へ送る(3D の手を使わないパペット = 道具が作る画面に出さないパペットの大半、で場所を取らない)
+    const tex = {}, texOf = (n) => {
+      if (tex[n] !== undefined) return tex[n];
+      const img = src.images[n];
+      if (!img) return (tex[n] = null);
+      const t = tex[n] = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    };
+    const idx = new Uint16Array(N * N * 6);
+    for (let j = 0, q = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; idx.set([a, b, c, b, d, c], q); q += 6; }
+    const mk = (data, usage, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, usage); return b; };
+    this.h3d = { cfg: H, meta: src.meta, texOf, has: (n) => !!src.images[n], N, layers: {} };
+    for (const sd of ['r', 'l']) {
+      if (!H.wrist || !H.wrist[sd] || !this.rig.arms[sd]) continue;
+      const name = 'hand3d-' + sd, rest = new Float32Array(nv * 2), pos = new Float32Array(nv * 2), uv = new Float32Array(nv * 2);
+      const cfg = this._roleCfg(this.rig.layers[name] || { role: 'body', arm: { side: sd, seg: 'hand', hand: '3d' } });
+      const w = H.wrist[sd], L = {
+        name, meta: { name, x: w[0] - 1, y: w[1] - 1, w: 2, h: 2, visible: true, opacity: 1 }, cfg, tex: null, rest, pos, uv, nIdx: idx.length, fades: [],
+        bPos: mk(pos, gl.DYNAMIC_DRAW), bRest: mk(rest, gl.DYNAMIC_DRAW), bUV: mk(uv, gl.DYNAMIC_DRAW), bIdx: mk(idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER), alpha: 0, underAlpha: 0, hand3d: sd,
+      };
+      this.layers.push(L); this.h3d.layers[sd] = L;
+    }
+  }
+
+  // 今の値から、その側の 3D の手に描く絵(1 枚か、混ぜる 2 枚)を決める。返す値 = { shape, S(アトラスの情報), mix: [[絵の番号, 濃さ], …] }。3D の手を出していなければ null
+  hand3dState(sd, v = this.values) {
+    const K = this.h3d;
+    if (!K || !K.layers[sd]) return null;
+    const P = sd === 'r' ? 'armR_' : 'armL_', shape = shapeName(K.cfg, v[P + 'h3d']), S = shape && K.meta.shapes[shape];
+    if (!S || !K.has(shape)) return null;
+    return { shape, S, mix: frameMix(S.frames, v[P + 'palm'] || 0, K.cfg.blend === undefined ? [0.25, 0.75] : K.cfg.blend) };
+  }
+
+  // 3D の手を描く: 絵を 1 枚ずつ(混ぜる時は 2 枚。1 枚目は全部の濃さ・2 枚目をその上に重ねる)、その絵の四角に頂点を置き直して、手の絵と同じ変形(手首 → 肘 → 肩 → 体)をかけて描く
+  _drawHand3d(L, S, alpha) {
+    const K = this.h3d, st = this.hand3dState(L.hand3d, S.v);
+    if (!st) return;
+    const gl = this.gl;
+    L.tex = K.texOf(st.shape);
+    if (!L.tex) return;
+    for (const [fi, a] of st.mix) {
+      fillQuad(frameQuad(st.S.frames[fi], K.meta.scale, st.S.size, K.cfg.wrist[L.hand3d], L.hand3d), K.N, L.rest, L.uv);
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.bRest); gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.rest);
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.bUV); gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.uv);
+      this._deformLayer(L, S);
+      this._drawGeo(L, S, alpha * a);
     }
   }
 
@@ -2458,6 +2539,10 @@ export class Puppet {
     // 混ぜずに切り替える(混ぜると手が半透明に二重に見える)
     if (c.arm && (c.arm.seg === 'hand' || c.arm.hand)) {      // 手の絵と、その手と一緒に出す袖の部品(袖口を隠す布 = seg sleeve + hand)
       const cv = Math.round(v[c.arm.side === 'r' ? 'armR_cover' : 'armL_cover'] || 0), h = c.arm.hand;
+      // 3D の手(rig.json の hand3d): armR_h3d / armL_h3d が 1 以上の間は、その側の 2D の手の絵を全部消して、3D の手だけ出す(hand3d が無いキャラは今までどおり)
+      const h3 = this.h3d && this.h3d.layers[c.arm.side] ? shapeName(this.h3d.cfg, v[c.arm.side === 'r' ? 'armR_h3d' : 'armL_h3d']) : null;
+      if (h === '3d') return h3 ? a : 0;
+      if (h3) return 0;
       if (h === 'rest' || h === 'open' || h === 'peace') a *= cv ? 0 : handAlpha(v[c.arm.side === 'r' ? 'armR_hand' : 'armL_hand'], h);
       else a *= cv && ((this.rig.armFx && this.rig.armFx.hands) || ['cover'])[cv - 1] === h ? 1 : 0;
     }
@@ -2495,6 +2580,10 @@ export class Puppet {
   }
 
   _draw(L, S, alpha = L.alpha) {
+    if (L.hand3d) this._drawHand3d(L, S, alpha); else this._drawGeo(L, S, alpha);
+  }
+
+  _drawGeo(L, S, alpha = L.alpha) {
     const gl = this.gl, a = this.a, v = S.v;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);

@@ -3,6 +3,8 @@
 // - パラメータごとに、その値が書いてあるキーだけをつなぐ(書いていないキーは飛ばす)。キーの間はなめらか(止まって・動いて・止まる)
 // - lag: その関節だけ時刻を遅らせる(肩が先・肘と手首が後 = ロボットっぽさを避ける)。最初と最後の 15% では遅れを 0 に戻す(始まりと終わりの姿は変えない)
 const sm = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+// 番号の値(3D の手の指の形 armR_h3d / armL_h3d): 間をつながない。キーの時刻でぱっと切り替える(1 → 3 の途中で 2 番の形が出ないように)
+const STEP = (k) => k.endsWith('_h3d');
 
 export function sampleGesture(G, t) {
   const K = G.keys, T = K[K.length - 1][0];
@@ -18,7 +20,7 @@ export function sampleGesture(G, t) {
       if (key[0] <= tk) a = key; else { b = key; break; }
     }
     if (!a) a = b; if (!b) b = a;
-    o[k] = a === b ? a[1][k] : a[1][k] + (b[1][k] - a[1][k]) * sm((tk - a[0]) / (b[0] - a[0]));
+    o[k] = a === b || STEP(k) ? a[1][k] : a[1][k] + (b[1][k] - a[1][k]) * sm((tk - a[0]) / (b[0] - a[0]));
   }
   return o;
 }
@@ -74,13 +76,13 @@ export class GesturePlayer {
       const v = sampleGesture(e.G, e.t);
       if (!v) { e.done = true; continue; }
       const u = e.ft < e.fade ? sm(e.ft / e.fade) : 1;
-      for (const k in e.own) out[k] = u < 1 ? e.from[k] + (v[k] - e.from[k]) * u : v[k];
+      for (const k in e.own) out[k] = u < 1 && !STEP(k) ? e.from[k] + (v[k] - e.from[k]) * u : v[k];
     }
     this.list = this.list.filter((e) => !e.done);
     // 速さの上限: 関節の角度は 1 秒に rate 度まで(つなぎと型の動きが重なっても跳ばない)。手の差し替え・前腕の縮みは角度ではないので外す
     const lim = this.rate * dt;
     for (const k in out) {
-      if (k.endsWith('_hand') || k.endsWith('_short')) continue;
+      if (k.endsWith('_hand') || k.endsWith('_short') || STEP(k)) continue;
       const a = this.vals[k] ?? 0;
       if (out[k] > a + lim) out[k] = a + lim; else if (out[k] < a - lim) out[k] = a - lim;
     }
