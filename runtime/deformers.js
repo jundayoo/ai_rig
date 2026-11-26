@@ -219,3 +219,19 @@ export function overflow(tree) {
   }
   return out;
 }
+
+// 胸がふくらむ呼吸の形(F68)。いっぱいに吸った時(breath = 1)に、点 (x, y) が動く量を、肩の持ち上がり 1px あたりで o に [dx, dy](実行時に breath.px を掛ける)。
+// B = rig.json の breath { topY, bottomY, chest { cx, halfW, liftY, widen, widenY [上, 山, 下], outer [内, 外], shoulder, shoulderY [上, 山, 下] } }
+//   縦: liftY より上(肩・胸の上)は 1 上がり、そこから絵の下の端 bottomY へ向けてなめらかに 0(胸は肩とほぼ一緒に上がり、お腹が伸びる。下の端は動かない)
+//   横: 胸の高さ(widenY の山)で、体の真ん中 cx から外へ widen(真ん中 0・胴の端 halfW で最大。その外の腕は同じだけ外へ、outer の外で 0 = 画面の端は動かない)
+//   肩: 肩の先(真ん中から halfW 離れた所)は shoulder だけ余分に上がる(真ん中は 0)
+// 頭は、この形では動かさない(頭の側の木は breathHead の子。胸と肩より小さく、遅れて動く)
+const _ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const _bell = (r, y) => _ss(r[0], r[1], y) * (1 - _ss(r[1], r[2], y));
+export function breathForm(B, x, y, o) {
+  const C = B.chest, u = (x - C.cx) / C.halfW, au = Math.abs(u), ax = Math.abs(x - C.cx);
+  const out = C.outer ? 1 - _ss(C.outer[0], C.outer[1], ax) : 1;
+  o[0] = (C.widen || 0) * _bell(C.widenY, y) * clamp(u, -1, 1) * out;
+  o[1] = -(1 - _ss(C.liftY ?? B.topY, B.bottomY, y)) - (C.shoulder || 0) * Math.min(1, au) ** 2 * _bell(C.shoulderY, y) * out;
+  return o;
+}

@@ -21,6 +21,15 @@
    ],
    "make": "breath"
   },
+  "breathHead": {
+   "type": "warp",
+   "parent": "bodySway",
+   "params": [
+    "breathHead",
+    null
+   ],
+   "make": "breathHead"
+  },
   "bodyFollow": {
    "type": "warp",
    "parent": "breath",
@@ -41,7 +50,7 @@
   },
   "headTilt": {
    "type": "rotation",
-   "parent": "breath",
+   "parent": "breathHead",
    "params": [
     "angleZ",
     null
@@ -51,7 +60,7 @@
   },
   "neckTilt": {
    "type": "rotation",
-   "parent": "breath",
+   "parent": "breathHead",
    "params": [
     "angleZ",
     null
@@ -115,10 +124,14 @@
    "deg": 11
   }
  },
+ "_breathDoc": "呼吸(F68「呼吸は胸が動いた方がいいんじゃない?」)。px = いっぱいに吸った時(breath = 1。深呼吸・あくび)に肩と胸の上が持ち上がる px。idle = ふだんの呼吸の深さ(0〜1。弱 0.3 / 中 0.45 / 強 0.65)。chest = 胸のふくらみ方(形は runtime/deformers.js の breathForm。数字は px に対する割合): liftY より上は丸ごと上がり、そこから絵の下の端 bottomY へ 0 / widen = 胸の高さ(widenY [上, 山, 下])で体の真ん中 cx から外へ広がる量(胴の端 halfW で最大。outer [内, 外] の外で 0)/ shoulder = 肩の先が余分に上がる量(shoulderY [上, 山, 下])。head = 頭の上下(px = いっぱいに吸った時。lag 秒遅れて胸を追う。頭は胸・肩より小さく動く)。chest を消すと、前からの呼吸(topY より上が丸ごと px 上下)に戻る(その時は deformers の headTilt・neckTilt の親を breath に戻す)",
  "breath": {
   "px": 6,
   "topY": 400,
-  "bottomY": 960
+  "bottomY": 960,
+  "idle": 0.65,
+  "head": {"px": 3, "lag": 0.25},
+  "chest": {"cx": 482, "halfW": 150, "liftY": 540, "widen": 0.45, "widenY": [430, 630, 900], "outer": [330, 470], "shoulder": 0.2, "shoulderY": [430, 510, 640]}
  },
  "eyes": {
   "lineY": 309,

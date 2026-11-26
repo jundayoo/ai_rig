@@ -6,7 +6,7 @@
 import { armPoint, handAlpha, webShift } from './arms.js';
 import { GesturePlayer, follow } from './gestures.js';
 import { Human } from './human.js';
-import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt } from './deformers.js';
+import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt, breathForm } from './deformers.js';
 import { ROPE_DEFAULTS, makeRope, resetRope, stepRope, ropeDepth } from './rope.js';
 
 const EYE_MAX = 1.5;
@@ -1270,7 +1270,7 @@ export class Puppet {
   //   order は数字(model.json の並びの番号。小数で間に入る)か "above:レイヤー名" / "below:レイヤー名"
   _buildKf() {
     const C = this.rig.cubism, X = this.rig.deformers;
-    this.kf = null; this.bodyW = null; this._live = [];
+    this.kf = null; this.bodyW = null; this._live = []; this._breathN = null;
     if (!C && !X) return;
     // デフォーマの親子の木(runtime/deformers.js。組み合わせごとの伝わり方は公式の決まりどおり)。頭まわり = cubism.json、体まわり = rig.json の deformers
     const all = { ...(C ? C.deformers : null) };
@@ -1285,6 +1285,7 @@ export class Puppet {
     for (const [name, plus] of Object.entries((X && X._plus) || {})) if (all[name]) all[name] = { ...all[name], plus };
     const tree = buildTree(all), defs = tree.byName;
     for (const m of this._live) m.node = defs[m.name];
+    this._breathW = this._breathN ? defs[this._breathN] : null;          // 胸がふくらむ呼吸のワープ(腕が、肩の点での動きを読む)
     // full = 頭まわりの木の根が全部、体まわりの木につながっている(頭の側のアートメッシュも、木だけで動く)
     const full = !!X && cub.size > 0 && [...cub].every((n) => { let d = defs[n]; while (d.parent) d = d.parent; return !cub.has(d.name); });
     const swayName = Object.keys(X || {}).find((n) => X[n].make === 'sway');
@@ -1337,7 +1338,7 @@ export class Puppet {
     }
     this.kf = { tree, defs: tree.defs, byName: defs, parts, hasOrder, ax: null, ay: null, sorted: this.order, S: null, full, sway: swayName ? defs[swayName] : null };
     // デフォーマのキーを決めるパラメータの読み方: 首の向き・体の向きは、遅れや上書きを入れた後の値(_frameState)。ほかは今の値
-    this._kfRead = (n) => { const S = this.kf.S; return n === 'angleX' ? S.ax : n === 'angleY' ? S.ay : n === 'bodyX' ? S.bx : n === 'bodyY' ? S.by : S.v[n]; };
+    this._kfRead = (n) => { const S = this.kf.S; return n === 'angleX' ? S.ax : n === 'angleY' ? S.ay : n === 'bodyX' ? S.bx : n === 'bodyY' ? S.by : n === 'breathHead' ? S.bh : S.v[n]; };
   }
 
   // 今の angleX / angleY での、デフォーマの形・パーツの濃さ・描く順を計算する(同じ角度なら計算し直さない)
@@ -1408,6 +1409,22 @@ export class Puppet {
       this._live.push({ name, tilt: d.scale ?? 1 });
       return { type: 'rotation', parent: d.parent, params: d.params, pivot: r.head.pivot, linear: true, hang: d.hang, forms: { '1,0': { angle: r.head.angleZ.deg * (d.scale ?? 1) } } };
     }
+    // breathHead = 呼吸での頭の上下(breath.head { px, lag }): 頭の側の木の親。丸ごと px だけ上へ(値は、呼吸の値を lag 秒遅れて追う breathHead)。
+    //   胸(breath)の子にしないので、頭は胸・肩より小さく、少し遅れて動く。首・垂れた髪は、頭の側とこの体の側(グルー)の間を、頭について行く割合でつなぐ
+    if (d.make === 'breathHead') {
+      const H = r.breath && r.breath.head;
+      if (!H) throw new Error('deformers.' + name + ': rig.json の breath.head が無い');
+      this._live.push({ name, src: H });
+      return { type: 'warp', parent: d.parent, params: d.params, box: [0, 0, this.W, this.H], cols: 1, rows: 1, forms: { '1,0': [0, -1, 0, -1, 0, -1, 0, -1] }, linear: true };
+    }
+    // breath で breath.chest がある時 = 胸がふくらむ呼吸(F68「呼吸は胸が動いた方がいいんじゃない?」)。形は breathForm(下)。無ければ前からの形(上半身が丸ごと上下)
+    if (d.make === 'breath' && r.breath && r.breath.chest) {
+      const B = r.breath, y1 = B.bottomY, top = B.topY - (y1 - B.topY), cols = 24, rows = Math.max(8, Math.round((y1 - top) / 40)), F = [], o = [0, 0];
+      for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) { breathForm(B, this.W * i / cols, top + (y1 - top) * j / rows, o); F.push(o[0], o[1]); }
+      this._live.push({ name, src: B });
+      this._breathN = name;
+      return { type: 'warp', parent: d.parent, params: d.params, box: [0, top, this.W, y1], cols, rows, forms: { '1,0': F }, linear: true, children: d.children };
+    }
     const src = { sway: r.body && r.body.sway, breath: r.breath, follow: r.body && r.body.angleX }[d.make];
     if (!src) throw new Error('deformers.' + name + ': make "' + d.make + '" の元の設定が無い');
     // 1px の時の形を作り、強さ(px)は毎回設定から読む(_live。画面の調整で px を動かしても効く)。
@@ -1473,7 +1490,7 @@ export class Puppet {
     if (this.auto) {
       // 呼吸
       this.breathPhase += dt * 2 * Math.PI / (A.breathPeriod * (1 + 0.08 * this.noiseZ(t * 0.07 + 40)));
-      out.breath = 0.5 - 0.5 * Math.cos(this.breathPhase);
+      out.breath = (this.rig.breath.idle ?? 1) * (0.5 - 0.5 * Math.cos(this.breathPhase));          // breath.idle = ふだんの呼吸の深さ(1 = いっぱいに吸う。深呼吸・あくびは 1 まで吸う)
       if (hu && hu.breath > out.breath) out.breath = hu.breath;          // あくび・深呼吸: 大きく吸う
       // まばたき
       const B = this.blink, bl = A.blink;
@@ -1669,6 +1686,12 @@ export class Puppet {
       follow(st.x, this.values.bodyX, BL.hz, BL.zeta, dt);
       follow(st.y, this.values.bodyY, BL.hz, BL.zeta, dt);
     }
+    // 呼吸での頭の上下(breath.head.lag 秒): 頭は、胸と肩に少し遅れて動く
+    const BH = this.rig.breath && this.rig.breath.head;
+    if (BH) {
+      if (this._breathS == null) this._breathS = this.values.breath;
+      this._breathS += (this.values.breath - this._breathS) * (BH.lag > 0 ? 1 - Math.exp(-dt / BH.lag) : 1);
+    }
     // カメラ目線: 首がどこを向いても、目は見ている人(画面の正面)を見続ける。首の向きの分だけ、目線を逆へ打ち消す。
     // rig.json の auto.cameraGaze.px = 首 ±1 で打ち消すのに要る黒目の動き [横, 縦] px。目線の範囲(±1 = eyes.iris.px)で頭打ち。手で入れた目線(set)はそのまま
     const CG = this.cameraGaze && A.cameraGaze;
@@ -1695,6 +1718,8 @@ export class Puppet {
       cos: Math.cos(ang), sin: Math.sin(ang), ang,
       pivot: r.head.pivot,
       breathPx: r.breath.px * v.breath,
+      // 呼吸での頭の上下(breath.head): 動いている間は、呼吸の値を少し遅れて追う(_breathS)。止めた姿は値そのまま
+      bh: values === this.values && this._breathS != null ? this._breathS : v.breath,
       eyeScaleL: eyeScale(v.eyeOpenL), eyeScaleR: eyeScale(v.eyeOpenR),
       irisX: v.eyeX * E.iris.px[0], irisY: -v.eyeY * E.iris.px[1],
       mouthScale: lerp(M.minScale, 1, v.mouthOpen),
@@ -1821,6 +1846,7 @@ export class Puppet {
     return S;
   }
 
+  // (前からの形の呼吸。胸がふくらむ呼吸 breath.chest のモデルでは、木のワープ breath / breathHead が動かす)
   _breathDy(y, S) {
     const b = this.rig.breath;
     return -S.breathPx * clamp((b.bottomY - y) / (b.bottomY - b.topY), 0, 1);
@@ -2088,7 +2114,15 @@ export class Puppet {
           out[0] += ((out[0] - px) * (f - 1) + inward * (A.dx || 0) * k) * w; out[1] += ((out[1] - py) * (f - 1) + (A.dy || 0) * k) * w;
         }
       }
-      out[1] += this._breathDy(sy, S) - (r.body?.liftY || 0);
+      // 呼吸: 肩の点の動きに固いまま乗る。胸がふくらむ呼吸(breath.chest)では、下ろしている時は腕も体の一部として点ごとに動く(胸の横の広がりで、胴との境目が開かない)
+      if (this._breathW) {
+        this._kfSync(S);
+        const q = warpAt(this._breathW, J.shoulder[0], sy, this._bq || (this._bq = [0, 0]));
+        let qx = q[0], qy = q[1];
+        const rest = clamp(1 - (Math.abs(V[P + 'shoulder']) + Math.abs(V[P + 'elbow'])) / 25, 0, 1);
+        if (rest > 0) { warpAt(this._breathW, x, y, q); qx += (q[0] - qx) * rest; qy += (q[1] - qy) * rest; }
+        out[0] += qx; out[1] += qy - (r.body?.liftY || 0);
+      } else out[1] += this._breathDy(sy, S) - (r.body?.liftY || 0);
       return out;
     }
     // 頭の側のアートメッシュ(頭まわりの木が体まわりの木につながっているモデル): 木だけで動く。
