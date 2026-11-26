@@ -1,0 +1,92 @@
+{
+ "見本": {
+  "open": {
+   "hand_h": 1.021,
+   "hand_w": 0.39,
+   "hand_cx": 0.454,
+   "hand_cy": 0.746,
+   "gap": 0.517,
+   "tip_y": 0.236,
+   "cuff_x": 0.527,
+   "cuff_y": 1.256,
+   "fore": 1.053,
+   "fore_deg": 63.2,
+   "elbow_x": 1.467,
+   "elbow_y": 1.764
+  },
+  "shut": {
+   "hand_h": 0.971,
+   "hand_w": 0.262,
+   "hand_cx": 0.131,
+   "hand_cy": 0.828,
+   "gap": 0.0,
+   "tip_y": 0.343,
+   "cuff_x": 0.192,
+   "cuff_y": 1.314,
+   "fore": 1.326,
+   "fore_deg": 70.7,
+   "elbow_x": 1.444,
+   "elbow_y": 1.808
+  }
+ },
+ "今(783497f)": {
+  "open": {
+   "hand_h": 1.0,
+   "hand_w": 0.33,
+   "hand_cx": 0.418,
+   "hand_cy": 0.676,
+   "gap": 0.505,
+   "tip_y": 0.176,
+   "cuff_x": 0.363,
+   "cuff_y": 1.176,
+   "fore": 0.935,
+   "fore_deg": 21.9,
+   "elbow_x": 0.711,
+   "elbow_y": 2.069
+  },
+  "shut": {
+   "hand_h": 1.003,
+   "hand_w": 0.324,
+   "hand_cx": 0.195,
+   "hand_cy": 0.661,
+   "gap": 0.066,
+   "tip_y": 0.159,
+   "cuff_x": 0.243,
+   "cuff_y": 1.162,
+   "fore": 1.017,
+   "fore_deg": 28.9,
+   "elbow_x": 0.734,
+   "elbow_y": 2.074
+  }
+ },
+ "寄せた後": {
+  "open": {
+   "hand_h": 1.047,
+   "hand_w": 0.396,
+   "hand_cx": 0.456,
+   "hand_cy": 0.768,
+   "gap": 0.516,
+   "tip_y": 0.245,
+   "cuff_x": 0.508,
+   "cuff_y": 1.291,
+   "fore": 1.058,
+   "fore_deg": 68.4,
+   "elbow_x": 1.492,
+   "elbow_y": 1.759
+  },
+  "shut": {
+   "hand_h": 1.044,
+   "hand_w": 0.264,
+   "hand_cx": 0.132,
+   "hand_cy": 0.863,
+   "gap": 0.0,
+   "tip_y": 0.341,
+   "cuff_x": 0.187,
+   "cuff_y": 1.385,
+   "fore": 1.304,
+   "fore_deg": 73.6,
+   "elbow_x": 1.438,
+   "elbow_y": 1.827
+  }
+ }
+}

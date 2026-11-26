@@ -1348,6 +1348,26 @@
    "y": 786,
    "w": 132,
    "h": 82
+  },
+  {
+   "name": "hand_wristcuff-r",
+   "file": "layers/hand_wristcuff_r.png",
+   "x": 163,
+   "y": 1088,
+   "w": 100,
+   "h": 95,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_wristcuff-l",
+   "file": "layers/hand_wristcuff_l.png",
+   "x": 700,
+   "y": 1088,
+   "w": 98,
+   "h": 95,
+   "visible": true,
+   "opacity": 1.0
   }
  ]
 }

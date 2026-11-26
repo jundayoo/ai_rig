@@ -158,6 +158,9 @@ uv run -q --with websockets --with pillow --with numpy --with scipy --with openc
   - 向きの絵は 7.5 度おき(真横の前後 ±22 度は 3.75 度おき)。となりの絵を重ねて混ぜる(`hand3d.blend`)と、速く回す時に指が二重に見えたので、ai6 は混ぜない(近い 1 枚)
   - 拍手: `python3 source/hands3d/make_clap.py --model ai6` が `gestures.clap` を書く(画面の R キー・`puppet.gesture('clap')`)。前腕を「Λ」に胸の前へ(袖は交差させない)・上げ下げの途中は握った手・胸の前で指をそろえた手を向かい合わせて打つ。合わせる向きは真横(−0.5)ではなく、手のひらが少し見える斜め(−0.35)。真横で合わせると手が細い棒に見えた(じゅん「なんでこんな細くなるの?」)
   - 手の厚み: 真横で手のひらが 35〜38px(手のひらの幅 122px の 29〜31%。`build_hand.py` の `THICK`。前は 20px = 16%)。指は細いまま
+  - 拍手は見本に数字で寄せてある(じゅん「見本はあるの?」→ 選び「案1+案2 で拍手」。見本 = `source/arm_sheet/clap1/codex_img_1.png` 開いた所・`codex_img_0.png` 合わせた所、読んだ点 = `points.json`)。`source/hands3d/clap_measure.py [--rev 版:見出し …] --out 表.md --sheet 絵.png` = 顔の幅を物差しに、手の大きさ・位置・両手のすき間・袖口・前腕の長さと向き・肘を、見本とあいで同じ式で測って並べる(絵 = 顔の大きさをそろえた 見本 / 前 / 後)。見本は、前腕がこちら向きに倒れてほぼ真横(真上から 63〜71 度)・手は袖口のすぐ上でほぼ真上 = 手首 61 度
+  - 手首の袖口 `hand_wristcuff-r` / `-l`(`source/hands3d/make_wristcuff.py`): 前腕の袖の袖口(リブ)を切り出した帯を、手と一緒に手首で回す。3D の手で手首を曲げている間だけ出る(`arm.wristFade`)= 手が袖口の横から出て見えない。手首 0 の姿では前腕の袖とぴったり重なる
+  - `armR_hsize` / `armL_hsize` = 3D の手の大きさに足す割合(拍手は 0.1 = 見本の手の高さに合わせた)。型の `vowel` + `mouthOpen` のキーで口を開ける(拍手 = 口を開けた笑顔)。`armR_wrist` の下限は −90
   - 道具(`kf_cdp.py` の画面に出さないパペット)も 3D の手を読む(`loadHand3d`)。テスト `tests/hand3d.test.mjs`
 - `kf_tool.py tree`(F29): デフォーマの親子の点検。頭について行く部品(rig.json の役の head が 0 でない部品)のデフォーマが、顔と同じ根(頭の回転 headRoll → 頭の曲面 head)の下にあるかを表で出す(外れ = 終了コード 1。わざと外す物は `keyforms.src.json` の `treeAllow` に理由)。後ろ髪は head の子で、止める点の `field: "wrap"` = 外の輪郭は見本どおり・中へ入るほど頭と一緒に回り込む(`follow.wrap`)。`grid` / `rim` = 止める点を格子と輪郭の上に自動で置く
 - `kf_wear_extend.py`(F35): 服の絵を下へ延ばす(`extend [--to <y>]` / `check`)。下の端の行を、模様の線・布の縁の傾きを列ごとに測って、その傾きのまま延ばす(生成 AI は使わない)。元の絵は `topwear.orig.png`。姿ごとの点検は `kf_qa.py hem`

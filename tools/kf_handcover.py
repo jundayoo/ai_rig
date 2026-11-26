@@ -103,7 +103,8 @@ def check():
     for n, cfg in rig['layers'].items():
         a = cfg.get('arm') or {}
         if n not in L: continue
-        if (a.get('hand') == 'sleeve' or a.get('over')) and a.get('seg') == 'hand':
+        # 手首の袖口の帯(hand 'wcuff'。3D の手と一緒に手首で回る袖口。source/hands3d/make_wristcuff.py)は手の絵ではないので見ない(袖口を覆う物ではなく、袖口そのもの)
+        if (a.get('hand') == 'sleeve' or a.get('over')) and a.get('seg') == 'hand' and a.get('hand') != 'wcuff':
             c, box = coverage(L, rig, a['side'], a['hand']); ok = c >= 0.97 and a.get('over')
             bad += not ok
             print(('   ' if ok else '外れ ') + f"袖口が 2 つ見えないか {n}: 前腕の袖口(y {box[0]}〜{box[1]})を手の絵が覆う割合 {c:.2f}・袖の上に描く = {bool(a.get('over'))}")

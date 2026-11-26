@@ -36,9 +36,9 @@ export const PARAMS = {
   irisSwirl:{ min: 0, max: 1, def: 0 },
   irisPulse:{ min: 0, max: 1, def: 0 },
   // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え hand(0 = 下ろした手・+1 = 開いた手・−1 = ピース)、前腕の縮み short(0〜0.8。前腕が手前へ向いて短く見える分)
-  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -182, max: 260, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 }, armR_h3d: { min: 0, max: 9, def: 0 }, armR_palm: { min: -2, max: 2, def: 0 },
-  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -182, max: 260, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 }, armL_h3d: { min: 0, max: 9, def: 0 }, armL_palm: { min: -2, max: 2, def: 0 },
-  // 3D の手(rig.json の hand3d。runtime/hand3d.js): h3d = 0 今までの 2D の手 / n = hand3d.shapes の n 番目の指の形。palm = 手のひらの向き(0 = 手のひら正面・±0.5 = 真横・±1 = 手の甲。− = 小指の側がこちらへ来る回り方 = 拍手の向き)
+  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -182, max: 260, def: 0 }, armR_wrist: { min: -90, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 }, armR_h3d: { min: 0, max: 9, def: 0 }, armR_palm: { min: -2, max: 2, def: 0 }, armR_hsize: { min: -0.5, max: 1, def: 0 },
+  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -182, max: 260, def: 0 }, armL_wrist: { min: -90, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 }, armL_h3d: { min: 0, max: 9, def: 0 }, armL_palm: { min: -2, max: 2, def: 0 }, armL_hsize: { min: -0.5, max: 1, def: 0 },
+  // 3D の手(rig.json の hand3d。runtime/hand3d.js): h3d = 0 今までの 2D の手 / n = hand3d.shapes の n 番目の指の形。palm = 手のひらの向き(0 = 手のひら正面・±0.5 = 真横・±1 = 手の甲。− = 小指の側がこちらへ来る回り方 = 拍手の向き)。hsize = 3D の手の大きさに足す割合(0 = 今の手の絵と同じ・0.2 = 1.2 倍。手首の切り口を中心に。手をこちらへ出した姿 = 手が大きく見える)
 };
 
 const ZERO2 = [0, 0];
@@ -713,6 +713,7 @@ export class Puppet {
     // 身振りが使う関節に、手で入れた値(set・スライダー)が残っていたら外して、今の値から身振りへつなぐ(残したままだと、その関節だけ身振りが効かない)
     const G = this.rig.gestures?.[name];
     if (G) for (const [, v] of G.keys) for (const k in v) if (k in this.manual) { this.gest.vals[k] = this.manual[k]; delete this.manual[k]; }
+    if (G && G.vowel && this.rig.visemes) this.setVowel(G.vowel);          // 型に mouthOpen のキーがある時の、口の形(拍手 = 口を開けた笑顔)
     return this.gest.play(name);
   }
   get gestureName() { return this.gest.name; }
@@ -1333,7 +1334,7 @@ export class Puppet {
     L.tex = K.texOf(st.shape);
     if (!L.tex) return;
     for (const [fi, a] of st.mix) {
-      fillQuad(frameQuad(st.S.frames[fi], K.meta.scale, st.S.size, K.cfg.wrist[L.hand3d], L.hand3d), K.N, L.rest, L.uv);
+      fillQuad(frameQuad(st.S.frames[fi], K.meta.scale / (1 + (S.v[L.hand3d === 'r' ? 'armR_hsize' : 'armL_hsize'] || 0)), st.S.size, K.cfg.wrist[L.hand3d], L.hand3d), K.N, L.rest, L.uv);
       gl.bindBuffer(gl.ARRAY_BUFFER, L.bRest); gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.rest);
       gl.bindBuffer(gl.ARRAY_BUFFER, L.bUV); gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.uv);
       this._deformLayer(L, S);
@@ -2542,6 +2543,9 @@ export class Puppet {
       // 3D の手(rig.json の hand3d): armR_h3d / armL_h3d が 1 以上の間は、その側の 2D の手の絵を全部消して、3D の手だけ出す(hand3d が無いキャラは今までどおり)
       const h3 = this.h3d && this.h3d.layers[c.arm.side] ? shapeName(this.h3d.cfg, v[c.arm.side === 'r' ? 'armR_h3d' : 'armL_h3d']) : null;
       if (h === '3d') return h3 ? a : 0;
+      // 手首の袖口(arm.hand 'wcuff'。絵は source/hands3d/make_wristcuff.py): 3D の手を出していて、手首を曲げている間だけ出す(arm.wristFade [a0, a1] 度で 0 → 全部)。手と一緒に手首で回る袖口の帯 =
+      // 前腕がこちらを向いて、手が袖口から上へ出る姿(拍手)で、手が袖口の横から出て見えないように覆う。手首が 0 の姿では、前腕の袖の袖口とぴったり重なる(= 出していなくても同じ絵)
+      if (h === 'wcuff') { const wf = c.arm.wristFade || [12, 30]; return h3 ? a * smooth(wf[0], wf[1], Math.abs(v[c.arm.side === 'r' ? 'armR_wrist' : 'armL_wrist'] || 0)) : 0; }
       if (h3) return 0;
       if (h === 'rest' || h === 'open' || h === 'peace') a *= cv ? 0 : handAlpha(v[c.arm.side === 'r' ? 'armR_hand' : 'armL_hand'], h);
       else a *= cv && ((this.rig.armFx && this.rig.armFx.hands) || ['cover'])[cv - 1] === h ? 1 : 0;

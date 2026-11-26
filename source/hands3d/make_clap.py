@@ -16,8 +16,12 @@ SHAPES = ["open", "flat", "relax", "fist"]          # rig.json の hand3d.shapes
 FRONT = 1                 # 手と前腕を描く場所(armFx.frontAfter の 1 番目 = 胸に垂れる長い髪の手前)
 FIST_PALM = 1.1           # 上げ下げの途中の握った手の向き(今の握った手の絵に近い向き。fit/params.json の hand_fist_r = 手の甲の側)
 # 姿(左右共通): 肩・肘・手首(度)・short(前腕がこちらを向いて短く見える分)・palm(手のひらの向き。1.5 = −0.5 = 真横で手のひらが内向き・1.65 = −0.35 = 少しこちら向き)
-OPEN = dict(shoulder=-21, elbow=-146, wrist=-25, short=0.25, lift=0, palm=1.70)       # 開いた所: 手首を外へ倒す・手のひらがもう少し見える(−0.30)
-SHUT = dict(shoulder=-20, elbow=-140, wrist=-20, short=0.20, lift=0, palm=1.65)       # 打った所: 向き −0.35 = 手のひらが少し見える斜め(真横 −0.5 で合わせると手が細く見えた。じゅん「なんでこんな細くなるの?」)。人差し指の側どうしが真ん中で合う
+# 見本(source/arm_sheet/clap1/。じゅんの選び「案1+案2 で拍手」: 案 2 = 開いた所・案 1 = 合わせた所)から測った袖口と肘の場所(clap_measure.py。顔の幅を物差しに)へ、
+# 手首と肘が来る角度を総当たりで出した(ずれ 4px 以内)。見本は、前腕がこちら向きに倒れてほぼ真横(真上から 63〜71 度)・手は袖口のすぐ上でほぼまっすぐ上を向く(= 手首は 58〜59 度)
+OPEN = dict(shoulder=18, elbow=-138, wrist=-61, short=0.175, lift=0.15, palm=1.71)       # 開いた所(案 2): 両手の間は顔の幅の半分・手のひらが少し見える(−0.40)
+SHUT = dict(shoulder=14, elbow=-129, wrist=-61, short=0.025, lift=0.125, palm=1.58)        # 合わせた所(案 1): 指先から手のひらが合う・ほぼ真横(−0.47。手を厚くしたので真横でも細く見えない)
+HSIZE = 0.10              # 3D の手の大きさに足す割合(見本の手の高さ = 顔の幅の 1.0 倍に合わせる。手がこちらへ出ている分)
+MOUTH = 1.0               # 口を開けた笑顔(見本どおり)。口の形は あ(型の vowel)
 MID_SHORT, MID_WRIST = 0.8, -25          # 上げ下げの途中の short と手首(前腕が横を向く瞬間に、前腕をこちらへ向けて短く・手首を先に起こす = おなかの前で両手が交差しない)
 #         # 上げ下げの途中の short(前腕をこちらへ向けて、おなかの前で両手が交差しないように)
 T_SWAP, T_MID, T_FLAT, T_UP = 0.17, 0.325, 0.49, 0.56      # 3D の手に替える・途中・指をそろえる・上げ終わる(秒)
@@ -32,10 +36,11 @@ def both(d):
 
 
 def build():
-    zero = dict(shoulder=0, elbow=0, wrist=0, short=0, lift=0, hand=0, palm=0, h3d=0, front=FRONT)
+    zero = dict(shoulder=0, elbow=0, wrist=0, short=0, lift=0, hand=0, palm=0, h3d=0, hsize=0, front=FRONT)
+    extra = []          # 腕でない値(口)のキー
     K = [[0, zero]]
     fist, flat = SHAPES.index("fist") + 1, SHAPES.index("flat") + 1
-    K.append([T_SWAP, dict(h3d=fist, palm=FIST_PALM, front=FRONT)])
+    K.append([T_SWAP, dict(h3d=fist, palm=FIST_PALM, hsize=HSIZE, front=FRONT)])
     K.append([T_MID, dict(short=MID_SHORT, wrist=MID_WRIST, front=FRONT)])
     # 握った手の間は、向きを握った手の向き(手の甲の側)のまま。指をそろえた手に替える前後 TURN 秒で、真横へ回す(握った手を手のひらの側から見せない)
     K.append([T_FLAT - TURN / 3, dict(palm=FIST_PALM, front=FRONT)])
@@ -43,6 +48,7 @@ def build():
     K.append([T_FLAT + TURN * 2 / 3, dict(palm=OPEN["palm"], front=FRONT)])
     t = T_UP
     K.append([t, dict(OPEN, front=FRONT)])
+    extra += [[0, {"mouthOpen": 0}], [T_UP * 0.5, {"mouthOpen": 0}], [T_UP, {"mouthOpen": MOUTH}]]
     cyc = CLOSE + HOLD + REOPEN
     for i in range(CLAPS):
         K.append([t + CLOSE, dict(SHUT, front=FRONT)])
@@ -50,16 +56,23 @@ def build():
         t += cyc
         K.append([t, dict(OPEN, front=FRONT)])
     rel = t
+    extra += [[rel, {"mouthOpen": MOUTH}], [rel + DOWN * 0.6, {"mouthOpen": 0}], [rel + DOWN, {"mouthOpen": 0}]]
     back = lambda u: rel + DOWN - u * DOWN / T_UP          # 上げる時の時刻 u に当たる、下ろす時の時刻
     K.append([back(T_FLAT + TURN * 2 / 3), dict(palm=OPEN["palm"], front=FRONT)])
     K.append([back(T_FLAT), dict(h3d=fist, front=FRONT)])
     K.append([back(T_FLAT - TURN / 3), dict(palm=FIST_PALM, front=FRONT)])
     K.append([back(T_MID), dict(short=MID_SHORT, wrist=MID_WRIST, front=FRONT)])
-    K.append([back(T_SWAP), dict(h3d=0, palm=FIST_PALM, front=FRONT)])
+    K.append([back(T_SWAP), dict(h3d=0, palm=FIST_PALM, hsize=HSIZE, front=FRONT)])
     K.append([rel + DOWN, zero])
-    K.sort(key=lambda k: k[0])
-    keys = [[round(tt, 3), both(v)] for tt, v in K]
-    return {"keys": keys, "up": T_UP, "loop": [T_UP, round(T_UP + cyc, 3)], "release": round(rel, 3)}
+    allk = [[round(tt, 3), both(v)] for tt, v in K] + [[round(tt, 3), v] for tt, v in extra]
+    allk.sort(key=lambda k: k[0])
+    keys = []
+    for tt, v in allk:          # 同じ時刻のキーは 1 つに
+        if keys and abs(keys[-1][0] - tt) < 1e-9:
+            keys[-1][1].update(v)
+        else:
+            keys.append([tt, dict(v)])
+    return {"vowel": "a", "keys": keys, "up": T_UP, "loop": [T_UP, round(T_UP + cyc, 3)], "release": round(rel, 3)}
 
 
 def save(model, G):

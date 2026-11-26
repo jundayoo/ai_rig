@@ -140,3 +140,28 @@ test('拍手: 左右同じ値・両端は下ろした姿・3D の手で手のひ
   }
   assert.ok(shut > 0);
 });
+
+test('手の大きさ(hsize): 倍率を変えても、手首の切り口は手首のまま・大きさだけ変わる', () => {
+  const fr = [0, 40, 10, 30, 20, 22, 2], size = [100, 50];
+  const a = frameQuad(fr, 2, size, [200, 300], 'r'), b = frameQuad(fr, 2 / 1.1, size, [200, 300], 'r');
+  // 手首(絵の中の切り口の点)の場所: x0 + (x1 − x0) × 22 / 30
+  const wx = (q) => q.x0 + (q.x1 - q.x0) * 22 / 30, wy = (q) => q.y0 + (q.y1 - q.y0) * 2 / 20;
+  assert.ok(Math.abs(wx(a) - 200) < 1e-9 && Math.abs(wx(b) - 200) < 1e-9 && Math.abs(wy(a) - 300) < 1e-9 && Math.abs(wy(b) - 300) < 1e-9);
+  assert.ok(Math.abs((b.x1 - b.x0) / (a.x1 - a.x0) - 1.1) < 1e-9);
+});
+
+test('拍手: 口を開ける(vowel + mouthOpen。両端は閉じる)・手首の袖口のレイヤーがある', () => {
+  const rig = J('models/ai6/rig.json'), G = rig.gestures.clap, model = J('models/ai6/model.json');
+  assert.equal(G.vowel, 'a');
+  assert.equal(sampleGesture(G, 0).mouthOpen, 0);
+  assert.equal(sampleGesture(G, G.keys.at(-1)[0]).mouthOpen, 0);
+  assert.ok(sampleGesture(G, (G.up + G.release) / 2).mouthOpen > 0.5);
+  for (const sd of ['r', 'l']) {
+    const c = rig.layers['hand_wristcuff-' + sd];
+    assert.deepEqual([c.arm.side, c.arm.seg, c.arm.hand, c.arm.over], [sd, 'hand', 'wcuff', true]);
+    assert.ok(model.layers.some((l) => l.name === 'hand_wristcuff-' + sd));
+  }
+  // 並びの最後に足してある(golden の「何番目のレイヤー」がずれない)
+  assert.deepEqual(model.layers.slice(-2).map((l) => l.name), ['hand_wristcuff-r', 'hand_wristcuff-l']);
+  for (const m of ['ai4', 'ai4t', 'ai5']) assert.ok(!J(`models/${m}/model.json`).layers.some((l) => l.name.startsWith('hand_wristcuff')), m);
+});
