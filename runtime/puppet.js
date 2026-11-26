@@ -218,7 +218,7 @@ void main() {
     vec2 cc = vClip.x >= uClipSplit ? uClipC.zw : uClipC.xy;
     c *= 1.0 - smoothstep(uClipR.z, uClipR.w, length((vClip - cc) / uClipR.xy));
   }
-  if (uMaskOnly > 0.5 && c.a < 0.004) discard;
+  if (uMaskOnly > 0.0 && c.a < uMaskOnly) discard;          // 形だけ描く時(ステンシル。arm.onto): 濃さが uMaskOnly より薄い所は描かない
   gl_FragColor = c;
 }`;
 
@@ -1065,7 +1065,7 @@ export class Puppet {
     const FSP = this.rig.armFx && this.rig.armFx.frontSplit;
     if (FAs) for (const d of list) {
       const ar = !d.under && d.L.cfg.arm;
-      if (!ar || d.L.alpha <= 0 || d.L.name.startsWith('arm_upper') || ar.seg === 'cloth') continue;          // 上腕側の袖・半袖の布は胴の所のまま
+      if (!ar || d.L.alpha <= 0 || d.L.name.startsWith('arm_upper') || ar.seg === 'cloth' || ar.onto) continue;          // arm.onto(影)は、落ちる先(上腕・胴)のすぐ上 = いつもの場所で描く          // 上腕側の袖・半袖の布は胴の所のまま
       // 値が整数でない間(n−1 と n の間)は切り替えの途中: いつもの場所にも描いたまま、n 番目の場所の絵をその割合の濃さで重ねる(描く順番がぱっと替わって見えないように)
       const fv = S.v[ar.side === 'r' ? 'armR_front' : 'armL_front'] || 0, n = Math.ceil(fv - 1e-6);
       if (n < 1) continue;
@@ -1082,7 +1082,7 @@ export class Puppet {
     };
     // 手 → 袖 の順。ただし arm.over の手(袖に手を入れた袖先の絵 = 前腕の袖口を覆う物)は、袖の後 = 袖の上に描く(袖口が 2 つ見えないように。じゅん「袖が2個ある」)
     const lateRank = (L) => (L.cfg.arm.seg !== 'hand' ? (L.cfg.arm.over ? 2 : 1) : L.cfg.arm.over ? 3 : 0);      // 手 → 袖 → 袖口を隠す布(袖と同じ動き)→ 袖先の手
-    for (const k in late) late[k].sort((p, q) => lateRank(p) - lateRank(q));
+    for (const k in late) late[k].sort((p, q) => lateRank(p) - lateRank(q) || (p.cfg.arm.z || 0) - (q.cfg.arm.z || 0));          // arm.z = 同じ種類の中の順番(大きい物が上)
     // いつもの場所でも 手 → 袖 の順に描く: 顔の前で使う手の絵は並びの後ろの方にあるので、そのままだと前腕の袖の上に描かれる(手前へ切り替わる前の 1 コマだけ、手首が袖口の上に乗っていた。tools/kf_layers.py で見つけた)。
     // 前腕の袖より後ろに並んでいる手は、その側の前腕の袖の直前に描く
     const early = {}; let seenFore = { r: false, l: false };
@@ -1092,8 +1092,25 @@ export class Puppet {
       if (d.L.name.startsWith('arm_fore-')) seenFore[d.L.name.slice(-1)] = true;
       else if (ar && ar.seg === 'hand' && !ar.over && seenFore[ar.side] && d.L.alpha > 0) { (early['arm_fore-' + ar.side] || (early['arm_fore-' + ar.side] = [])).push(d.L); d.L._early = true; }
     }
+    // arm.before / arm.after = レイヤーの名前: 並びの場所ではなく、そのレイヤーのすぐ前 / すぐ後に描く(肘の重なりの絵 kf_elbowlook.py。並びの最後に足した絵を、前腕の袖の所で描く。
+    // 並びの途中に足すと、golden の「何番目のレイヤー」がずれる)。before は、手(early)よりも前
+    const pre = {}, post = {};
+    for (const d of list) {
+      const ar = !d.under && d.L.cfg.arm; d.L._moved = false;
+      if (!ar || !(ar.before || ar.after) || !this.byName[ar.before || ar.after]) continue;
+      const M = ar.before ? pre : post, k = ar.before || ar.after;
+      (M[k] || (M[k] = [])).push(d.L); d.L._moved = true;
+    }
+    for (const k in post) post[k].sort((p, q) => (p.cfg.arm.z || 0) - (q.cfg.arm.z || 0));
+    const drawReg = (L) => {
+      if (!(L.alpha > 0)) return;
+      if (L.cfg.arm.onto) this._drawOnto(L, S, L.alpha);
+      else if (!(L._late && L._lateA >= 1 && !L._split)) this._draw(L, S, L.alpha);
+    };
     for (const d of list) {
       const L = d.L;
+      if (L._moved && !d.under) { if (late[L.name]) { for (const l2 of late[L.name]) drawLate(l2); delete late[L.name]; } continue; }
+      if (!d.under && pre[L.name]) for (const h of pre[L.name]) drawReg(h);
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
       // 片目だけ閉じた時(目をこする): 両目が 1 枚に入っている絵(目の間をまたぐ層。まつげ・白目・黒目)は、開いている方の目に合わせて出ているので、閉じた目の側にも つぶれた絵が残る。
       // 左右の開きが違う間だけ、目の間で画面を 2 つに切って、側ごとの濃さで 2 回描く(ふだん = 左右同じ時は今までどおり 1 回)
@@ -1112,6 +1129,7 @@ export class Puppet {
         if (!d.under && early[L.name]) for (const h of early[L.name]) if (!(h._late && h._lateA >= 1)) this._draw(h, S, h.alpha);
         if (a > 0 && !(L._late && !d.under && L._lateA >= 1 && !L._split) && !(L._early && !d.under)) this._draw(L, S, a);
       }
+      if (!d.under && post[L.name]) for (const h of post[L.name]) drawReg(h);
       if (!d.under && late[L.name]) { for (const l2 of late[L.name]) drawLate(l2); delete late[L.name]; }
     }
     for (const k in late) for (const l2 of late[k]) drawLate(l2);
@@ -2043,7 +2061,7 @@ export class Puppet {
     if (c.arm && r.arms) {
       const sd = c.arm.side, J = r.arms[sd], V = S.v, P = sd === 'r' ? 'armR_' : 'armL_';
       if (J.side !== sd) J.side = sd;
-      armPoint(x, y, c.arm.seg, J, { shoulder: V[P + 'shoulder'], elbow: V[P + 'elbow'], wrist: V[P + 'wrist'], short: V[P + 'short'], lift: V[P + 'lift'] }, out);
+      armPoint(x, y, c.arm.seg, J, { shoulder: V[P + 'shoulder'], elbow: V[P + 'elbow'], wrist: V[P + 'wrist'], short: V[P + 'short'], lift: V[P + 'lift'], rigid: c.arm.rigid }, out);
       const sy = J.shoulder[1];
       // 腕は肩の点の体の動きに固いまま乗る。ただし下ろしている時(肩と肘が 0 に近い時)は、腕も体の一部として体の格子の形で動く
       // (固いままだと、胴との境目で動く量が違って、すき間が開く)。上げていくと 25 度で固い動きに切り替わる
@@ -2445,6 +2463,13 @@ export class Puppet {
     }
     // 前腕の縁取り(F39): 肘を曲げた時だけ出す(下ろした姿では 0)
     if (c.arm && c.arm.rim) a *= smooth(c.arm.rim[0], c.arm.rim[1], Math.abs(v[c.arm.side === 'r' ? 'armR_elbow' : 'armL_elbow']));
+    // 肘の重なりの見せ方(rig.json の armFx.elbowLook = 名前の並び。絵は tools/kf_elbowlook.py): arm.look = その名前が並びにある時だけ出す・arm.unlook = ある時は消す。
+    // arm.bend [a0, a1] = 肘の角度(符号つき。− = 体の前へ曲げる向き)が a0 → a1 の間で 0 → 全部
+    if (c.arm && (c.arm.look || c.arm.unlook || c.arm.bend)) {
+      const LK = (this.rig.armFx && this.rig.armFx.elbowLook) || [];
+      if ((c.arm.look && !LK.includes(c.arm.look)) || (c.arm.unlook && LK.includes(c.arm.unlook))) return 0;
+      if (c.arm.bend) { const t = Math.min(1, Math.max(0, (v[c.arm.side === 'r' ? 'armR_elbow' : 'armL_elbow'] - c.arm.bend[0]) / (c.arm.bend[1] - c.arm.bend[0]))); a *= t * t * (3 - 2 * t); }
+    }
     return a;
   }
 
@@ -2453,6 +2478,20 @@ export class Puppet {
     const v = S.v;
     const o = u.by === 'eyeL' ? v.eyeOpenL : u.by === 'eyeR' ? v.eyeOpenR : v.mouthOpen;
     return 1 - smooth(u.range[0], u.range[1], o);
+  }
+
+  // arm.onto = [レイヤーの名前…]: その並びのレイヤーが描かれている所の上にだけ描く(前腕の袖の影を、上腕の袖と胴にだけ落とす。髪や背景は暗くしない)。
+  // ステンシルに落ちる先の形(濃さ 0.5 以上)を書いてから、そこだけに描く。落ちる先は、このレイヤーより前に描かれている物
+  _drawOnto(L, S, alpha) {
+    const gl = this.gl, raw = Puppet.prototype._draw;          // 道具が _draw を差し替えて描いた順番を数える(kf_layers.py)ので、形だけの描きは数に入れない
+    gl.enable(gl.STENCIL_TEST); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
+    gl.colorMask(false, false, false, false); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    gl.uniform1f(this.u.maskOnly, 0.5);
+    for (const n of L.cfg.arm.onto) { const T = this.byName[n]; if (T && T.alpha > 0) raw.call(this, T, S, 1); }
+    gl.uniform1f(this.u.maskOnly, 0);
+    gl.colorMask(true, true, true, true); gl.stencilFunc(gl.EQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    this._draw(L, S, alpha);
+    gl.disable(gl.STENCIL_TEST);
   }
 
   _draw(L, S, alpha = L.alpha) {
