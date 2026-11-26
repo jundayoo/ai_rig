@@ -6184,7 +6184,7 @@
  "_turnSquashDoc": "layers.<層>.turnSquash: 頭の横に付いた飾り(リボン)が、その側へ首を振ると奥へ回って細く見える(F65。じゅんが比べ動画 choice_ribbon_turn から B を選んだ。2026-11-23)。x = 付け根の x(動かさない)、幅の倍率 = cos(base + turn × 首の向き) ÷ cos(base)(base = 正面での面の傾き・turn = 首を振り切った時に回る角度。度)、side = 1 画面の右側 / −1 左側。B = base 25・turn 22(右いっぱいで 0.75 倍・左いっぱいで 1.10 倍)",
  "_humanDoc": "auto.human: 人間らしい通常モード(F57。じゅん「あいの通常モードをもっと人間らしくしよう」→ まとめての OK の後「いつも動くようにする」2026-11-23)。on: true で、何もしていない時の動きを runtime/human.js が決める(基本はこちらを見て、たまによそ見・目が先で首が後・固視微動・止まる → ふっと姿勢を変える・仕草 = かしげ / うなずき / 考える顔 / 深呼吸 / あくび)。値は human.js の HUMAN_DEFAULTS(ここに同じ形で書けば、その項目だけ上書き)。on: false か、この項目を消すと、前の動き(波でゆらゆら・目線はランダム)に戻る。マウス追従の間は休む",
  "armFx": {
-  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(左右共通。どちらの手で出すかは human.js がくじ引き・合図で指定)(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り。transit = 上げ下げの途中の手の絵(握った手 = こちらを向いた手に見える)・transitAt = [途中の手に替える所, その仕草の手に替える所](hand 0〜1)・wristLead = 途中だけ手首を先に起こす度(仕草ごとにも書ける。目をこする 4 通りは −15: 袖口は斜めを向いているので、手首だけ 58 度起こすと手が袖口から外れて見える。じゅん「完全に離れちゃってる」)。via = 2 段で動かす時の途中の姿(目をこする: 体の前を通って胸の前へ → 肘を外へ回して目へ)。frontAfter の 3 番目 = 長い髪の束より後ろ(目をこする = 髪を腕の上に乗せる。じゅんが 3 案から C を選んだ)。目をこする通り道は、房(長い髪の束)の外側を回り込んで手前へ(じゅん「房を横から回り込んで手が画面手前に来ないと」): via = 房の外で前腕を立てた姿(肘は +)、shortMid = 上げ始めに前腕をこちらへ向けて横への振れを抑える量。trackOff [x, y] = 追尾の行き先を顔の点からずらす px(x の + = 顔の真ん中へ寄せる向き。あくびは 22 = 手のひらが口の真ん中に来る)。track = 手の行き先を顔の今の場所に追尾させる(腕が乗っている体の動きの分は引く。eye = その手の側の目・mouth = 口。横や上下を向いても手がそこへ行く)。手と髪の当たりは rope(ひもの物理)に 1 本化した(前の pushSpring・poses.<名前>.push・core は外した)。手の出し方(じゅん「今はまだ違和感ある」): order = 上げる順番(肩・肘の進み方の指数。前腕を先に起こしてから腕ごと上げる)・leadPow = 手首を起こす山を前へ寄せる・仕草の transit = その仕草だけの途中の手(口を隠す仕草は開いた手のまま上げる = 握った手でおなかを殴るように見えない)・仕草の both = 両手で出す時だけ変える値(途中の前腕の縮めを増やして、両手が交差しないように)。目をこする 4 通り(見本 source/hands/rub_ref.png から。じゅん「これくらい全部つくれないとだめよ」): rubA 握った手・肘は下 / rubB 握った手・肘を横に(房の外を回る via)/ rubC 手の甲でこする(paw)/ rubD 袖に手を入れて(sleeve = 袖先の絵)。出すたびにくじ引き(auto.human.acts.rubEye.poses)。手の絵 rubfist・paw は source/hands/rub_hands_sheet.png、sleeve は source/hands/sleeve_paw.png 合図で出す手の仕草(2026-11-27。配信から puppet.playAct(名前, side, null, { speed, hold })): cheek ほっぺに手(手の絵 cheek。その側の目に追尾 track eye・両手の時は both で少し内へ)/ pray 両手を合わせる・clap 拍手(手の絵 press = 合わせた手の片方。左右 1 枚ずつが真ん中で合う)。pray・clap は wristLead −40(途中から手首を立てる = 両手が体の前で交差しない)・short 0.8(途中は前腕をこちらへ向ける)。wristMax = その姿だけの手首の折れの上限(度。kf_handfit が読む。合わせた手は、前腕が斜めに入って手は立つので 40 度前後折れるのが正しい形)。beat { hz, shoulder, elbow, wrist } = 着いている間、1 秒に hz 回、書いた角度だけ開いて閉じる(拍手)。frontAfter の 4 番目 = リボンより手前(ほっぺの手。3 番目までだとリボンが指の上に乗る)。手を振る wave は gestures.wave を仕草から出す(左手は puppet.js が左右を裏返した型 wave-l を作る)。見本は source/hands/acts_hand_ref.png、手の絵は acts_hand_sheet_green.png から(緑の地を抜いて輪郭の線を引き直した物が hand_cheek_left.png・hand_press_left.png)",
+  "_doc": "顔の前へ手を持っていく仕草(F66)。hands = 顔の前で使う手の絵(layers の arm.hand の名前。armR_cover の 1 番目から)。frontAfter = 手と前腕側の袖を描く場所(armR_front が n の間、n 番目のレイヤーのすぐ上。1 = 顔の前・前髪の後ろ、2 = 前髪の前)。poses.<名前> = 腕の姿(左右共通。どちらの手で出すかは human.js がくじ引き・合図で指定)(human.js の仕草が名前で選ぶ: yawn あくび・think 考える顔・shy 照れ隠し・gasp びっくり・rub 目をこする)。角度は道具 tools/kf_armpose.mjs が手首の行き先から出す。short は途中だけ・shortEnd は着いた時・wiggle は着いている間の手首の振り。transit = 上げ下げの途中の手の絵(握った手 = こちらを向いた手に見える)・transitAt = [途中の手に替える所, その仕草の手に替える所](hand 0〜1)・wristLead = 途中だけ手首を先に起こす度(仕草ごとにも書ける。目をこする 4 通りは −15: 袖口は斜めを向いているので、手首だけ 58 度起こすと手が袖口から外れて見える。じゅん「完全に離れちゃってる」)。via = 2 段で動かす時の途中の姿(目をこする: 体の前を通って胸の前へ → 肘を外へ回して目へ)。frontAfter の 3 番目 = 長い髪の束より後ろ(目をこする = 髪を腕の上に乗せる。じゅんが 3 案から C を選んだ)。目をこする通り道は、房(長い髪の束)の外側を回り込んで手前へ(じゅん「房を横から回り込んで手が画面手前に来ないと」): via = 房の外で前腕を立てた姿(肘は +)、shortMid = 上げ始めに前腕をこちらへ向けて横への振れを抑える量。trackOff [x, y] = 追尾の行き先を顔の点からずらす px(x の + = 顔の真ん中へ寄せる向き。あくびは 22 = 手のひらが口の真ん中に来る)。track = 手の行き先を顔の今の場所に追尾させる(腕が乗っている体の動きの分は引く。eye = その手の側の目・mouth = 口。横や上下を向いても手がそこへ行く)。手と髪の当たりは rope(ひもの物理)に 1 本化した(前の pushSpring・poses.<名前>.push・core は外した)。手の出し方(じゅん「今はまだ違和感ある」): order = 上げる順番(肩・肘の進み方の指数。前腕を先に起こしてから腕ごと上げる)・leadPow = 手首を起こす山を前へ寄せる・仕草の transit = その仕草だけの途中の手(口を隠す仕草は開いた手のまま上げる = 握った手でおなかを殴るように見えない)・仕草の both = 両手で出す時だけ変える値(途中の前腕の縮めを増やして、両手が交差しないように)。目をこする 4 通り(見本 source/hands/rub_ref.png から。じゅん「これくらい全部つくれないとだめよ」): rubA 握った手・肘は下 / rubB 握った手・肘を横に(房の外を回る via)/ rubC 手の甲でこする(paw)/ rubD 袖に手を入れて(sleeve = 袖先の絵)。出すたびにくじ引き(auto.human.acts.rubEye.poses)。手の絵 rubfist・paw は source/hands/rub_hands_sheet.png、sleeve は source/hands/sleeve_paw.png 合図で出す手の仕草(2026-11-27。配信から puppet.playAct(名前, side, null, { speed, hold })): cheek ほっぺに手(手の絵 cheek。その側の目に追尾 track eye・両手の時は both で少し内へ)/ pray 両手を合わせる・clap 拍手(手の絵 press = 合わせた手の片方。左右 1 枚ずつが真ん中で合う)。pray・clap は wristLead −40(途中から手首を立てる = 両手が体の前で交差しない)・short 0.8(途中は前腕をこちらへ向ける)。wristMax = その姿だけの手首の折れの上限(度。kf_handfit が読む。合わせた手は、前腕が斜めに入って手は立つので 40 度前後折れるのが正しい形)。beat { hz, shoulder, elbow, wrist } = 着いている間、1 秒に hz 回、書いた角度だけ開いて閉じる(拍手)。frontAfter の 4 番目 = リボンより手前(ほっぺの手。3 番目までだとリボンが指の上に乗る)。手を振る wave は gestures.wave を仕草から出す(左手は puppet.js が左右を裏返した型 wave-l を作る)。見本は source/hands/acts_hand_ref.png、手の絵は acts_hand_sheet_green.png から(緑の地を抜いて輪郭の線を引き直した物が hand_cheek_left.png・hand_press_left.png) 直し(2026-11-27。じゅん「手は拍手とほっぺに手をあてるがおかしい」= 拍手: 袖が X に交差してる / ほっぺ: 当てる位置): clap は、手首を左右に離して(真ん中から 37px ずつ)前腕をほぼ縦に立て(shortEnd 0.3 = 前腕をこちらへ向ける)、袖口は横に並べ、手だけを内へ傾けて指先の側で合わせる。たたく動きは肩で左右に開く(beat.shoulder)。cheek は、手のひらを目の下・頬骨の所へ(手首はあごの角の高さ・指はこめかみの方へ)。前の値は、手のひらが あご・首の横にあった",
   "hands": [
    "cover",
    "point",
@@ -6357,11 +6357,11 @@
      ]
     },
     "track": "eye",
-    "shoulder": -20,
-    "elbow": -156,
-    "lift": 0.35,
+    "shoulder": -32,
+    "elbow": -142,
+    "lift": 0.45,
     "short": 0.35,
-    "wrist": -14,
+    "wrist": -24,
     "hand": "cheek",
     "front": 4,
     "shortEnd": 0.1,
@@ -6383,19 +6383,19 @@
    },
    "clap": {
     "transit": "press",
-    "shoulder": -14,
+    "shoulder": -30,
     "elbow": -138,
     "lift": 0,
     "short": 0.8,
-    "shortEnd": 0.1,
-    "wrist": -36,
+    "shortEnd": 0.3,
+    "wrist": -19,
     "hand": "press",
     "front": 1,
     "beat": {
      "hz": 3,
-     "elbow": 20,
-     "shoulder": 8,
-     "wrist": -10
+     "shoulder": 11,
+     "elbow": 4,
+     "wrist": 0
     },
     "wristLead": -55,
     "leadPow": 0.7,
