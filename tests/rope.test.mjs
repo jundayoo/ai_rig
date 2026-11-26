@@ -244,7 +244,15 @@ for (const name of ['ai5', 'ai6']) test(`${name} の rig.json: rope の設定(�
       if (P) { assert.ok(P[0][1] <= s.rootY && P.at(-1)[1] >= s.tipY); for (let i = 1; i < P.length; i++) assert.ok(P[i][1] > P[i - 1][1]); }
     }
   }
-  for (const c of rig.rope.colliders) { assert.equal(c.kind, 'hand'); for (const q of c.circles) assert.ok(q.length === 3 && q[2] > 0); assert.ok(c.up[1] > c.up[0]); }
+  for (const c of rig.rope.colliders) {
+    assert.ok(['hand', 'fore'].includes(c.kind), `知らない当たり ${c.kind}`);
+    // 手 = [外へ, 先へ, 半径]・前腕 = [肘 0 → 手首 1 の位置, 半径]
+    for (const q of c.circles) assert.ok(c.kind === 'hand' ? q.length === 3 && q[2] > 0 : (q.length === 2 || q.length === 3) && q[0] >= -0.5 && q[0] <= 1 && q[1] > 0);
+    assert.ok(c.up[1] > c.up[0]);
+  }
+  // 動かす側の房が肘で腕をまたがない(じゅん「動かす手側の房が貫通するんよ」2026-11-27): 前腕にも当たりがある・目をこする手は横の髪の房(front hair)よりも手前(front 2。1 だと手が房の奥に入る「手が房よりおくになってる」)
+  assert.ok(rig.rope.colliders.some((c) => c.kind === 'fore'));
+  for (const k of ['rubA', 'rubB', 'rubC', 'rubD']) if (rig.armFx.poses[k]) assert.equal(rig.armFx.poses[k].front, 2, k);
   assert.ok(!('core' in rig.armFx) && !('pushSpring' in rig.armFx));
   for (const p of Object.values(rig.armFx.poses)) assert.ok(!('push' in p));
 });

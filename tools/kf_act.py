@@ -3,7 +3,7 @@
 
 仕草のデータ(json 1 枚 = 仕草 1 つ。rig.json の auto.human.acts.custom.<名前> に入る形 + "name"):
   { "name": 名前, "label": 日本語の名前, "dur": 秒, "weight": 出やすさ, "tracks": { "headY": [[秒, 値], …], … }, "vowel": 口の形, "exprs": [[始め, 終わり, 表情]], "blinks": [秒] }
-  行(tracks): headX 首 左右 / headY 首 上下(上が +)/ headZ かしげ / bodyX 体の向き / bodyY 反る + かがむ − / bodyZ 体の傾き / breath 胸(0〜1)/ mouth 口(0〜1)/ lid まぶた(1 = 開く・0 = 閉じる)/ gazeX・gazeY 目線
+  行(tracks): headX 首 左右 / headY 首 上下(上が +)/ headZ かしげ / bodyX 体の向き / bodyY 反る + かがむ − / bodyZ 体の傾き / breath 胸(0〜1)/ mouth 口(0〜1)/ lid まぶた(1 = 開く・0 = 閉じる)/ gazeX・gazeY 目線(±1 = ふだんの振り切り。仕草は ±1.5 まで)/ zoom 画面に寄る(0〜1。体ごと前に出て顔が大きくなる。量と支点は rig.json の auto.human.zoom { gain, pivot })
   値はキーの間をなめらかにつなぎ、その線のとおりに動く(runtime/human.js の trackAt)。コードの仕草と同じ名前で入れると、データの方が勝つ
 
   export <仕草> [--out json] [--model ai6] [--seed 1]   コードの仕草(tilt・nod・think・sigh・yawn・smile・tiltSmile)を、同じ動きになるデータに書き出す
@@ -16,7 +16,7 @@
       --expr 1.0-2.5=smile     表情の区間を足す        --blink 0.3   まばたきを足す        --clear-exprs / --clear-blinks
   plot <json> [--before json] [--out 絵.png]            行ごとの値の線(横 = 秒・キーに点)。--before = 前の線を灰色で重ねる
   preview <json> --model ai6 [--before json] [--out 動画.mp4] [--frames 絵.png]
-                                                        その仕草だけを出して撮る(画面に出さないパペット。Chrome 9477 と serve.py 8791 が要る)。--frames = 0.25 秒おきのコマを並べた絵。
+                                                        その仕草だけを出して撮る(画面に出さないパペット。Chrome 9477 と serve.py 8791 が要る。別の作業ツリーで撮る時は、自分のサーバーのタブを開いて AI_RIG_TAB=':口/' を付ける)。--frames = 0.25 秒おきのコマを並べた絵。
                                                         --before = 前と今を並べる(動画は左右・コマの絵は上下)。--box x,y,幅,高さ = 映す範囲(モデルの座標)
   save <json> --model <キャラ… | all> [--name 名前]      rig.json の auto.human.acts.custom だけに書く(ほかの項目・並び・字はそのまま)。--remove <名前> = その仕草を消す(json は要らない)
   list [--model ai6]                                    今ある仕草(コードの物 + custom)と、出やすさ・長さ
@@ -32,9 +32,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ALL = ["ai4", "ai4t", "ai5", "ai6"]
-TRACKS = ["headX", "headY", "headZ", "bodyX", "bodyY", "bodyZ", "breath", "mouth", "lid", "gazeX", "gazeY"]
-JP = {"headX": "首 左右", "headY": "首 上下", "headZ": "かしげ", "bodyX": "体 向き", "bodyY": "体 前後", "bodyZ": "体 傾き", "breath": "胸", "mouth": "口", "lid": "まぶた", "gazeX": "目線 横", "gazeY": "目線 縦"}
-UNIT = ("breath", "mouth", "lid")          # 0〜1 の行(ほかは −1〜+1)
+TRACKS = ["headX", "headY", "headZ", "bodyX", "bodyY", "bodyZ", "breath", "mouth", "lid", "gazeX", "gazeY", "zoom"]
+JP = {"headX": "首 左右", "headY": "首 上下", "headZ": "かしげ", "bodyX": "体 向き", "bodyY": "体 前後", "bodyZ": "体 傾き", "breath": "胸", "mouth": "口", "lid": "まぶた", "gazeX": "目線 横", "gazeY": "目線 縦", "zoom": "寄る"}
+UNIT = ("breath", "mouth", "lid", "zoom")          # 0〜1 の行(ほかは −1〜+1)
 FONT = "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc"
 rest = lambda k: 1.0 if k == "lid" else 0.0
 r3 = lambda v: round(float(v), 3)
@@ -223,7 +223,7 @@ def cmd_edit(a):
     if d.get("dur", 0) < last:
         d["dur"] = r3(last + 0.3); log.append(f"dur を {d['dur']} 秒に伸ばした(最後のキーより短かった)")
     for k, keys in d["tracks"].items():
-        lo, hi = (0, 1) if k in UNIT else ((-0.8, 0.8) if k.startswith("body") else ((-0.9, 0.9) if k.startswith("head") else (-1, 1)))
+        lo, hi = (0, 1) if k in UNIT else ((-0.8, 0.8) if k.startswith("body") else ((-0.9, 0.9) if k.startswith("head") else ((-1.5, 1.5) if k.startswith("gaze") else (-1, 1))))          # 目線は、ふだんの振り切り ±1 の先(±1.5)まで出せる
         over = [q for q in keys if not lo - 1e-9 <= q[1] <= hi + 1e-9]
         if over:
             print(f"  注意: {k} の値が出せる範囲 {lo}〜{hi} を超えている(頭打ちになる): " + " ".join(f"{q[1]}@{q[0]}" for q in over[:6]), file=sys.stderr)
