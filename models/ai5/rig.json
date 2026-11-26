@@ -4603,19 +4603,22 @@
       "armR_short": 0,
       "armR_lift": 0,
       "angleZ": 0,
-      "angleX": 0
+      "angleX": 0,
+      "armR_front": 2
      }
     ],
     [
      0.22,
      {
-      "armR_shoulder": -8
+      "armR_shoulder": -8,
+      "armR_front": 2
      }
     ],
     [
      0.36,
      {
-      "armR_hand": 0
+      "armR_hand": 0,
+      "armR_front": 2
      }
     ],
     [
@@ -4625,48 +4628,55 @@
       "armR_elbow": 160,
       "armR_wrist": -12,
       "armR_short": 0.23,
-      "armR_lift": 0.3
+      "armR_lift": 0.3,
+      "armR_front": 2
      }
     ],
     [
      0.45,
      {
-      "armR_hand": 1
+      "armR_hand": 1,
+      "armR_front": 2
      }
     ],
     [
      0.47,
      {
       "angleZ": 0.16,
-      "angleX": 0.1
+      "angleX": 0.1,
+      "armR_front": 2
      }
     ],
     [
      0.6,
      {
       "armR_elbow": 168,
-      "armR_wrist": 14
+      "armR_wrist": 14,
+      "armR_front": 2
      }
     ],
     [
      0.78,
      {
       "armR_elbow": 160,
-      "armR_wrist": -12
+      "armR_wrist": -12,
+      "armR_front": 2
      }
     ],
     [
      0.96,
      {
       "armR_elbow": 168,
-      "armR_wrist": 14
+      "armR_wrist": 14,
+      "armR_front": 2
      }
     ],
     [
      1.14,
      {
       "armR_elbow": 160,
-      "armR_wrist": -12
+      "armR_wrist": -12,
+      "armR_front": 2
      }
     ],
     [
@@ -4674,7 +4684,8 @@
      {
       "armR_shoulder": 17,
       "armR_elbow": 164,
-      "armR_wrist": 2
+      "armR_wrist": 2,
+      "armR_front": 2
      }
     ],
     [
@@ -4683,25 +4694,29 @@
       "armR_short": 0.23,
       "armR_lift": 0.3,
       "angleZ": 0.16,
-      "angleX": 0.1
+      "angleX": 0.1,
+      "armR_front": 2
      }
     ],
     [
      1.3900000000000001,
      {
-      "armR_hand": 1
+      "armR_hand": 1,
+      "armR_front": 2
      }
     ],
     [
      1.47,
      {
-      "armR_hand": 0
+      "armR_hand": 0,
+      "armR_front": 2
      }
     ],
     [
      1.58,
      {
-      "armR_shoulder": -8
+      "armR_shoulder": -8,
+      "armR_front": 2
      }
     ],
     [
@@ -4714,7 +4729,8 @@
       "armR_short": 0,
       "armR_lift": 0,
       "angleZ": 0,
-      "angleX": 0
+      "angleX": 0,
+      "armR_front": 2
      }
     ]
    ],
@@ -4741,19 +4757,22 @@
       "armL_short": 0,
       "armL_lift": 0,
       "angleZ": 0,
-      "angleX": 0
+      "angleX": 0,
+      "armL_front": 2
      }
     ],
     [
      0.22,
      {
-      "armL_shoulder": -8
+      "armL_shoulder": -8,
+      "armL_front": 2
      }
     ],
     [
      0.36,
      {
-      "armL_hand": 0
+      "armL_hand": 0,
+      "armL_front": 2
      }
     ],
     [
@@ -4763,20 +4782,23 @@
       "armL_elbow": 175,
       "armL_wrist": -12,
       "armL_short": 0.3,
-      "armL_lift": 0.3
+      "armL_lift": 0.3,
+      "armL_front": 2
      }
     ],
     [
      0.45,
      {
-      "armL_hand": -1
+      "armL_hand": -1,
+      "armL_front": 2
      }
     ],
     [
      0.49,
      {
       "angleZ": -0.2,
-      "angleX": -0.08
+      "angleX": -0.08,
+      "armL_front": 2
      }
     ],
     [
@@ -4784,7 +4806,8 @@
      {
       "armL_shoulder": 5,
       "armL_elbow": 169,
-      "armL_wrist": -6
+      "armL_wrist": -6,
+      "armL_front": 2
      }
     ],
     [
@@ -4792,7 +4815,8 @@
      {
       "armL_shoulder": 7,
       "armL_elbow": 175,
-      "armL_wrist": -9
+      "armL_wrist": -9,
+      "armL_front": 2
      }
     ],
     [
@@ -4800,7 +4824,8 @@
      {
       "armL_shoulder": 7,
       "armL_elbow": 175,
-      "armL_wrist": -9
+      "armL_wrist": -9,
+      "armL_front": 2
      }
     ],
     [
@@ -4809,25 +4834,29 @@
       "armL_short": 0.3,
       "armL_lift": 0.3,
       "angleZ": -0.2,
-      "angleX": -0.08
+      "angleX": -0.08,
+      "armL_front": 2
      }
     ],
     [
      2.02,
      {
-      "armL_hand": -1
+      "armL_hand": -1,
+      "armL_front": 2
      }
     ],
     [
      2.1,
      {
-      "armL_hand": 0
+      "armL_hand": 0,
+      "armL_front": 2
      }
     ],
     [
      2.21,
      {
-      "armL_shoulder": -8
+      "armL_shoulder": -8,
+      "armL_front": 2
      }
     ],
     [
@@ -4840,7 +4869,8 @@
       "armL_short": 0,
       "armL_lift": 0,
       "angleZ": 0,
-      "angleX": 0
+      "angleX": 0,
+      "armL_front": 2
      }
     ]
    ],
