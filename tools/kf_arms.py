@@ -44,12 +44,27 @@ HANDS = ("rest", "open", "peace")
 
 
 # rig.json / arms.src.json の説明の欄に足す文(cut・shape が説明を書き直す時にも付ける)
+ARMS_DOC_RIGID = (" / blend.rigid { from: [a0, a1](度), side: px }・layers の arm.rigid = 'upper' | 'fore'(2026-11-26 じゅん「基本角があったらおかしいからね」): 肘の折れる側(前腕が倒れていく側)は、"
+                  "肘を a0 → a1 度曲げる間に、1 枚の布から「固く重ねる」へ移る = 上腕側の絵は回さず、前腕側の絵は全部回して、前腕を上腕の上に重ねる(模様は前腕の縁の下へ入る)。"
+                  "1 枚の布のまま深く曲げると、折れる側の網が折り重なって、模様がしずく形にちぎれる・輪になる(点検 kf_deform.py の 2 裏返り・3 模様の溶け・10 模様の折り重なり)。"
+                  "伸びる側(肘の外)と、a0 までの浅い角度は 1 枚の布のまま(継ぎ目が無い・肘の外は丸い)。side = 折れる側 / 伸びる側 を、前腕の軸の前後この px でなめらかに移す。tuck(px)= 深くたたんだ時(a1 → 150 度)、上腕側の絵の折れる側の縁を、肘に近い側だけ(上腕のまん中より先)この px だけ軸の方へ寄せる(前腕の縁の外へ、上腕側の袖の縁と模様がのぞかない。上腕のまん中の太さは変えない)。"
+                  "blend.fan.warped = 扇の向きを、袖の形(shape)をかけた後の位置で測る(かける前の位置で測ると、肩の点のそばで網が折り重なって、肩 45 度から先で模様の端が斜めに断たれる)")
 ARMS_DOC_FAN = (" / blend.fan { full: [内, 外](度), rise: 度, neg }(F39 脇の段差・肩の上のギザギザ。2026-11-24): 肩で回る量を「肩の点から見た向き」で決める(無ければ前の式 = 腕の軸に沿った位置 ± blend.shoulder)。"
                 "向き = 腕の軸(肩 → 肘)から測った角度(体の外側が +)。full の間は全部回る(固い腕)。full[0] から内側(脇・胴の中)へ rise 度で 0 まで下がる(扇のように伸びる)。"
                 "full[1] から外側(肩の上 → 首 → 胴の中)は残りの向き全部でまっすぐ 0 まで下がる(縮む側。幅はいつも回す角度の 1.15 倍以上に取るので網が裏返らない)。"
                 "full[0] は、下敷きの円の下の端(脇の下の線を作る所)が全部回る向きまで広げる。rise の範囲は、肩の点の真横より下(下敷きが半径 96px の円だけの所)に収める"
                 "(真横より上の付け根の下敷きは半径が 156px まであり、ここへ入ると扇に引かれて脇の下へ出てくる)。full[1] は、袖の上の線が肩の点を越えてフードの下へ入る所まで。"
                 "腕を内へ回す時(角度が −。顔の前へ手を持っていく仕草)は neg { full, rise }(無ければ full [-20, 60]・rise 90): 肩の点より上(付け根)は回さない(回すとフードの下から肩の外へ黒いかたまりが出る)")
+SHAPE_DOC_ARMPIT = (" / 2026-11-26 じゅん「胸の横らへんが膨らむけどわざと?」「手を上にあげると膨らむの」→(袖を細い筒にした版を見て)「まだ前の方がいいかも 腕が細くなりすぎ 胸の横を少し膨らませなければいいだけやん」: "
+                    "腕の太さは見本どおり(袖の形はそのまま)。直すのは胸の横だけ = web.gain 0(胴の横の線を外へ出さない。見本どおりだと 100px 外へ出て、胸の横が丸く膨らむ)。"
+                    "胴の横の線を出さないと、袖の下のたるみが付け根でひれのように胴の外へ残るので、arms.<側>.armpit { anchor [dx, dy], aw, lo, round, margin, from } で付け根の側だけを線へ詰める: "
+                    "袖の下の線の上の点 A(肩から aw px 先。lo = 'shape' なら、その角度の袖の形の下の縁の上 = aw から先の腕の太さは変えない。数なら軸から lo px)と、胴の横の点 T(肩の点 + anchor)を結ぶ線より外へ出た袖の絵"
+                    "(腕と一緒に回った付け根の下敷き・袖の下の布)を、線に直角な向きに線の上まで詰める(from 度で 0 → 全部)。A の角は round px で丸める。margin = 肩の点を線の内側に保つ px。"
+                    "T は、下敷きの絵が届く所(肩の点から 70px ほど下まで)に置く(それより下だと、線の端で絵が切れて角になる)。"
+                    "shape.hiFloor { px, from, t } = 高く上げた時(from 度)、付け根(t)の上の縁を下ろした形より px 外に保つ(胴の横の線を出さないと、160 度から先で胴の絵の袖ぐりの切り欠きに穴があく)。"
+                    "shape.gainLo / gainHi / gainT = 見本の縁をどれだけ効かせるか(ai4 は使わない = 見本どおり。細くすると「腕が細くなりすぎ」)。web.gain(0〜1)= 胴の横の線を外へ出す量")
+SHAPE_DOC_EDGEALL = (" / shape.edgeAll: true(2026-11-26 じゅん「もっと上まで手を上げてテストしないと」)= 前腕と袖口の側(33px おきの縁を使う所)でも、縁の外 edge px までは縁の内側と同じ傾きで延ばす。"
+                     "33px おきの縁は本当の袖の縁から数 px ずれるので、縁で式を切り替えると袖の絵の中で傾きが折れて、網の升ごとに輪郭が歯のように波打つ(肩 115 度から先で、袖の胴側の縁がギザギザ。点検 kf_deform.py の 9 輪郭の波)")
 SHAPE_DOC_FINE = (" / shape.rest.fine { fade, t0, dt, lo, hi }(道具 kf_arms.py shapefine が書く。手で直さない)= 下ろした袖の縁を 4px おきに測った物(t0 から dt おき。t0 は肩の点より付け根側)。"
                   "付け根から fade [始め, 終わり](t)まで、rest.lo / hi の代わりに使う(その先 = 前腕と袖口は 33px おきの縁のまま)。shape.edge(px)= 縁から外へこの px までは縁の内側と同じ傾きで延ばす"
                   "(縁のすぐ外で式が変わると、網の升ごとに輪郭が波打つ)。fade.root は [-0.12, -0.04](前は [-0.2, -0.11]。袖の上の線を肩の点の 27px 先まで保ち、そこからフードの下へ下げる。"
@@ -269,7 +284,7 @@ def register(a):
 
 
 # ---------------------------------------------------------------- cut
-def make_rim(fo, C):
+def make_rim(fo, C, side=None):
     """前腕の縁取りの絵(暗い線 = 縁から 2px・そのすぐ内側の明るい帯 = 縁から 2〜rim.width px)を、前腕の絵 fo(RGBA 0〜255)から作る。
     縁は 4 倍の細かさで測ってから元の細かさへ平均で戻す(元の細かさのまま 0 / 1 の形で切ると、線の外の縁が 1px の階段になり、
     曲げた腕の縁がギザギザに見える。F39 じゅんの赤丸「袖口の左の縁がギザギザ」)"""
@@ -289,6 +304,14 @@ def make_rim(fo, C):
     lw = np.clip(line / np.maximum(cov, 1e-6), 0, 1)[..., None]          # 線の割合(縁の画素は、絵のある所だけで見る = 外の縁に明るい色が混ざらない)
     rim[..., :3] = base_col * C["rim"]["dark"] * lw + np.minimum(255, base_col * C["rim"]["light"]) * (1 - lw)
     rim[..., 3] = np.maximum(line * 0.9, band * C["rim"]["alpha"]) * 255
+    # rim.cutFade [a0, a1](px。肘の点から手首へ向かう長さ): 肘の切り口のまわりには縁取りを描かない(a0 まで 0・a1 から全部)。
+    # 切り口は上腕側の絵とつながる所で、布の縁ではない。ここに線を描くと、曲げた肘を横切るまっすぐな線と、切り口の端の角が見える(2026-11-26 じゅん「基本角があったらおかしいからね」)
+    cf = C["rim"].get("cutFade")
+    if cf and side:
+        el, wr = np.float32(C[side]["elbow"]), np.float32(C[side]["wrist"]); f = (wr - el) / np.linalg.norm(wr - el)
+        yy, xx = np.mgrid[0:fo.shape[0], 0:fo.shape[1]].astype(np.float32)
+        t = np.clip(((xx - el[0]) * f[0] + (yy - el[1]) * f[1] - cf[0]) / (cf[1] - cf[0]), 0, 1)
+        rim[..., 3] *= t * t * (3 - 2 * t)
     return rim
 
 
@@ -299,7 +322,7 @@ def rim(a):
         L = next((l for l in mj["layers"] if l["name"] == f"arm_rim-{s}"), None)
         if not L:
             print(f"rim {s}: 縁取りの層が無い"); continue
-        out = make_rim(layer_canvas(f"arm_fore-{s}"), C)[L["y"]:L["y"] + L["h"], L["x"]:L["x"] + L["w"]]
+        out = make_rim(layer_canvas(f"arm_fore-{s}"), C, s)[L["y"]:L["y"] + L["h"], L["x"]:L["x"] + L["w"]]
         old = np.asarray(Image.open(MODEL / L["file"]).convert("RGBA"), np.float32)
         d = np.abs(out - old)[..., 3]
         Image.fromarray(np.uint8(np.clip(out, 0, 255).round())).save(MODEL / L["file"])
@@ -387,7 +410,7 @@ def cut(a):
         # 前腕の縁取り(曲げた時だけ出す層): 前腕が上腕や胴に重なると、黒い袖どうしで境目が見えず、1 本の太い腕に見える。
         # 前腕の輪郭に沿って、暗い線(縁から 2px)と、そのすぐ内側の明るい帯(縁から 2〜rimW px。布の明るい側の色)を持つ層を作り、
         # 前腕のすぐ上に同じ曲げ方で重ねる。濃さは肘の角度で決める(下ろした姿では 0 = 今の絵のまま)
-        rim = make_rim(fo, C)
+        rim = make_rim(fo, C, s)
         layers[f"arm_rim-{s}"] = rim
         r = S["elbowR"]
         # --- 下ろした手: 描き足した絵の肌(白でも髪でもない所)。袖口の中へ手首を延ばす
@@ -432,6 +455,7 @@ def cut(a):
             w[..., :3] = w[..., :3] / np.maximum(w[..., 3:4] / 255, 1e-6)
             layers[f"hand_{hname}-{s}"] = w
         joints[s] = {"shoulder": S["shoulder"], "elbow": S["elbow"], "wrist": S["wrist"], "elbowR": r, "shoulderR": S["shoulderR"], "blend": S["blend"]}
+        if S.get("armpit"): joints[s]["armpit"] = S["armpit"]          # 脇の布をまっすぐ張る線(意味は rig.json の _armShapeDoc)
 
     # --- 胴: 今の絵から袖を抜く。切る線の近く 3px は残す(下ろした姿で袖の縁のぼかしの下が今の絵のままになる)
     non_arm = (cur_a > 0.5) & ~arm_bin
@@ -473,7 +497,7 @@ def cut(a):
                        "elbowR/shoulderR = つなぎ目の重なりの半径(点検 kf_arms.py seams が見る円)。"
                        "blend = 袖をなめらかに曲げる幅(関節から前後この px の間で、回る量を 0 → 全部)。"
                        "袖は 1 枚の布として曲げる(layers の arm.seg = sleeve。継ぎ目が無い)。絵は描く順のために肘の線で 2 枚(arm_upper = 上腕側、arm_fore = 前腕側)に分けてあるが、"
-                       "2 枚とも同じ曲げ方なので分け目はいつも重なる。arm_rim = 前腕の縁取り(暗い線と明るい帯。layers の arm.rim = [肘の角度の始め, 終わり] で濃さが 0 → 全部。前腕が上腕や胴に重なった時に境目が見えるように)。重ね順: 上腕側の袖(胴の後ろ = 胴とフードの縁が袖の付け根を隠す)→ 胴 → 紐 → 手 → 前腕側の袖(袖口が手首を隠す・曲げると前腕が胴と上腕の前)" + ARMS_DOC_FAN)
+                       "2 枚とも同じ曲げ方なので分け目はいつも重なる。arm_rim = 前腕の縁取り(暗い線と明るい帯。layers の arm.rim = [肘の角度の始め, 終わり] で濃さが 0 → 全部。前腕が上腕や胴に重なった時に境目が見えるように)。重ね順: 上腕側の袖(胴の後ろ = 胴とフードの縁が袖の付け根を隠す)→ 胴 → 紐 → 手 → 前腕側の袖(袖口が手首を隠す・曲げると前腕が胴と上腕の前)" + ARMS_DOC_FAN + ARMS_DOC_RIGID)
     for n in order:
         seg = "hand" if n.startswith("hand_") else "sleeve"                    # 上腕側・前腕側とも、同じ 1 枚の袖として曲げる
         arm = {"side": n[-1], "seg": seg}
@@ -481,6 +505,7 @@ def cut(a):
         rig["layers"][n] = {"role": "body", "arm": arm}
         if seg == "sleeve": rig["layers"][n]["cell"] = 8                        # なめらかに曲げるので、格子を細かく
         if n.startswith("arm_rim-"): rig["layers"][n]["arm"]["rim"] = C["rim"]["angle"]   # 肘がこの角度の間で 0 → 全部
+        if seg == "sleeve" and C[n[-1]].get("blend", {}).get("rigid"): rig["layers"][n]["arm"]["rigid"] = "upper" if n.startswith("arm_upper-") else "fore"   # 肘の折れる側を固く重ねる時の、絵の側(blend.rigid)
     for n in list(rig["layers"]):
         if n.startswith("arm_sleeve-"): del rig["layers"][n]
     for f in (MODEL / "layers").glob("arm_sleeve_*.png"): f.unlink()
@@ -890,6 +915,9 @@ def shape(a):
                                    "rest": {"lo": [round(float(v), 1) for v in p0[:, 0]], "hi": [round(float(v), 1) for v in p0[:, 1]]},
                                    "keys": out, "fade": {"root": root, "tip": tip}}
         if C["shape"].get("edge"): rig["arms"][s]["shape"]["edge"] = C["shape"]["edge"]
+        if C["shape"].get("edgeAll"): rig["arms"][s]["shape"]["edgeAll"] = True          # 前腕と袖口の側でも、縁の外 edge px まで同じ傾きで延ばす
+        for kk in ("gainLo", "gainHi", "gainT", "hiFloor"):                                  # 見本の縁をどれだけ効かせるか・高く上げた時の上の縁の下限
+            if kk in C["shape"]: rig["arms"][s]["shape"][kk] = C["shape"][kk]
         ys, E, wk = webs[s]
         if not wk and src:                                                      # 見本の無い側: 見本のある側の「動いた後の縁」を左右に写した所へ行く量
             ys0, E0, wk0 = webs[src]
@@ -898,6 +926,7 @@ def shape(a):
                   for ang, d0 in wk0]
         rig["arms"][s]["web"] = {"y": ys, "edge": [int(v) for v in E], "width": C["shape"]["webWidth"],
                                  "keys": [{"angle": round(ang, 1), "d": [round(float(v), 1) for v in d]} for ang, d in wk]}
+        if "webGain" in C["shape"]: rig["arms"][s]["web"]["gain"] = C["shape"]["webGain"]          # 胴の横の線を外へ出す量をどれだけ効かせるか
         rig["layers"]["topwear"]["armWeb"] = True
         print(f"脇の布 {s}: " + " / ".join(f"{ang:.0f}° 外へ {d.min():.0f}〜{d.max():.0f}px" for ang, d in wk))
         print(f"袖の形 {s}: 見本 {len(out)} 個(" + "・".join(f"{k['angle']:.0f}°" for k in out) + ")")

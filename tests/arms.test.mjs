@@ -312,3 +312,100 @@ test('袖の形: 細かい縁は fade の先(前腕)では使わない = 前の�
   const y = 500 + 600 * 0.7;
   for (const x of [250, 300, 345]) near(shapeWarp(x, y, SHF(FINE_R, 12), 40, [0, 0]), shapeWarp(x, y, SHF(null, 0), 40, [0, 0]));
 });
+
+// ---- 肘の折れる側を固く重ねる(blend.rigid。2026-11-26 じゅん「基本角があったらおかしいからね」= 深く曲げた肘で、折れる側の網が折り重なって模様がちぎれる)
+const SR = { ...SL, blend: { ...SL.blend, rigid: { from: [60, 100], side: 14 } } };
+test('固い重ね: 浅い角度(from の始めまで)は、今までの 1 枚の布と同じ', () => {
+  for (const q of [[250, 690], [350, 690], [300, 720], [260, 760]]) for (const rg of ['upper', 'fore'])
+    near(armPoint(q[0], q[1], 'sleeve', SR, { shoulder: 0, elbow: 55, wrist: 0, rigid: rg }, [0, 0]), armPoint(q[0], q[1], 'sleeve', SL, { shoulder: 0, elbow: 55, wrist: 0 }, [0, 0]));
+});
+test('固い重ね: 深く曲げた時、折れる側(右腕の + は画面の左)は、上腕側の絵は動かず・前腕側の絵は固い前腕と同じ所へ', () => {
+  const ang = { shoulder: 0, elbow: 150, wrist: 0 };
+  for (const q of [[250, 690], [240, 660]]) near(armPoint(q[0], q[1], 'sleeve', SR, { ...ang, rigid: 'upper' }, [0, 0]), q);
+  for (const q of [[240, 710], [260, 730]]) near(armPoint(q[0], q[1], 'sleeve', SR, { ...ang, rigid: 'fore' }, [0, 0]), armPoint(q[0], q[1], 'fore', SL, ang, [0, 0]));
+});
+test('固い重ね: 折れる側では、肘の線をこえて重ねてある分を、肘の線の上へたたむ(上腕側の絵の端が、前腕の縁の外へはみ出さない)', () => {
+  const ang = { shoulder: 0, elbow: 150, wrist: 0 };
+  near(armPoint(260, 730, 'sleeve', SR, { ...ang, rigid: 'upper' }, [0, 0]), [260, 700]);                                                   // 上腕側の絵の、線より先
+  near(armPoint(250, 690, 'sleeve', SR, { ...ang, rigid: 'fore' }, [0, 0]), armPoint(250, 700, 'fore', SL, ang, [0, 0]));                 // 前腕側の絵の、線より手前
+});
+test('固い重ね: 伸びる側(肘の外)は、上腕側の絵も前腕側の絵も、今までの 1 枚の布と同じ(2 枚が重なったまま = 継ぎ目が無い)', () => {
+  const ang = { shoulder: 0, elbow: 150, wrist: 0 };
+  for (const q of [[340, 690], [350, 720], [330, 660]]) for (const rg of ['upper', 'fore'])
+    near(armPoint(q[0], q[1], 'sleeve', SR, { ...ang, rigid: rg }, [0, 0]), armPoint(q[0], q[1], 'sleeve', SL, ang, [0, 0]));
+});
+test('固い重ね: 肘を逆へ曲げると(角度が −)、折れる側も逆になる', () => {
+  const ang = { shoulder: 0, elbow: -150, wrist: 0 };
+  near(armPoint(350, 690, 'sleeve', SR, { ...ang, rigid: 'upper' }, [0, 0]), [350, 690]);
+  near(armPoint(250, 690, 'sleeve', SR, { ...ang, rigid: 'upper' }, [0, 0]), armPoint(250, 690, 'sleeve', SL, ang, [0, 0]));
+});
+test('固い重ね: 左腕は鏡', () => {
+  const L = { ...SR, side: 'l' }, ang = { shoulder: 0, elbow: 150, wrist: 0 };
+  near(armPoint(350, 690, 'sleeve', L, { ...ang, rigid: 'upper' }, [0, 0]), [350, 690]);       // 左腕の + は画面の右へ倒れる = 右が折れる側
+});
+test('扇の warped: 袖の形が無ければ、付けても同じ', () => {
+  const JW = { ...JF, blend: { ...JF.blend, fan: { ...JF.blend.fan, warped: true } } };
+  for (const q of [[280, 470], [330, 520], [260, 600]]) near(armPoint(q[0], q[1], 'sleeve', JW, { shoulder: 70, elbow: 0, wrist: 0 }, [0, 0]), armPoint(q[0], q[1], 'sleeve', JF, { shoulder: 70, elbow: 0, wrist: 0 }, [0, 0]));
+});
+
+// ---- 袖の形の縁の外への延ばしを、袖の全部の長さで(shape.edgeAll。2026-11-26 肩を 115 度から先へ上げると、袖の縁が網の升ごとに歯になる)
+import { shapeWarp as shapeWarpE } from '../runtime/arms.js';
+test('edgeAll: 縁のすぐ外の点も、縁の内側と同じ傾きで動く(縁で傾きが折れない)。付けなければ折れる', () => {
+  const mk = (edgeAll) => ({ side: 'r', shoulder: [300, 500], shape: { axis: [300, 1100], t: [0, 0.5, 1], rest: { lo: [-30, -30, -30], hi: [30, 30, 30] }, keys: [{ angle: 90, lo: [-60, -60, -60], hi: [60, 60, 60] }], fade: { root: [-0.2, -0.1], tip: [2, 3] }, edge: 12, edgeAll } });
+  const n = (J, off) => 300 - shapeWarpE(300 - off, 800, J, 90, [0, 0])[0];          // 右腕は画面の左が外(+)
+  const A = mk(true), B = mk(false);
+  assert.ok(Math.abs((n(A, 34) - n(A, 30)) - (n(A, 30) - n(A, 26))) < 1e-6);          // 縁(30)をはさんで同じ傾き(2 倍)
+  assert.ok(Math.abs((n(B, 34) - n(B, 30)) - (n(B, 30) - n(B, 26))) > 1);             // 付けない時は縁で傾きが折れる
+  assert.ok(Math.abs(n(A, 20) - n(B, 20)) < 1e-9);                                    // 縁の内側は同じ
+});
+
+// ---- 脇の布をまっすぐ張る(armpit)・見本の縁の効かせ方(gainLo / gainHi)・脇の布の量(web.gain)。2026-11-26 じゅん「胸の横らへんが膨らむけどわざと?」「手を上にあげると膨らむの」
+import { webShift as webShiftG } from '../runtime/arms.js';
+const JA = { side: 'r', shoulder: [300, 500], elbow: [300, 800], wrist: [300, 1100], blend: { shoulder: 50, elbow: 78, fan: { full: [-77, 125], rise: 15 } },
+  armpit: { anchor: [40, 70], aw: 120, lo: -60, round: 50, margin: 10, from: [25, 60] } };
+test('脇の線: 角度が from の始めより小さければ、付けても同じ', () => {
+  const J0 = { ...JA, armpit: undefined };
+  for (const q of [[330, 560], [370, 520], [300, 600]]) near(armPoint(q[0], q[1], 'sleeve', JA, { shoulder: 20, elbow: 0, wrist: 0 }, [0, 0]), armPoint(q[0], q[1], 'sleeve', J0, { shoulder: 20, elbow: 0, wrist: 0 }, [0, 0]));
+});
+test('脇の線: 腕を上げた時、付け根の胴の側の点(下敷き)は、A と T を結ぶ線より外へ 3px より出ない。腕の軸の上・前腕の側の点は動かさない', () => {
+  const J0 = { ...JA, armpit: undefined }, ang = { shoulder: 120, elbow: 0, wrist: 0 };
+  const A = armPoint(360, 620, 'fore', { ...JA, blend: undefined }, ang, [0, 0]).slice(), T = [340, 570];          // A = 下ろした姿の (300 + 60, 500 + 120) を固く回した所
+  const ex = T[0] - A[0], ey = T[1] - A[1], el = Math.hypot(ex, ey), side = (p) => ((p[0] - A[0]) * -ey + (p[1] - A[1]) * ex) / el, sS = Math.sign(side([300, 500]));
+  let moved = 0;
+  for (let x = 330; x <= 390; x += 12) for (let y = 505; y <= 590; y += 12) {
+    const p0 = armPoint(x, y, 'sleeve', J0, ang, [0, 0]).slice(), p1 = armPoint(x, y, 'sleeve', JA, ang, [0, 0]).slice();
+    const al = ((p1[0] - A[0]) * ex + (p1[1] - A[1]) * ey) / el;
+    if (al > 50 && al < el) assert.ok(side(p1) * sS > -3, `(${x},${y}) が線の外 ${(-side(p1) * sS).toFixed(1)}px`);
+    if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 5) moved++;
+  }
+  assert.ok(moved > 3, '下敷きの点が動いていない');
+  for (const q of [[300, 560], [300, 700], [280, 760], [340, 760]]) near(armPoint(q[0], q[1], 'sleeve', JA, ang, [0, 0]), armPoint(q[0], q[1], 'sleeve', J0, ang, [0, 0]));
+});
+import { shapeLo } from '../runtime/arms.js';
+test("脇の線 lo = 'shape': A はその角度の袖の形の下の縁の上 = 同じ値を数で書いた時と同じ動き", () => {
+  const shape = { axis: [300, 1100], t: [0, 0.5, 1], rest: { lo: [-30, -30, -30], hi: [30, 30, 30] }, keys: [{ angle: 90, lo: [-60, -80, -60], hi: [60, 60, 60] }], fade: { root: [-0.2, -0.1], tip: [2, 3] } };
+  const JS = { ...JA, shape, armpit: { ...JA.armpit, lo: 'shape' } }, ang = { shoulder: 90, elbow: 0, wrist: 0 };
+  const lo = shapeLo(JS, 90, 120 / 600);
+  assert.ok(Math.abs(lo - (-68)) < 1e-9);          // t = 0.2: −60 と −80 の間の 4 割
+  assert.equal(shapeLo(JS, 0, 0.2), -30);          // 下ろした姿は下ろした形の縁
+  const JN = { ...JS, armpit: { ...JA.armpit, lo } };
+  for (const q of [[330, 560], [370, 520], [340, 600], [300, 700]]) near(armPoint(q[0], q[1], 'sleeve', JS, ang, [0, 0]), armPoint(q[0], q[1], 'sleeve', JN, ang, [0, 0]));
+});
+test('脇の布の量 web.gain: 0 なら胴の横の線は動かない・0.5 なら半分', () => {
+  const Wb = { y: [500, 600, 700], edge: [330, 330, 330], width: 40, keys: [{ angle: 90, d: [0, 50, 50] }] };
+  assert.equal(webShiftG(330, 600, { side: 'r', web: { ...Wb, gain: 0 } }, 90), 0);
+  assert.ok(Math.abs(webShiftG(330, 600, { side: 'r', web: { ...Wb, gain: 0.5 } }, 90) - webShiftG(330, 600, { side: 'r', web: Wb }, 90) / 2) < 1e-9);
+});
+test('見本の縁の効かせ方: gainLo = gainHi = 0 なら袖の形は変わらない・gainHi だけなら下の縁は動かない', () => {
+  const mk = (g) => ({ side: 'r', shoulder: [300, 500], shape: { axis: [300, 1100], t: [0, 0.5, 1], rest: { lo: [-30, -30, -30], hi: [30, 30, 30] }, keys: [{ angle: 90, lo: [-60, -60, -60], hi: [60, 60, 60] }], fade: { root: [-0.2, -0.1], tip: [2, 3] }, ...g } });
+  near(shapeWarpE(280, 800, mk({ gainLo: 0, gainHi: 0 }), 90, [0, 0]), [280, 800]);
+  near(shapeWarpE(330, 800, mk({ gainLo: 0, gainHi: 1 }), 90, [0, 0]), [330, 800]);              // 下の縁(軸から −30 = 画面の右へ 30)
+  assert.ok(Math.abs(shapeWarpE(270, 800, mk({ gainLo: 0, gainHi: 1 }), 90, [0, 0])[0] - 240) < 1e-6);      // 上の縁(+30)は +60 へ
+  assert.ok(Math.abs(shapeWarpE(270, 800, mk({ gainLo: 0, gainHi: 0.5 }), 90, [0, 0])[0] - 255) < 1e-6);
+});
+test('見本の縁の効かせ方 gainT: 弱めるのは付け根から t0 まで・t1 から先は見本どおり', () => {
+  const mk = (g) => ({ side: 'r', shoulder: [300, 500], shape: { axis: [300, 1100], t: [0, 0.5, 1], rest: { lo: [-30, -30, -30], hi: [30, 30, 30] }, keys: [{ angle: 90, lo: [-60, -60, -60], hi: [60, 60, 60] }], fade: { root: [-0.2, -0.1], tip: [2, 3] }, ...g } });
+  const G = { gainLo: 0, gainHi: 0, gainT: [0.4, 0.5] };
+  near(shapeWarpE(270, 680, mk(G), 90, [0, 0]), [270, 680]);                                          // t = 0.3: 動かない
+  near(shapeWarpE(270, 860, mk(G), 90, [0, 0]), shapeWarpE(270, 860, mk({}), 90, [0, 0]));            // t = 0.6: 見本どおり
+});

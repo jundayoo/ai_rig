@@ -1,5 +1,5 @@
 {
- "_doc": "腕と手の切り方(道具 tools/kf_arms.py が読む)。座標は ai4 の画面(960)の px。画面の下(y>960)は袖口と手。seam = 袖の付け根の線(上から下。道具が絵の暗い線へ ±7px 寄せる)、seamExt = 描き足した絵での続き、blendY = 今の絵から描き足した絵へ移る行の範囲(元の絵は 913 行まで。その下は引き延ばしだったので使わない)、matchBox = 描き足した絵の細かいずれを測る箱、armBox / handBox = 描き足した絵から袖・手を拾う箱、shoulder / elbow / wrist = 関節(回す中心)、elbowR / shoulderR = つなぎ目の重なりの半径、stub = 下ろした手の手首を袖口の中へ延ばす行数、seamOff = 切る線を腕の側へ寄せる px(線そのものは胴に残す)、hands.cell = 手の一覧の中のマス [x0,y0,x1,y1]、hands.height = 手(手首こみ)の高さ px、after = このレイヤーのすぐ上に腕を入れる。reg は register が書く。hands.lineGrow = 手の線を太らせる量(一覧の絵の px。縮めた後に体の線の太さと合うように)。hoodY = 切る線のうちフードの下の縁に沿う区間の終わりの y(ここより上は、肩の円の中でも線の内側を腕に入れない)。refs = 角度ごとの見本(生成した絵。腕をまっすぐ伸ばして肩から上げた姿。side = 動かした腕)。道具 refs が今の腕と比べる。shape = 袖の形の測り方(root / tip = 変形を弱める範囲(軸に沿った位置 t)、rootFrom = これより付け根側は胴と混ざるので測らない)、webFromDy = 脇の布を測り始める行(肩の点からの下への px)、webCap = これより大きい差は腕が通っている行として測らない、webWidth = 胴の縁からこの幅の布を伸ばす、webRamp = 脇の布を 0 から立ち上げる行の範囲(肩の点からの px。急に始めると胴の線に段ができる)。blend = 袖をなめらかに曲げる幅(関節から前後この px の間で回る量を 0 → 全部。大きいほどゆるく曲がる)。afterUpper = 上腕側の袖を入れる所(このレイヤーのすぐ上 = 胴の後ろ)。rim = 前腕の縁取り(width = 明るい帯の幅 px、dark / light = 布の色に掛ける倍率(線 / 帯)、alpha = 帯の濃さ、angle = 肘がこの角度の間で縁取りが 0 → 全部出る)。refs の joint = pose は、身振りの止めた姿のお手本(gesture = 比べる身振り、hand = 手の形)。blend.fan = 肩で回る量を向きで決める扇(意味は rig.json の _armsDoc)。shape.edge = 縁の外へ同じ傾きで延ばす px(rig.json の _armShapeDoc)",
+ "_doc": "腕と手の切り方(道具 tools/kf_arms.py が読む)。座標は ai4 の画面(960)の px。画面の下(y>960)は袖口と手。seam = 袖の付け根の線(上から下。道具が絵の暗い線へ ±7px 寄せる)、seamExt = 描き足した絵での続き、blendY = 今の絵から描き足した絵へ移る行の範囲(元の絵は 913 行まで。その下は引き延ばしだったので使わない)、matchBox = 描き足した絵の細かいずれを測る箱、armBox / handBox = 描き足した絵から袖・手を拾う箱、shoulder / elbow / wrist = 関節(回す中心)、elbowR / shoulderR = つなぎ目の重なりの半径、stub = 下ろした手の手首を袖口の中へ延ばす行数、seamOff = 切る線を腕の側へ寄せる px(線そのものは胴に残す)、hands.cell = 手の一覧の中のマス [x0,y0,x1,y1]、hands.height = 手(手首こみ)の高さ px、after = このレイヤーのすぐ上に腕を入れる。reg は register が書く。hands.lineGrow = 手の線を太らせる量(一覧の絵の px。縮めた後に体の線の太さと合うように)。hoodY = 切る線のうちフードの下の縁に沿う区間の終わりの y(ここより上は、肩の円の中でも線の内側を腕に入れない)。refs = 角度ごとの見本(生成した絵。腕をまっすぐ伸ばして肩から上げた姿。side = 動かした腕)。道具 refs が今の腕と比べる。shape = 袖の形の測り方(root / tip = 変形を弱める範囲(軸に沿った位置 t)、rootFrom = これより付け根側は胴と混ざるので測らない)、webFromDy = 脇の布を測り始める行(肩の点からの下への px)、webCap = これより大きい差は腕が通っている行として測らない、webWidth = 胴の縁からこの幅の布を伸ばす、webRamp = 脇の布を 0 から立ち上げる行の範囲(肩の点からの px。急に始めると胴の線に段ができる)。blend = 袖をなめらかに曲げる幅(関節から前後この px の間で回る量を 0 → 全部。大きいほどゆるく曲がる)。afterUpper = 上腕側の袖を入れる所(このレイヤーのすぐ上 = 胴の後ろ)。rim = 前腕の縁取り(width = 明るい帯の幅 px、dark / light = 布の色に掛ける倍率(線 / 帯)、alpha = 帯の濃さ、angle = 肘がこの角度の間で縁取りが 0 → 全部出る)。refs の joint = pose は、身振りの止めた姿のお手本(gesture = 比べる身振り、hand = 手の形)。blend.fan = 肩で回る量を向きで決める扇(意味は rig.json の _armsDoc)。shape.edge = 縁の外へ同じ傾きで延ばす px(rig.json の _armShapeDoc)。blend.rigid = 肘の折れる側を固く重ねる(意味は rig.json の _armsDoc)。blend.fan.warped = 扇の向きを袖の形をかけた後の位置で測る。rim.cutFade [a0, a1](px。肘の点から手首へ) = 肘の切り口のまわりには縁取りを描かない",
  "art": {
   "torso": "source/hands/torso_noarms.png",
   "ext": "source/hands/arms_extended.png",
@@ -146,7 +146,16 @@
      -77,
      125
     ],
-    "rise": 15
+    "rise": 15,
+    "warped": true
+   },
+   "rigid": {
+    "from": [
+     60,
+     100
+    ],
+    "side": 14,
+    "tuck": 8
    }
   }
  },
@@ -265,7 +274,16 @@
      -77,
      125
     ],
-    "rise": 15
+    "rise": 15,
+    "warped": true
+   },
+   "rigid": {
+    "from": [
+     60,
+     100
+    ],
+    "side": 14,
+    "tuck": 8
    }
   }
  },
@@ -486,7 +504,9 @@
    -30,
    25
   ],
-  "edge": 12
+  "edge": 12,
+  "edgeAll": true,
+  "webGain": 0.6
  },
  "afterUpper": "back hair",
  "rim": {
@@ -497,6 +517,10 @@
   "angle": [
    25,
    80
+  ],
+  "cutFade": [
+   10,
+   44
   ]
  }
 }
