@@ -281,3 +281,49 @@ test('trackToGesture: 動いていない収録は null', () => {
   assert.equal(trackToGesture(S), null);
   assert.equal(trackToGesture([]), null);
 });
+
+// ---- 手のひらの向き(3D の手。試作)----
+import { palmAngle } from '../runtime/mocap.js';
+// 右手の点を作る: 手の軸 = 画面で角度 rot(0 = 指先が下・180 = 上)、向き a(0 = 手のひらがカメラ向き・+ = 親指の側がカメラへ)。world は x 右・y 下・z 奥が +
+function handWorld(side, a, rot = 0) {
+  const W = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0 })), I = IDX[side], th = Math.PI * a, r = rot * Math.PI / 180;
+  const u = [0, 1, 0], v = [-Math.cos(th), 0, -Math.sin(th)];          // v = 小指 → 人差し指
+  const R = (p) => [p[0] * Math.cos(r) - p[1] * Math.sin(r), p[0] * Math.sin(r) + p[1] * Math.cos(r), p[2]];
+  const put = (i, p) => { const q = R(p), sx = side === 'l' ? -1 : 1; W[i] = { x: q[0] * sx, y: q[1], z: q[2] }; };
+  put(I[2], [0, 0, 0]);
+  put(I[4], [u[0] * 0.08 + v[0] * 0.02, u[1] * 0.08 + v[1] * 0.02, u[2] * 0.08 + v[2] * 0.02]);          // 人差し指の付け根
+  put(I[3], [u[0] * 0.08 - v[0] * 0.02, u[1] * 0.08 - v[1] * 0.02, u[2] * 0.08 - v[2] * 0.02]);          // 小指の付け根
+  return W;
+}
+test('手のひらの向き: 作った向きがそのまま戻る(画面の中の回転・左右・鏡の映像に依らない)', () => {
+  for (const a of [0, 0.25, 0.5, 0.9, -0.3, -0.5, -0.75]) for (const rot of [0, 40, 180, -120]) {
+    for (const side of ['r', 'l']) {
+      const got = palmAngle(handWorld(side, a, rot), side);
+      assert.ok(Math.abs(got - a) < 1e-6, `${side} a=${a} rot=${rot}: ${got}`);
+    }
+    // 鏡の映像: 演者の右手は、左右が逆に映って「左手」の番号で届く(形も左手の鏡)。それを、あいの右腕として読む
+    const m = palmAngle(handWorld('l', a, rot), 'r', { mirrored: true });
+    assert.ok(Math.abs(m - a) < 1e-6, `鏡 a=${a} rot=${rot}: ${m}`);
+  }
+  // 手がカメラの方を向いている時は分からない
+  const W = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0 }));
+  W[20] = { x: 0.02, y: 0, z: -0.08 }; W[18] = { x: -0.02, y: 0, z: -0.08 };
+  assert.equal(palmAngle(W, 'r'), null);
+});
+test('収録 → 型: 3D の手の番号は半端にならない・向きは手の甲をまたいでも近い側を通る', () => {
+  const S = [];
+  for (let i = 0; i <= 90; i++) {
+    const t = i / 30, up = Math.sin(Math.PI * Math.min(1, t / 3)), raised = up > 0.5;
+    let palm = 0.8 + 0.4 * Math.sin(t * 3);          // 0.4〜1.2 = 手の甲(±1)をまたぐ
+    if (palm > 1) palm -= 2;
+    S.push({ t, armR_shoulder: 60 * up, armR_elbow: 120 * up, armR_hand: 0, armR_h3d: raised ? 1 : 0, armR_palm: palm });
+  }
+  const G = trackToGesture(S);
+  assert.ok(G);
+  for (const [, v] of G.keys) if ('armR_h3d' in v) assert.ok(v.armR_h3d === 0 || v.armR_h3d === 1);
+  assert.ok(G.keys.some(([, v]) => v.armR_h3d === 1));
+  // 向きのキーは 0.3〜1.3 の間(手のひらの側 = 0 の近くを通らない)
+  const P = G.keys.filter(([t, v]) => 'armR_palm' in v && t > 0.6 && t < G.keys.at(-1)[0] - 0.6).map(([, v]) => v.armR_palm);
+  assert.ok(P.length > 0);
+  for (const p of P) assert.ok(p > 0.3 && p < 1.3, `向き ${p}`);
+});

@@ -82,7 +82,32 @@ export function armAngles(landmarks, worldLandmarks, side, opts = {}) {
   // 手: 手首が肘より上で、前腕が真横より上を向いていれば開いた手(Pose の点では指の開きまでは分からない)
   const hand = f[1] < 0 && shoulder + elbow > 100 ? 1 : 0;
   const vis = slip || far(I.el) || far(I.wr) ? 0 : Math.min(L[I.sh].visibility ?? 1, L[I.el].visibility ?? 1, L[I.wr].visibility ?? 1);
-  return { shoulder, elbow, wrist, short, lift, hand, vis };
+  return { shoulder, elbow, wrist, short, lift, hand, vis, palm: Wd ? palmAngle(Wd, side, opts) : null };
+}
+
+// 手のひらの向き(3D の手 rig.json の hand3d の armR_palm / armL_palm と同じ値: 0 = 手のひらがカメラ向き・±0.5 = 真横・±1 = 手の甲。+ = 親指の側がこちらへ来る回り方)。試作。
+// worldLandmarks の 手首・人差し指の付け根・小指の付け根(Pose の 3D の点)から、手の軸(手首 → 指の付け根の真ん中)のまわりに、手の横の向き(小指 → 人差し指)がどれだけ回っているかを読む。
+// 画面の中の回転(手の軸が画面のどちらを向いているか)には依らない(それは手首の角度の側)。手がカメラの方を向いている(軸が奥行きとほぼ平行)時は分からないので null。
+// MediaPipe の world は x = 映像の右・y = 下・z = カメラから遠い方が +。Pose の手の点は粗いので、呼ぶ側でよくならす(JOINT.palm)
+export function palmAngle(worldLandmarks, side, opts = {}) {
+  const mir = !!opts.mirrored, I = IDX[mir ? (side === 'l' ? 'r' : 'l') : side], W = worldLandmarks;
+  if (!W || !W[I.wr] || !W[I.index] || !W[I.pinky]) return null;
+  // 左手は右手の鏡。鏡の映像も左右が逆。どちらも x を裏返して、右手の式で読む
+  const sx = (side === 'l' ? -1 : 1) * (mir ? -1 : 1);
+  const P = (i) => [W[i].x * sx, W[i].y, W[i].z];
+  const w = P(I.wr), a = P(I.index), b = P(I.pinky);
+  const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]], dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+  const norm = (p) => { const l = Math.hypot(p[0], p[1], p[2]); return l > 1e-9 ? [p[0] / l, p[1] / l, p[2] / l] : null; };
+  const u = norm(sub([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], w));          // 手の軸
+  if (!u) return null;
+  const c = [0, 0, -1], cu = dot(c, u);                                                       // カメラの方
+  const e2 = norm([c[0] - u[0] * cu, c[1] - u[1] * cu, c[2] - u[2] * cu]);                     // 軸に直角な、カメラ寄りの向き
+  if (!e2 || Math.abs(cu) > 0.9) return null;
+  const e1 = cross(u, e2);                                                                    // 手のひらがカメラ向きの時の、小指 → 人差し指 の向き(右手)
+  const v = sub(a, b);
+  const th = Math.atan2(dot(v, e2), dot(v, e1));
+  return th / Math.PI;
 }
 
 // 肘の点のすべりを、画面の点だけから見つける(3D の点を残していない収録の作り直し用。tools/mocap_regen.mjs)。
@@ -121,7 +146,11 @@ export function limitSample(p, side, oldJoints) {
 const JOINT = {
   shoulder: { smooth: 1, tol: 3, move: 5 }, elbow: { smooth: 1, tol: 3, move: 5 }, wrist: { smooth: 3, tol: 4, move: 8 },
   short: { smooth: 4, tol: 0.05, move: 0.1 }, lift: { smooth: 4, tol: 0.05, move: 0.1 },
+  palm: { smooth: 4, tol: 0.06, move: 0.12 },          // 手のひらの向き(3D の手。−1〜+1 で 1 周。Pose の手の点は粗いので多めにならす)
 };
+// 番号の値(間をつながない): hand = 手の差し替え(−1 / 0 / +1)・h3d = 3D の手の指の形の番号(0 = 2D の手)
+const DISC = (j) => j === 'hand' || j === 'h3d';
+const snap = (j, v) => (j === 'h3d' ? Math.max(0, Math.round(v)) : v > 0.5 ? 1 : v < -0.5 ? -1 : 0);
 const jointOf = (k) => k.slice(k.indexOf('_') + 1);
 // 端は折り返して読む(端のコマを繰り返すと、最後の 1 コマの飛びが残る)
 const median = (a, w) => a.map((_, i) => { const n = a.length - 1, v = []; for (let j = i - w; j <= i + w; j++) v.push(a[clamp(j < 0 ? -j : j > n ? 2 * n - j : j, 0, n)]); v.sort((x, y) => x - y); return v[w]; });
@@ -161,7 +190,14 @@ export function trackToGesture(samples, opts = {}) {
   const raw = {};
   // 関節ごとに、その値があるコマだけをつなぐ(腕が見えなかった・肘の点がすべったコマは値が無い = 前後のコマの間をまっすぐつなぐ。0 に落とさない)
   for (const k of names) {
-    const P = S.filter((p) => Number.isFinite(p[k])), d = raw[k] = new Array(n), hand = jointOf(k) === 'hand';
+    const P = S.filter((p) => Number.isFinite(p[k])), d = raw[k] = new Array(n), hand = DISC(jointOf(k));
+    // 手のひらの向きは 1 周でつながる値(+1 と −1 が同じ向き): 前のコマから近い側へほどいてからつなぐ(ほどかないと、手の甲をまたぐ所で手のひらの側を通ってしまう)
+    if (jointOf(k) === 'palm' && P.length) {
+      const un = [P[0][k]];
+      for (let i = 1; i < P.length; i++) { let v = P[i][k]; while (v - un[i - 1] > 1) v -= 2; while (v - un[i - 1] < -1) v += 2; un.push(v); }
+      const mid = un.reduce((x, y) => x + y, 0) / un.length, sh = 2 * Math.round(mid / 2);
+      P.forEach((p, i) => { P[i] = { t: p.t, [k]: clamp(un[i] - sh, -2, 2) }; });
+    }
     for (let i = 0, q = 0; i < n; i++) {
       const t = S[0].t + i / fps;
       while (q + 2 < P.length && P[q + 1].t <= t) q++;
@@ -172,7 +208,7 @@ export function trackToGesture(samples, opts = {}) {
   // 2. ノイズ取り: 点の飛び(1 コマだけの外れ)は真ん中の値で消し、手ぶれは山形の平均でならす(前後を同じだけ見るので遅れない)
   for (const k of names) {
     const j = jointOf(k);
-    if (j === 'hand') { raw[k] = median(raw[k], 2).map((v) => (v > 0.5 ? 1 : v < -0.5 ? -1 : 0)); continue; }
+    if (DISC(j)) { raw[k] = median(raw[k], 2).map((v) => snap(j, v)); continue; }
     let a = median(raw[k], 1);
     for (let r = 0; r < (JOINT[j]?.smooth ?? 1); r++) a = binomial(a);
     raw[k] = a;
@@ -202,7 +238,7 @@ export function trackToGesture(samples, opts = {}) {
   const nA = leadOf(i0), nB = leadOf(i1), m = i1 - i0 + 1, N = nA + m + nB, T = (i) => +(i / fps).toFixed(3);
   const D = {};
   for (const k of names) {
-    const hand = jointOf(k) === 'hand', d = D[k] = new Array(N);
+    const hand = DISC(jointOf(k)), d = D[k] = new Array(N);
     for (let i = 0; i < N; i++) {
       if (i < nA) d[i] = hand ? 0 : raw[k][i0] * sm(i / nA);
       else if (i < nA + m) d[i] = raw[k][i0 + i - nA];
@@ -210,7 +246,7 @@ export function trackToGesture(samples, opts = {}) {
     }
   }
   // 動かなかった関節はキーに入れない
-  const used = names.filter((k) => { const j = jointOf(k), mx = Math.max(...D[k].map(Math.abs)); return j === 'hand' ? mx > 0 : mx >= (JOINT[j]?.move ?? 5); });
+  const used = names.filter((k) => { const j = jointOf(k), mx = Math.max(...D[k].map(Math.abs)); return DISC(j) ? mx > 0 : mx >= (JOINT[j]?.move ?? 5); });
   const ang = used.filter((k) => ['shoulder', 'elbow', 'wrist'].includes(jointOf(k)));
   // 5. up = 腕が上がり切った最初のコマ、release = 下ろし始めるコマ。腕の高さ = 肩 + 肘(前腕が真下から何度上がったか)。両腕ならその時高い方
   const arms = [...new Set(big.map((k) => k.slice(0, k.indexOf('_'))))];
@@ -237,7 +273,7 @@ export function trackToGesture(samples, opts = {}) {
     let best = opts.loopTol ?? 12;
     for (let q = 0; q + 2 < ext.length; q++) {
       const a = ext[q].i, b = ext[q + 2].i;
-      if (used.some((k) => jointOf(k) === 'hand' && D[k][a] !== D[k][b])) continue;
+      if (used.some((k) => DISC(jointOf(k)) && D[k][a] !== D[k][b])) continue;
       const cost = Math.max(...ang.map((k) => Math.abs(D[k][a] - D[k][b])));
       if (cost < best) { best = cost; loop = [a, b]; }
     }
@@ -245,7 +281,7 @@ export function trackToGesture(samples, opts = {}) {
     if (loop[0] !== up || loop[1] !== rel) {
       const r = Math.max(2, Math.round(0.15 * fps));
       for (const k of used) {
-        if (jointOf(k) === 'hand') continue;
+        if (DISC(jointOf(k))) continue;
         const d = D[k], mid = (d[loop[0]] + d[loop[1]]) / 2, da = mid - d[loop[0]], db = mid - d[loop[1]];
         for (let j = -r; j <= r; j++) {
           const g = 0.5 + 0.5 * Math.cos(Math.PI * j / r);
@@ -260,14 +296,14 @@ export function trackToGesture(samples, opts = {}) {
   const at = new Map(), put = (i, k, v) => { if (!at.has(i)) at.set(i, {}); at.get(i)[k] = v; };
   for (const k of used) {
     const j = jointOf(k), d = D[k];
-    if (j === 'hand') {
+    if (DISC(j)) {
       // 手の差し替えは短く(2 コマ)。変わり目の前後にだけキーを置く
       put(0, k, 0); put(N - 1, k, 0);
       for (let i = 1; i < N; i++) if (d[i] !== d[i - 1]) { put(Math.max(0, i - 2), k, d[i - 1]); put(i, k, d[i]); }
       put(loop[0], k, d[loop[0]]); put(loop[1], k, d[loop[1]]);
       continue;
     }
-    const tol = (j === 'shoulder' || j === 'elbow') && opts.tol ? opts.tol : JOINT[j]?.tol ?? 3, dec = j === 'short' || j === 'lift' ? 100 : 10;
+    const tol = (j === 'shoulder' || j === 'elbow') && opts.tol ? opts.tol : JOINT[j]?.tol ?? 3, dec = j === 'short' || j === 'lift' || j === 'palm' ? 100 : 10;
     for (const i of decimate(d, [0, N - 1, loop[0], loop[1]], tol)) put(i, k, i === 0 || i === N - 1 ? 0 : Math.round(d[i] * dec) / dec);
   }
   const keys = [...at.keys()].sort((a, b) => a - b).map((i) => [T(i), at.get(i)]);

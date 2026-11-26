@@ -146,6 +146,10 @@ $('hide').onchange = () => document.body.classList.toggle('hideVideo', $('hide')
 
 // ---- 1 コマ: 点 → 角度 → あいの腕(ライブ)・収録 ----
 const JOINTS = ['shoulder', 'elbow', 'wrist', 'short', 'lift', 'hand'], PRE = { r: 'armR_', l: 'armL_' };
+// 3D の手(rig.json の hand3d があるキャラ。?hand3d=0 で切る): 手を上げている間は 3D の開いた手にして、手のひらの向きも拾う(armR_h3d・armR_palm。試作)
+const H3D = puppet.h3d && q.get('hand3d') !== '0' ? puppet.h3d.cfg.shapes.indexOf(q.get('shape') || 'open') + 1 : 0;
+const ALLJ = H3D ? [...JOINTS, 'h3d', 'palm'] : JOINTS;
+let palmPrev = {};          // 前のコマの向き(1 周でつながる値を、近い側へほどくため)
 const spr = {};          // ライブのならし(関節ごとのばね。手で入れる値にはパペットのばねがかからないので、ここでかける)
 let lastFrameT = 0, seen = 0;
 function onFrame(now, meta) {
@@ -164,18 +168,26 @@ function onFrame(now, meta) {
   for (const sd of sides) {
     const a = armAngles(L, Wd, sd, { ...opts, joints: puppet.rig.arms[sd] });
     if (a.vis < 0.5) continue;          // 腕が見えていないコマは使わない(前の値のまま)
-    for (const j of JOINTS) {
+    if (H3D) {
+      // 手を上げている間(hand = 1)だけ 3D の手。向きが読めないコマ(手がカメラの方を向いている)は、前のコマの向きのまま
+      a.h3d = a.hand ? H3D : 0;
+      let pv = a.palm;
+      if (pv == null) pv = palmPrev[sd] ?? 0; else if (sd in palmPrev) { while (pv - palmPrev[sd] > 1) pv -= 2; while (pv - palmPrev[sd] < -1) pv += 2; if (Math.abs(pv) > 2) pv -= 2 * Math.sign(pv); }
+      a.palm = palmPrev[sd] = pv;
+      if (a.h3d) a.hand = 0;
+    }
+    for (const j of ALLJ) {
       const k = PRE[sd] + j;
       sample[k] = a[j];
       if ($('live').checked) {
         const s = spr[k] || (spr[k] = { x: a[j], v: 0 });
-        puppet.set(k, j === 'hand' ? a[j] : follow(s, a[j], j === 'short' || j === 'lift' ? 2.5 : 6, 1, dt));
+        puppet.set(k, j === 'hand' || j === 'h3d' ? a[j] : follow(s, a[j], j === 'short' || j === 'lift' ? 2.5 : j === 'palm' ? 3 : 6, 1, dt));
       }
     }
   }
   if (rec && !rec.wait && Object.keys(sample).length > 1) { rec.samples.push(sample); rec.bones.push({ t, L: L.map((p) => [+p.x.toFixed(4), +p.y.toFixed(4)]) }); }
 }
-function releaseArms() { for (const sd of ['r', 'l']) for (const j of JOINTS) { puppet.release(PRE[sd] + j); delete spr[PRE[sd] + j]; } }
+function releaseArms() { palmPrev = {}; for (const sd of ['r', 'l']) for (const j of ALLJ) { puppet.release(PRE[sd] + j); delete spr[PRE[sd] + j]; } }
 $('live').onchange = () => { if (!$('live').checked) releaseArms(); };
 $('arms').onchange = releaseArms;
 
