@@ -1051,6 +1051,7 @@ def body_tree(info, head_defs):
         if d.get("from") == "bodyWarp":
             bw = rig["bodyWarp"]; bw = json.loads((MODEL / bw).read_text()) if isinstance(bw, str) else bw
             return bw["box"]
+        if d["make"] == "breathHead": return [0, 0, W, info.model["canvas"]["h"]]
         src = {"sway": rig.get("body", {}).get("sway"), "breath": rig.get("breath"), "follow": rig.get("body", {}).get("angleX")}[d["make"]]
         y1 = src["bottomY"]; y0 = src["headY"] if d["make"] == "sway" else src["topY"]
         return [0, y0 - (y1 - y0), W, y1]
