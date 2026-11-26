@@ -13,6 +13,7 @@ function follow(s, target, hz, zeta, dt) {
   return s.x;
 }
 
+const EYE_MAX = 1.5;      // 目線の振り切り(puppet.js の PARAMS.eyeX / eyeY と同じ)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -67,7 +68,7 @@ export const HUMAN_DEFAULTS = {
 // tracks の行 → 中の名前。値はキーの間をなめらかにつなぎ(行き過ぎない 3 次の線)、その線のとおりに出す(ばねで追わない = 描いた線がそのまま動きになる)。
 // 行に無い項目は動かさない。最初のキーが 0 秒より後なら、0 秒の「何もしない値」(0。lid は 1)からつなぐ。終わる(dur)と、ばねで元へ戻る
 const DOWN = 0.85;      // 手を下ろす速さ(Hz)。上げる時(1.1)より少しゆっくり = 力を抜いて下ろす
-export const ACT_TRACKS = { headX: 'x', headY: 'y', headZ: 'z', bodyX: 'bx', bodyY: 'by', bodyZ: 'bz', breath: 'br', mouth: 'mouth', lid: 'lid', hand: 'hand', gazeX: 'gx', gazeY: 'gy' };
+export const ACT_TRACKS = { headX: 'x', headY: 'y', headZ: 'z', bodyX: 'bx', bodyY: 'by', bodyZ: 'bz', breath: 'br', mouth: 'mouth', lid: 'lid', hand: 'hand', gazeX: 'gx', gazeY: 'gy', zoom: 'zoom' };      // zoom = 画面に寄る(0〜1。体ごと前に出て、顔が大きくなる。量と支点は puppet.js が auto.human.zoom から読む)
 export const trackRest = (name) => (name === 'lid' ? 1 : 0);
 // キーの列 keys([[秒, 値], …]。秒の順)の、時刻 t の値
 export function trackAt(keys, t, rest = 0) {
@@ -113,12 +114,12 @@ export class Human {
     this.fixP = [0, 0]; this.fixI = -1; this.fixNext = 0;
     this.headT = [0, 0]; this.headPend = null; this.head = [sp(), sp()];
     this.poseT = { ax: 0, ay: 0, az: 0, bz: 0, bx: 0 }; this.pose = { ax: sp(), ay: sp(), az: sp(), bz: sp(), bx: sp() };
-    this.actT = { x: 0, z: 0, y: 0, by: 0, bz: 0, bx: 0, br: 0, mouth: 0, lid: 1, hand: 0 }; this.actS = { x: sp(), z: sp(), y: sp(), by: sp(), bz: sp(), bx: sp(), br: sp(), mouth: sp(), hand: sp(), lid: { x: 1, v: 0 } };
+    this.actT = { x: 0, z: 0, y: 0, by: 0, bz: 0, bx: 0, br: 0, mouth: 0, lid: 1, hand: 0, zoom: 0 }; this.actS = { zoom: sp(), x: sp(), z: sp(), y: sp(), by: sp(), bz: sp(), bx: sp(), br: sp(), mouth: sp(), hand: sp(), lid: { x: 1, v: 0 } };
     this.recK = null;          // 仕草の間だけ変える「目が戻る割合」(null = 設定どおり)
     this.vowel = 'a';
     this.actKeys = null; this.actT0 = 0; this.expr = null;
     this.gNext = null; this.pNext = null; this.aNext = null;
-    this.out = { headX: 0, headY: 0, headZ: 0, bodyX: 0, bodyY: 0, bodyZ: 0, eyeX: 0, eyeY: 0, still: this.c.pose.still, blink: false, expr: null, mouth: 0, vowel: 'a', lid: 1, breath: 0 };
+    this.out = { headX: 0, headY: 0, headZ: 0, bodyX: 0, bodyY: 0, bodyZ: 0, eyeX: 0, eyeY: 0, still: this.c.pose.still, blink: false, expr: null, mouth: 0, vowel: 'a', lid: 1, breath: 0, zoom: 0 };
   }
 
   _r(range) { return lerp(range[0], range[1], this.rand()); }
@@ -259,7 +260,7 @@ export class Human {
     if (this.actName === 'yawn' && !this.actDef && this.c.acts.yawn.rub && !this._force && this.rand() < this.c.acts.yawn.rub) this._force = 'rubEye';          // あくびの後に目をこする
     const hadG = this.actG; this.actG = false; this._forced = false;
     this.actHold = false; if (!this._force) { this.holdName = null; this._forceHold = false; }          // 次の合図(hold)が待っている時は、その印を消さない
-    this.actName = null; this.actKeys = null; this.actDef = null; this._cu = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = this.actT.hand = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
+    this.actName = null; this.actKeys = null; this.actDef = null; this._cu = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = this.actT.hand = this.actT.zoom = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
     if (hadG && (this.g[0] || this.g[1])) this._shift(t, 0, 0, 'cam');
     this.aNext = t + this._r(this.c.acts.every);
     if (this._holdPending) { const [n, sd, pz] = this._holdPending; this._holdPending = null; this.hold(n, sd, pz); }
@@ -361,6 +362,7 @@ export class Human {
     follow(this.actS.br, this.actT.br, 0.9, 1.0, dt);
     follow(this.actS.mouth, this.actT.mouth, 1.3, 1.0, dt);
     follow(this.actS.hand, this.actT.hand, this.handHz || 1.1, 1.0, dt);          // 口を隠す手(あくび。0 = 下ろしたまま・1 = 口の前)
+    follow(this.actS.zoom, this.actT.zoom, 0.9, 1.0, dt);          // 画面に寄る(データの仕草の zoom の行。終わると、行き過ぎずに戻る)
     follow(this.actS.lid, this.actT.lid, 7, 1.0, dt);          // まぶたはまばたきの速さで動かす(ゆっくり閉じると、開いた目 → 閉じ目の絵の入れ替わりが見える。ゆっくり下げたい所はキーを刻む)
     if (this._cu) for (const n in this._cu) { this.actS[n].x = this._cu[n][0]; this.actS[n].v = this._cu[n][1]; }
     if (!this.actDef) this._cu = null;
@@ -405,11 +407,12 @@ export class Human {
     out.bodyY = clamp(this.actS.by.x, -0.8, 0.8);
     out.bodyZ = clamp(S.bz.x + this.actS.bz.x, -0.8, 0.8);
     out.breath = clamp(this.actS.br.x, 0, 1);          // 息を大きく吸う(胸のふくらみ。ふだんの呼吸より上なら、こちらが勝つ)
-    out.eyeX = clamp(this.eye[0], -1, 1); out.eyeY = clamp(this.eye[1], -1, 1);
+    out.eyeX = clamp(this.eye[0], -EYE_MAX, EYE_MAX); out.eyeY = clamp(this.eye[1], -EYE_MAX, EYE_MAX);          // ふだんのよそ見は ±1 の中(gaze.dirs)。その先は、データの仕草の gazeX・gazeY だけが使う
     out.still = P.still;
     out.blink = this._blink && !busy;
     out.expr = busy ? null : this.expr;
     out.mouth = clamp(this.actS.mouth.x, 0, 1); out.vowel = this.vowel; out.lid = clamp(this.actS.lid.x, 0, 1); out.lidOther = 1 - (1 - out.lid) * (this.lidRatio ?? 1);          // lidOther = 手の反対側の目(目をこする)
+    out.zoom = clamp(this.actS.zoom.x, 0, 1);
     out.hand = clamp(this.actS.hand.x, 0, 1); out.handPose = this.handPose || 'yawn'; out.handSide = this.handSide || 'r';
     return out;
   }

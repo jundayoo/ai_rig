@@ -9,6 +9,7 @@ import { Human } from './human.js';
 import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt } from './deformers.js';
 import { ROPE_DEFAULTS, makeRope, resetRope, stepRope, ropeDepth } from './rope.js';
 
+const EYE_MAX = 1.5;
 export const PARAMS = {
   breath:   { min: 0, max: 1, def: 0 },
   angleX:   { min: -1, max: 1, def: 0 },
@@ -23,8 +24,9 @@ export const PARAMS = {
   // 1 より上 = ふだんより大きく開く(まばたきの後の跳ね。rig.json の auto.blink.bounce)
   eyeOpenL: { min: 0, max: 1.25, def: 1 },
   eyeOpenR: { min: 0, max: 1.25, def: 1 },
-  eyeX:     { min: -1, max: 1, def: 0 },
-  eyeY:     { min: -1, max: 1, def: 0 },
+  // 目線: ふだんの動き(マウス追従・よそ見)は ±1(= eyes.iris.px。じゅんが選んだ幅 F26)のまま。仕草・外からの set だけ、その先 ±EYE_MAX まで出せる(思い出す時の見上げ・ちらっ)
+  eyeX:     { min: -EYE_MAX, max: EYE_MAX, def: 0 },
+  eyeY:     { min: -EYE_MAX, max: EYE_MAX, def: 0 },
   mouthOpen:{ min: 0, max: 1, def: 1 },
   // 黒目の変形(rig.json の irisFx がある時だけ効く)
   irisSize: { min: 0.5, max: 1.5, def: 1 },
@@ -383,11 +385,14 @@ export class Puppet {
     const sh = this._exprShadow;
     for (const n in this.exprW) if (this.exprW[n] !== sh[n]) { this._exprSnap(); return; }
   }
+  // 組み合わせの表情(expressions.<名前>.mix = { eye, brow, mouth, other: ほかの表情の名前 }): 自分の絵は持たず、部品ごとに、ほかの表情を出す
+  //   (例 jito = 目と眉は half(ジト目)・口は sad2(への字))。書いていない部品は other、other も無ければ ふつう。exprCurve が無いキャラは other だけ
+  _exprMix(name, part) { const m = name && this.rig.expressions[name]?.mix; return m ? m[part] ?? m.other ?? null : name; }
   _exprStep(dt) {
     const C = this._exprCurve();
     if (!C) {
-      const ke = 1 - Math.exp(-dt / (this.rig.exprTau || 0.08));
-      for (const n in this.exprW) this.exprW[n] += ((n === this.exprTarget ? 1 : 0) - this.exprW[n]) * ke;
+      const ke = 1 - Math.exp(-dt / (this.rig.exprTau || 0.08)), tg = this._exprMix(this.exprTarget, 'other');
+      for (const n in this.exprW) this.exprW[n] += ((n === tg ? 1 : 0) - this.exprW[n]) * ke;
       return;
     }
     if (!this.exprP) this._exprSnap(); else this._exprSync();
@@ -399,6 +404,7 @@ export class Puppet {
       const k = 1 - Math.exp(-dt / ((C.tauPart && C.tauPart[part]) || C.tau));      // tauPart: 部品ごとの速さ(口は速く、目・ほっぺはゆっくり)
       let tgt = Q[0][1];
       for (const [t0, name] of Q) if (t0 <= this.time - d) tgt = name;
+      tgt = this._exprMix(tgt, part);
       for (const n in this.exprW) {
         P.w1[n] += ((n === tgt ? 1 : 0) - P.w1[n]) * k;
         P.w2[n] += (P.w1[n] - P.w2[n]) * k;
@@ -1025,7 +1031,12 @@ export class Puppet {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.prog);
     // view: 映す範囲 [x, y, 幅, 高さ](モデルの座標)。無ければモデルの画面そのまま。画面の外へ出た腕なども撮れるように(点検の道具が使う)
-    const VW = this.view || [0, 0, this.W, this.H];
+    let VW = this.view || [0, 0, this.W, this.H];
+    // 画面に寄る(human.js の zoom 0〜1。rig.json の auto.human.zoom = { gain 倍率 − 1(既定 0.45), pivot [x, y](既定 = 顔の真ん中 head.center) }): 支点を画面の同じ所に置いたまま、全部を 1 + gain × zoom 倍に映す
+    if (this._zoom > 1e-4) {
+      const Z = this.rig.auto?.human?.zoom || {}, pv = Z.pivot || this.rig.head.center, k = 1 / (1 + (Z.gain ?? 0.45) * this._zoom);
+      VW = [pv[0] - (pv[0] - VW[0]) * k, pv[1] - (pv[1] - VW[1]) * k, VW[2] * k, VW[3] * k];
+    }
     gl.uniform2f(this.u.canvas, VW[2], VW[3]);
     gl.uniform2f(this.u.origin, VW[0], VW[1]);
     gl.uniform1f(this.u.bias, this.mipBias || 0);
@@ -1432,6 +1443,7 @@ export class Puppet {
     // 無ければ今までどおり(首は波でゆらゆら・目線はランダム)。マウス追従の間は休む
     const HU = this.auto && A.human && A.human.on !== false ? (this._hum || (this._hum = new Human(A.human, rng(this.seed * 7 + 9)))) : null;
     const hu = HU ? HU.step(dt, t, { busy: followW > 0.02 }) : null;
+    this._zoom = hu ? hu.zoom : 0;          // 画面に寄る(データの仕草の zoom の行。render が映す範囲を縮める)
     const stillK = hu ? hu.still : 1;
     if (hu) {
       // 微笑み: 表情が何も出ていない時だけ出す。人が表情を変えたら手を引く

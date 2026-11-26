@@ -409,3 +409,48 @@ test('holdAct: 別の名前なら今のを終えてから始める', () => {
   assert.ok(rows.some((r) => r.t > 5.2 && r.act === 'nod'), 'nod が出る');
   assert.ok(!rows.some((r) => r.t > 8 && r.hold));
 });
+
+// ---- 顔と体の仕草(2026-11-27): 画面に寄る行 zoom・目線の振り切りの先・rig.json に入れた 8 つ ----
+import { readFileSync } from 'node:fs';
+
+test('zoom の行: 線のとおりに 0〜1 で出て、終わると行き過ぎずに 0 へ戻る。ふだんは 0 のまま', () => {
+  const Z = { dur: 2, weight: 0, tracks: { zoom: [[0, 0], [0.5, 1], [1.5, 1], [2, 0.4]] } };
+  const rows = playOnce({ ...QUIET, acts: { ...QUIET.acts, custom: { z: Z } } }, 'z');
+  for (const r of rows) if (r.act === 'z') assert.ok(Math.abs(r.zoom - trackAt(Z.tracks.zoom, r.t - rows.find((q) => q.act === 'z').t, 0)) < 0.03, `zoom ${r.zoom} @${r.t}`);
+  assert.ok(rows.some((r) => r.zoom > 0.99));
+  const after = rows.filter((r, i) => i > 0 && !r.act && rows.slice(0, i).some((q) => q.act === 'z'));
+  assert.ok(after.every((r) => r.zoom >= 0 && r.zoom <= 0.41), '戻りで跳ねない');
+  assert.ok(R.every((r) => r.zoom === 0), 'ふだんは寄らない');
+});
+
+test('目線: ふだんは ±1 の中。仕草の gazeX / gazeY だけ、その先(±1.5)まで出る', () => {
+  for (const r of R) assert.ok(Math.abs(r.eyeX) <= 1 && Math.abs(r.eyeY) <= 1);
+  const G = { dur: 1.5, weight: 0, tracks: { gazeY: [[0, 0], [0.2, 1.4], [1.2, 1.4], [1.3, 0]], gazeX: [[0, 0], [0.2, -2], [1.2, -2], [1.3, 0]] } };
+  const rows = playOnce({ ...QUIET, acts: { ...QUIET.acts, custom: { g: G } } }, 'g');
+  assert.ok(Math.max(...rows.map((r) => r.eyeY)) > 1.3);
+  assert.ok(Math.min(...rows.map((r) => r.eyeX)) === -1.5, '±1.5 で頭打ち');
+});
+
+test('rig.json に入れた顔と体の仕草 8 つ: 合図で出る・ふだんは出ない・値が範囲の中・始めと終わりで跳ばない', () => {
+  const NAMES = ['shakeHead', 'leanIn', 'leanBack', 'lookAway', 'recall', 'lookUpEyes', 'lookDown', 'closeUp'];
+  for (const m of ['ai4', 'ai4t', 'ai5', 'ai6']) {
+    const rig = JSON.parse(readFileSync(new URL(`../models/${m}/rig.json`, import.meta.url)));
+    const cu = rig.auto.human.acts.custom;
+    for (const n of NAMES) {
+      const d = cu[n];
+      assert.ok(d && d.weight === 0, `${m} ${n}`);
+      for (const e of d.exprs || []) assert.ok(rig.expressions[e[2]], `${m} ${n}: 表情 ${e[2]}`);
+      for (const k in d.tracks) {
+        const lim = k.startsWith('head') ? 0.9 : k.startsWith('body') ? 0.8 : k.startsWith('gaze') ? 1.5 : 1, lo = ['lid', 'zoom', 'mouth', 'breath'].includes(k) ? 0 : -lim;
+        for (const [t, v] of d.tracks[k]) assert.ok(v >= lo && v <= lim && t >= 0 && t <= d.dur, `${m} ${n} ${k} ${v}@${t}`);
+        assert.ok(Math.abs(d.tracks[k][d.tracks[k].length - 1][1] - (k === 'lid' ? 1 : 0)) < 1e-9, `${m} ${n} ${k}: 終わりは元の値`);
+      }
+      const rows = playOnce({ ...QUIET, acts: { ...QUIET.acts, custom: cu } }, n);
+      assert.ok(rows.some((r) => r.act === n), `${m} ${n} が出る`);
+      for (const k of ['headX', 'headY', 'headZ', 'bodyX', 'bodyY', 'bodyZ', 'zoom']) assert.ok(maxJump(rows, k, 0, 99) < 0.2, `${m} ${n} ${k} jump ${maxJump(rows, k, 0, 99)}`);
+    }
+    const idle = run(300, 3, { acts: { custom: cu } });
+    assert.ok(idle.every((r) => !NAMES.includes(r.act)), `${m}: ふだんのくじには出ない`);
+    assert.ok(rig.expressions.jito.mix && rig.expressions[rig.expressions.jito.mix.eye] && rig.expressions[rig.expressions.jito.mix.mouth], `${m}: jito`);
+  }
+});
