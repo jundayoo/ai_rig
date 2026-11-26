@@ -103,7 +103,13 @@ async def measure_ai(pg, key, rev, pose_of, chin_xy=None):
         J = await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(key)}];return {{r:p.rig.arms.r,l:p.rig.arms.l}}}})()")
         pts = await pg.points(key, [["arm_fore-r", *J["r"]["wrist"]], ["arm_fore-l", *J["l"]["wrist"]], ["arm_fore-r", *J["r"]["elbow"]], ["arm_fore-l", *J["l"]["elbow"]]], V)
         # 画面の左 = あいの右腕(r)
-        P = {"hands": hands, "cuff": {"l": pts[0][:2], "r": pts[1][:2]}, "elbow": {"l": pts[2][:2], "r": pts[3][:2]}}
+        cuff = {"l": pts[0][:2], "r": pts[1][:2]}
+        # 前腕の袖を専用の絵に差し替えている時(armR_sleeve)は、袖口の真ん中 = その絵の袖口の点(rig.json の layers.sleeve_clap-*.arm.cuff)の行き先。手首の関節は袖口の内側の端にある
+        CF = await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(key)}],o={{}};for(const s of ['r','l']){{const L=p.byName['sleeve_clap-'+s];if(L&&L.cfg.arm.cuff)o[s]=L.cfg.arm.cuff}}return o}})()")
+        if CF and V.get("armR_sleeve", 0) > 0.5:
+            q = await pg.points(key, [["sleeve_clap-r", *CF["r"]], ["sleeve_clap-l", *CF["l"]]], V)
+            cuff = {"l": q[0][:2], "r": q[1][:2]}
+        P = {"hands": hands, "cuff": cuff, "elbow": {"l": pts[2][:2], "r": pts[3][:2]}}
         chin = chin_xy[1] if chin_xy else None
         res[name] = {"face": F, "chin": chin, "points": P, "t": derive(F, chin, P), "image": a, "values": V}
     return res

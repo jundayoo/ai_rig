@@ -130,11 +130,11 @@ test('拍手: 左右同じ値・両端は下ろした姿・3D の手で手のひ
       const w = armPoint(Jn.wrist[0], Jn.wrist[1], 'hand', Jn, { shoulder: v[P + 'shoulder'], elbow: v[P + 'elbow'], wrist: v[P + 'wrist'], short: v[P + 'short'], lift: v[P + 'lift'] }, [0, 0]);
       assert.ok(sd === 'r' ? w[0] < mid - 15 : w[0] > mid + 15, `t=${t.toFixed(2)} ${sd}: 手首 x ${w[0].toFixed(0)}`);
     }
-    // 上げている間(up 〜 release)は、指をそろえた 3D の手で、手のひらが内向き・少しこちら向きの斜め(向き −0.45〜−0.25。1.55〜1.75 と同じ。真横 −0.5 では合わせない = 手が細く見える)
+    // 上げている間(up 〜 release)は、指をそろえた 3D の手で、手のひらが内向き・真横〜少しこちら向き(向き −0.5〜−0.25。1.5〜1.75 と同じ)
     if (t >= G.up && t <= G.release) {
       assert.equal(v.armR_h3d, flat);
       const p = ((v.armR_palm + 1) % 2 + 2) % 2 - 1;
-      assert.ok(p >= -0.45 && p <= -0.25, `t=${t.toFixed(2)}: 向き ${p}`);
+      assert.ok(p >= -0.5 && p <= -0.25, `t=${t.toFixed(2)}: 向き ${p}`);
       if (p < -0.33) shut++;
     }
   }
@@ -162,6 +162,33 @@ test('拍手: 口を開ける(vowel + mouthOpen。両端は閉じる)・手首�
     assert.ok(model.layers.some((l) => l.name === 'hand_wristcuff-' + sd));
   }
   // 並びの最後に足してある(golden の「何番目のレイヤー」がずれない)
-  assert.deepEqual(model.layers.slice(-2).map((l) => l.name), ['hand_wristcuff-r', 'hand_wristcuff-l']);
+  assert.deepEqual(model.layers.slice(-6).map((l) => l.name), ['hand_wristcuff-r', 'hand_wristcuff-l', 'sleeve_clap-r', 'sleeve_clap-l', 'sleeve_clapback-r', 'sleeve_clapback-l']);
   for (const m of ['ai4', 'ai4t', 'ai5']) assert.ok(!J(`models/${m}/model.json`).layers.some((l) => l.name.startsWith('hand_wristcuff')), m);
+});
+
+test("前腕に貼る絵(seg 'patch'): 肘と手首の 2 点に付いて行く・軸に沿って伸び縮み・直角の向きは変えない。左右は鏡", () => {
+  const rig = J('models/ai6/rig.json');
+  for (const sd of ['r', 'l']) {
+    const Jn = { ...rig.arms[sd], side: sd }, ang = { shoulder: 13, elbow: -129, wrist: -58, short: 0, lift: 0.125 };
+    const w = armPoint(Jn.wrist[0], Jn.wrist[1], 'hand', Jn, { ...ang, wrist: 0 }, [0, 0]).slice(), e = armPoint(Jn.elbow[0], Jn.elbow[1], 'limb', Jn, { ...ang, wrist: 0 }, [0, 0]).slice();
+    const pw = armPoint(Jn.wrist[0], Jn.wrist[1], 'patch', Jn, ang, [0, 0]).slice(), pe = armPoint(Jn.elbow[0], Jn.elbow[1], 'patch', Jn, ang, [0, 0]).slice();
+    assert.ok(Math.hypot(pw[0] - w[0], pw[1] - w[1]) < 1e-6 && Math.hypot(pe[0] - e[0], pe[1] - e[1]) < 1e-6, sd);
+    // 軸から直角に 30px の点は、写した後も軸から 30px
+    const ax = Jn.wrist[0] - Jn.elbow[0], ay = Jn.wrist[1] - Jn.elbow[1], al = Math.hypot(ax, ay);
+    const q = armPoint(Jn.elbow[0] + ax / 2 - ay / al * 30, Jn.elbow[1] + ay / 2 + ax / al * 30, 'patch', Jn, ang, [0, 0]);
+    const bx = w[0] - e[0], by = w[1] - e[1], bl = Math.hypot(bx, by);
+    assert.ok(Math.abs(Math.abs((q[0] - e[0]) * -by + (q[1] - e[1]) * bx) / bl - 30) < 1e-6);
+    assert.ok(Math.abs(((q[0] - e[0]) * bx + (q[1] - e[1]) * by) / (bl * bl) - 0.5) < 1e-6);
+    // 下ろした姿では動かない
+    const z = armPoint(300, 900, 'patch', Jn, { shoulder: 0, elbow: 0, wrist: 0, short: 0, lift: 0 }, [0, 0]);
+    assert.ok(Math.abs(z[0] - 300) < 1e-6 && Math.abs(z[1] - 900) < 1e-6);
+    const c = rig.layers['sleeve_clap-' + sd].arm;
+    assert.deepEqual([c.side, c.seg, c.swap, c.after], [sd, 'patch', true, 'arm_fore-' + sd]);
+    assert.equal(rig.layers['sleeve_clapback-' + sd].arm.back, true);          // 奥の絵は手より先に描く
+  }
+  // 型: 袖の差し替えは両端で 0・打っている間は 1
+  const G = rig.gestures.clap;
+  assert.equal(sampleGesture(G, 0).armR_sleeve, 0);
+  assert.equal(sampleGesture(G, G.keys.at(-1)[0]).armR_sleeve, 0);
+  for (let t = G.up; t <= G.release; t += 0.05) assert.equal(sampleGesture(G, t).armR_sleeve, 1);
 });

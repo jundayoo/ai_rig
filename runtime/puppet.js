@@ -36,8 +36,9 @@ export const PARAMS = {
   irisSwirl:{ min: 0, max: 1, def: 0 },
   irisPulse:{ min: 0, max: 1, def: 0 },
   // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え hand(0 = 下ろした手・+1 = 開いた手・−1 = ピース)、前腕の縮み short(0〜0.8。前腕が手前へ向いて短く見える分)
-  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -182, max: 260, def: 0 }, armR_wrist: { min: -90, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 }, armR_h3d: { min: 0, max: 9, def: 0 }, armR_palm: { min: -2, max: 2, def: 0 }, armR_hsize: { min: -0.5, max: 1, def: 0 },
-  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -182, max: 260, def: 0 }, armL_wrist: { min: -90, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 }, armL_h3d: { min: 0, max: 9, def: 0 }, armL_palm: { min: -2, max: 2, def: 0 }, armL_hsize: { min: -0.5, max: 1, def: 0 },
+  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -182, max: 260, def: 0 }, armR_wrist: { min: -90, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 }, armR_h3d: { min: 0, max: 9, def: 0 }, armR_palm: { min: -2, max: 2, def: 0 }, armR_hsize: { min: -0.5, max: 1, def: 0 }, armR_sleeve: { min: 0, max: 1, def: 0 },
+  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -182, max: 260, def: 0 }, armL_wrist: { min: -90, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 }, armL_h3d: { min: 0, max: 9, def: 0 }, armL_palm: { min: -2, max: 2, def: 0 }, armL_hsize: { min: -0.5, max: 1, def: 0 }, armL_sleeve: { min: 0, max: 1, def: 0 },
+  // sleeve = 前腕の袖を、その姿専用の絵(layers の arm.swap = true。seg 'patch')に差し替える割合 0〜1。0 → 0.5 で専用の絵が今の袖の上に出て、0.5 → 1 で今の前腕の袖(arm_ で始まる、上腕以外の層と手首の袖口)が消える
   // 3D の手(rig.json の hand3d。runtime/hand3d.js): h3d = 0 今までの 2D の手 / n = hand3d.shapes の n 番目の指の形。palm = 手のひらの向き(0 = 手のひら正面・±0.5 = 真横・±1 = 手の甲。− = 小指の側がこちらへ来る回り方 = 拍手の向き)。hsize = 3D の手の大きさに足す割合(0 = 今の手の絵と同じ・0.2 = 1.2 倍。手首の切り口を中心に。手をこちらへ出した姿 = 手が大きく見える)
 };
 
@@ -1097,7 +1098,7 @@ export class Puppet {
       this._ramp = null;
     };
     // 手 → 袖 の順。ただし arm.over の手(袖に手を入れた袖先の絵 = 前腕の袖口を覆う物)は、袖の後 = 袖の上に描く(袖口が 2 つ見えないように。じゅん「袖が2個ある」)
-    const lateRank = (L) => (L.cfg.arm.seg !== 'hand' ? (L.cfg.arm.over ? 2 : 1) : L.cfg.arm.over ? 3 : 0);      // 手 → 袖 → 袖口を隠す布(袖と同じ動き)→ 袖先の手
+    const lateRank = (L) => (L.cfg.arm.back ? -1 : L.cfg.arm.seg !== 'hand' ? (L.cfg.arm.over ? 2 : 1) : L.cfg.arm.over ? 3 : 0);          // arm.back = 手より先(袖口の奥。拍手の袖の絵)      // 手 → 袖 → 袖口を隠す布(袖と同じ動き)→ 袖先の手
     for (const k in late) late[k].sort((p, q) => lateRank(p) - lateRank(q) || (p.cfg.arm.z || 0) - (q.cfg.arm.z || 0));          // arm.z = 同じ種類の中の順番(大きい物が上)
     // いつもの場所でも 手 → 袖 の順に描く: 顔の前で使う手の絵は並びの後ろの方にあるので、そのままだと前腕の袖の上に描かれる(手前へ切り替わる前の 1 コマだけ、手首が袖口の上に乗っていた。tools/kf_layers.py で見つけた)。
     // 前腕の袖より後ろに並んでいる手は、その側の前腕の袖の直前に描く
@@ -2545,10 +2546,16 @@ export class Puppet {
       if (h === '3d') return h3 ? a : 0;
       // 手首の袖口(arm.hand 'wcuff'。絵は source/hands3d/make_wristcuff.py): 3D の手を出していて、手首を曲げている間だけ出す(arm.wristFade [a0, a1] 度で 0 → 全部)。手と一緒に手首で回る袖口の帯 =
       // 前腕がこちらを向いて、手が袖口から上へ出る姿(拍手)で、手が袖口の横から出て見えないように覆う。手首が 0 の姿では、前腕の袖の袖口とぴったり重なる(= 出していなくても同じ絵)
-      if (h === 'wcuff') { const wf = c.arm.wristFade || [12, 30]; return h3 ? a * smooth(wf[0], wf[1], Math.abs(v[c.arm.side === 'r' ? 'armR_wrist' : 'armL_wrist'] || 0)) : 0; }
+      if (h === 'wcuff') { const wf = c.arm.wristFade || [12, 30]; return h3 ? a * smooth(wf[0], wf[1], Math.abs(v[c.arm.side === 'r' ? 'armR_wrist' : 'armL_wrist'] || 0)) * (1 - smooth(0.5, 1, v[c.arm.side === 'r' ? 'armR_sleeve' : 'armL_sleeve'] || 0)) : 0; }
       if (h3) return 0;
       if (h === 'rest' || h === 'open' || h === 'peace') a *= cv ? 0 : handAlpha(v[c.arm.side === 'r' ? 'armR_hand' : 'armL_hand'], h);
       else a *= cv && ((this.rig.armFx && this.rig.armFx.hands) || ['cover'])[cv - 1] === h ? 1 : 0;
+    }
+    // 前腕の袖の差し替え(armR_sleeve / armL_sleeve。拍手 = 手前へ伸びる袖の絵): 専用の絵(arm.swap)は 0 → 0.5 で出る・今の前腕の袖の層は 0.5 → 1 で消える(重ねてから消す = 途中で後ろが透けない)
+    if (c.arm) {
+      const sw = v[c.arm.side === 'r' ? 'armR_sleeve' : 'armL_sleeve'] || 0;
+      if (c.arm.swap) a *= smooth(0, 0.5, sw);
+      else if (sw > 0 && L.name.startsWith('arm_') && !L.name.startsWith('arm_upper')) a *= 1 - smooth(0.5, 1, sw);
     }
     // 前腕の縁取り(F39): 肘を曲げた時だけ出す(下ろした姿では 0)
     if (c.arm && c.arm.rim) a *= smooth(c.arm.rim[0], c.arm.rim[1], Math.abs(v[c.arm.side === 'r' ? 'armR_elbow' : 'armL_elbow']));
