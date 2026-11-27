@@ -1352,20 +1352,20 @@
   {
    "name": "hand_wristcuff-r",
    "file": "layers/hand_wristcuff_r.png",
-   "x": 163,
-   "y": 1088,
-   "w": 100,
-   "h": 95,
+   "x": 168,
+   "y": 1116,
+   "w": 88,
+   "h": 67,
    "visible": true,
    "opacity": 1.0
   },
   {
    "name": "hand_wristcuff-l",
    "file": "layers/hand_wristcuff_l.png",
-   "x": 700,
-   "y": 1088,
-   "w": 98,
-   "h": 95,
+   "x": 705,
+   "y": 1116,
+   "w": 88,
+   "h": 67,
    "visible": true,
    "opacity": 1.0
   },

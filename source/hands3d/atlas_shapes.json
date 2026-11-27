@@ -9,6 +9,8 @@
   "open": {},
   "flat": {"thumb": 0.22, "index": 0.03, "middle": 0.03, "ring": 0.04, "pinky": 0.06, "spread": 0.0, "thumbIn": 0.5},
   "relax": {"thumb": 0.2, "index": 0.2, "middle": 0.27, "ring": 0.33, "pinky": 0.38},
-  "fist": {"thumb": 1.0, "index": 1.0, "middle": 1.0, "ring": 1.0, "pinky": 1.0}
+  "fist": {"thumb": 1.0, "index": 1.0, "middle": 1.0, "ring": 1.0, "pinky": 1.0},
+  "point": {"thumb": 0.75, "index": 0.0, "middle": 1.0, "ring": 1.0, "pinky": 1.0, "spread": 0.0},
+  "cup": {"thumb": 0.12, "index": 0.18, "middle": 0.24, "ring": 0.3, "pinky": 0.36, "spread": 0.1, "thumbIn": 0.2}
  }
 }

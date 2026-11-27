@@ -711,12 +711,14 @@ export class Puppet {
   // 表情(rig.json の expressions の名前)。null でふつうの顔。切り替えはふわっと(exprTau 秒。exprCurve があれば 2 段の曲線 + 部品ごとの遅れ)
   setExpression(name) { this.exprTarget = name && this.rig.expressions?.[name] ? name : null; }
   // 身振り(rig.json の gestures。F39): 手を振る 'wave'・ピース 'peace'。途中で次を出しても跳ばずにつながる(runtime/gestures.js)
-  gesture(name) {
+  gesture(name, opts) {
     // 身振りが使う関節に、手で入れた値(set・スライダー)が残っていたら外して、今の値から身振りへつなぐ(残したままだと、その関節だけ身振りが効かない)
     const G = this.rig.gestures?.[name];
     if (G) for (const [, v] of G.keys) for (const k in v) if (k in this.manual) { this.gest.vals[k] = this.manual[k]; delete this.manual[k]; }
     if (G && G.vowel && this.rig.visemes) this.setVowel(G.vowel);          // 型に mouthOpen のキーがある時の、口の形(拍手 = 口を開けた笑顔)
-    return this.gest.play(name);
+    // 型の expr = その身振りの間の表情(ほっぺを両手で包む = てれ)。身振りが終わったら、元の表情へ戻す(_updateParams)
+    if (G && G.expr && this.rig.expressions?.[G.expr] && this.exprTarget == null) { this.setExpression(G.expr); this._gestExpr = { name, expr: G.expr }; }
+    return this.gest.play(name, opts);          // opts.hold = true: releaseAct() まで、上げたままにする
   }
   get gestureName() { return this.gest.name; }
   get expression() { return this.exprTarget; }
@@ -733,9 +735,11 @@ export class Puppet {
 
   // 口パクの母音(a / i / u / e / o)。開き具合は mouthOpen。rig.json に visemes がある時だけ効く
   // 人間らしい通常モードの仕草を 1 回出す(rig.json の auto.human がある時だけ。名前は runtime/human.js の acts.list)
-  holdAct(name, side, pose) { if (this._hum) this._hum.hold(name, side, pose); }          // 仕草を releaseAct まで続ける(考える顔 'think'。同じ名前で呼び直しても何もしない・別の名前なら今のを終えてから)
-  releaseAct() { if (this._hum) this._hum.release(); }          // holdAct を終える(今の姿勢から、戻る + 小さくうなずく)
-  playAct(name, side, pose) { if (this._hum) this._hum.play(name, side, pose); }          // side = 手の仕草をどちらの手で出すか(r / l / both。省くとくじ引き)
+  holdAct(name, side, pose) { if (this._gestAct(name)) return void this.gesture(name, { hold: true }); if (this._hum) this._hum.hold(name, side, pose); }          // 仕草を releaseAct まで続ける(考える顔 'think'。同じ名前で呼び直しても何もしない・別の名前なら今のを終えてから)
+  releaseAct() { this.gest.release(); if (this._hum) this._hum.release(); }          // holdAct を終える(今の姿勢から、戻る + 小さくうなずく)
+  // 身振りの型(rig.json の gestures)にしか無い名前(拍手 clap・ほっぺに手 cheekPalm / cheekFinger / cheekBoth)は、身振りとして出す。4 つ目 { hold: true } = releaseAct() まで手を当てたまま
+  _gestAct(name) { return !!this.rig.gestures?.[name] && !(this._hum && name in this._hum.c.acts.list); }
+  playAct(name, side, pose, opts) { if (this._gestAct(name)) return void this.gesture(name, opts); if (this._hum) this._hum.play(name, side, pose); }          // side = 手の仕草をどちらの手で出すか(r / l / both。省くとくじ引き)
 
   setVowel(v) { if (this.rig.visemes?.shapes[v]) this.vowel = v; }
 
@@ -1663,6 +1667,7 @@ export class Puppet {
     if (hu) out.bodyY += hu.bodyY;
     // 身振り: 腕の関節と手の差し替えを書く(表情・目線・口・首はそのまま動く。手で入れた値 set が勝つ)
     const gv = this.gest.step(dt);
+    if (this._gestExpr && !this.gest.list.some((e) => e.name === this._gestExpr.name)) { if (this.exprTarget === this._gestExpr.expr) this.setExpression(null); this._gestExpr = null; }
     if (gv) for (const k in gv) {
       // 腕の関節と手は書き込む。首(angleX / Y / Z)は、自動の動きやマウス追従に足す(身振りにつられて頭も少し動く)
       if (k.startsWith('arm')) out[k] = gv[k]; else if (k in out) out[k] += gv[k];

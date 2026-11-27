@@ -210,7 +210,7 @@ const COSTUMES = [['ai4', 'パーカー'], ['ai4t', 'T シャツ'], ['ai5', 'ウ
   }
 }
 // 身振りのボタン(rig.json に gestures がある時だけ)。キーは Q = 手を振る、W = ピース、R = 拍手(3D の手。rig.json の hand3d があるキャラ)(数字は表情、a i u e o は口の母音が使っている)
-const GESTURES = [['wave', '手を振る', 'q'], ['peace', 'ピース', 'w'], ['clap', '拍手', 'r']].filter(([g]) => puppet.rig.gestures?.[g]);
+const GESTURES = [['wave', '手を振る', 'q'], ['peace', 'ピース', 'w'], ['clap', '拍手', 'r'], ['cheekPalm', 'ほっぺに手', 't'], ['cheekFinger', 'ほっぺに指', 'y'], ['cheekBoth', '両手でほっぺ', 'p']].filter(([g]) => puppet.rig.gestures?.[g]);
 for (const [g, label, key] of GESTURES) {
   const b = document.createElement('button');
   b.textContent = `${key.toUpperCase()} ${label}`;

@@ -204,3 +204,45 @@ test('拍手の上げ下げ: 握った手に替えない・袖は 1 コマで入
   }
   assert.ok(half <= 10, `袖の差し替えが半端な時間 ${half} ms`);
 });
+
+// ---- ほっぺに手(models/ai6/rig.json の gestures.cheekPalm / cheekFinger / cheekBoth。source/hands3d/make_cheek.py が書く)----
+test('ほっぺに手 3 つ: 両端は下ろした姿・当てたままの区間(loop)がある・3D の手は 1 コマで替わる・前髪の前に描く', () => {
+  const rig = J('models/ai6/rig.json'), shapes = rig.hand3d.shapes;
+  for (const [name, shape, both] of [['cheekPalm', 'cup', false], ['cheekFinger', 'point', false], ['cheekBoth', 'cup', true]]) {
+    const G = rig.gestures[name], T = G.keys.at(-1)[0], n = shapes.indexOf(shape) + 1;
+    assert.ok(n > 0, shape);
+    for (const t of [0, T]) for (const [k, v] of Object.entries(sampleGesture(G, t))) if (!k.endsWith('_front')) assert.equal(v, 0, name + ' ' + k);
+    assert.ok(G.up > 0 && G.up <= G.loop[0] && G.loop[1] - G.loop[0] >= 1 && G.loop[1] <= G.release && G.release < T, name);
+    const a = sampleGesture(G, G.loop[0]), b = sampleGesture(G, G.loop[1]);
+    for (const k in a) assert.ok(Math.abs(a[k] - b[k]) < 1e-6, name + ' ' + k);
+    assert.equal(a.armR_h3d, n);
+    assert.equal(a.armR_front, 2);
+    assert.equal('armL_shoulder' in a, both, name);
+    if (both) for (const k in a) if (k.startsWith('armR_')) assert.equal(a[k], a['armL_' + k.slice(5)], k);
+    for (let t = 0; t <= T; t += 0.001) { const v = sampleGesture(G, t); assert.ok(v.armR_h3d === 0 || v.armR_h3d === n); }
+    // 手は手のひらの側から入る(真横 ±0.5 を通らない)
+    for (let t = 0; t <= T; t += 0.01) { const v = sampleGesture(G, t); if (v.armR_h3d) assert.ok(Math.abs(v.armR_palm) < 0.45, `${name} t=${t.toFixed(2)}: 向き ${v.armR_palm}`); }
+  }
+  assert.equal(rig.gestures.cheekBoth.expr, 'shy');
+  assert.ok(rig.expressions.shy);
+  assert.ok(sampleGesture(rig.gestures.cheekPalm, rig.gestures.cheekPalm.loop[1]).angleZ < 0);          // 首を手の方へ
+});
+
+test('身振りを当てたまま止める(hold): release まで loop を繰り返す・release の後は下ろして終わる', () => {
+  const rig = J('models/ai6/rig.json'), G = rig.gestures.cheekPalm, T = G.keys.at(-1)[0];
+  const P = new GesturePlayer({ cheekPalm: G });
+  P.play('cheekPalm', { hold: true });
+  let v;
+  for (let i = 0; i < 30 * 6; i++) v = P.step(1 / 30);          // 6 秒(型は 2 秒ほど)
+  assert.ok(v && Math.abs(v.armR_elbow - sampleGesture(G, G.up).armR_elbow) < 1e-6);
+  P.release();
+  let n = 0;
+  while (P.step(1 / 30) && n < 200) n++;
+  assert.ok(n > 5 && n <= Math.ceil((T - G.loop[0]) * 30) + 2, `下ろすまで ${n} コマ`);
+  // hold なしは 1 回で終わる
+  const Q = new GesturePlayer({ cheekPalm: G });
+  Q.play('cheekPalm');
+  let m = 0;
+  while (Q.step(1 / 30) && m < 400) m++;
+  assert.ok(Math.abs(m - T * 30) <= 2);
+});

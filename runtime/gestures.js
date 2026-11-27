@@ -36,10 +36,13 @@ export function sampleGesture(G, t) {
 export class GesturePlayer {
   constructor(gestures, fade = 0.2, rate = 590) { this.G = gestures || {}; this.fade = fade; this.rate = rate; this.list = []; this.vals = {}; }
   get name() { return this.list.length ? this.list[this.list.length - 1].name : null; }
-  play(name) {
+  // hold を終える(名前を省くと全部)。今の 1 回分が終わったら下ろす
+  release(name) { for (const e of this.list) if (!name || e.name === name) e.hold = false; }
+  play(name, opts) {
     const G = this.G[name];
     if (!G) return false;
     const same = this.list.find((e) => e.name === name);
+    if (same && opts && opts.hold) same.hold = true;
     if (same) {
       const T = G.keys[G.keys.length - 1][0];
       if (same.t >= G.release) { same.t = G.up * (T - same.t) / (T - G.release); same.more = 0; this._join(same); }
@@ -49,7 +52,7 @@ export class GesturePlayer {
       } else if (same.t >= G.up) same.more = Math.min(3, same.more + 1);
       return true;
     }
-    const e = { name, G, t: 0, own: {}, from: null, fade: 0, ft: 0, more: 0 };
+    const e = { name, G, t: 0, own: {}, from: null, fade: 0, ft: 0, more: 0, hold: !!(opts && opts.hold) };
     for (const [, v] of G.keys) for (const k in v) e.own[k] = true;
     for (const o of this.list) for (const k in e.own) delete o.own[k];
     this.list = this.list.filter((o) => Object.keys(o.own).length);
@@ -72,7 +75,8 @@ export class GesturePlayer {
     const out = {};
     for (const e of this.list) {
       e.t += dt; e.ft += dt;
-      if (e.more > 0 && e.t >= e.G.loop[1]) { e.t -= e.G.loop[1] - e.G.loop[0]; e.more--; }     // 予約した分だけ、上げたままの 1 回分を繰り返す
+      if (e.hold && e.t >= e.G.loop[1]) e.t -= e.G.loop[1] - e.G.loop[0];          // hold: release(名前) まで、上げたままの 1 回分を繰り返す(手を当てたまま止める)
+      else if (e.more > 0 && e.t >= e.G.loop[1]) { e.t -= e.G.loop[1] - e.G.loop[0]; e.more--; }     // 予約した分だけ、上げたままの 1 回分を繰り返す
       const v = sampleGesture(e.G, e.t);
       if (!v) { e.done = true; continue; }
       const u = e.ft < e.fade ? sm(e.ft / e.fade) : 1;

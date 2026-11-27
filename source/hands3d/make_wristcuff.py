@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-ABOVE, FADE = 62, 26          # 手首から上へ切り出す px・上の端を消す幅 px
+ABOVE, FADE = 34, 12          # 手首から上へ切り出す px・上の端を消す幅 px
 EDGE = 2                      # 縁を削る px
 WRIST_FADE = [12, 30]         # 手首の角度(度)がこの間で 0 → 全部
 
