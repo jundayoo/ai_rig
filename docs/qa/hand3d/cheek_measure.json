@@ -28,7 +28,7 @@
    "wrist_y": -0.174
   }
  },
- "新": {
+ "04fe7d1": {
   "cheekPalm": {
    "hand_h": 0.802,
    "hand_w": 0.665,
@@ -61,6 +61,42 @@
    "wrist_x": 0.315,
    "wrist_y": -0.174,
    "overlap_px": 466
+  }
+ },
+ "新": {
+  "cheekPalm": {
+   "hand_h": 0.863,
+   "hand_w": 0.604,
+   "hand_cx": 0.516,
+   "hand_cy": 0.239,
+   "tip_y": 0.67,
+   "wrist_x": 0.293,
+   "wrist_y": -0.117,
+   "overlap_px": 1252
+  },
+  "cheekFinger": {
+   "hand_h": 0.912,
+   "hand_w": 0.544,
+   "hand_cx": 0.464,
+   "hand_cy": -0.11,
+   "tip_y": 0.346,
+   "wrist_x": 0.475,
+   "wrist_y": -0.536,
+   "overlap_px": 501,
+   "wrist_tip_deg": 16.9,
+   "finger_deg": null,
+   "finger_bend": "28/30/17",
+   "palm_value": -0.25
+  },
+  "cheekBoth": {
+   "hand_h": 0.901,
+   "hand_w": 0.503,
+   "hand_cx": 0.504,
+   "hand_cy": 0.223,
+   "tip_y": 0.673,
+   "wrist_x": 0.344,
+   "wrist_y": -0.17,
+   "overlap_px": 959
   }
  }
 }

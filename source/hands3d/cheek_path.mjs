@@ -21,12 +21,12 @@ for (const name of names.length ? names : ['cheekPalm', 'cheekFinger', 'cheekBot
     const tip = armPoint(J.wrist[0] + fx / fl * 90, J.wrist[1] + fy / fl * 90, 'hand', J, { ...ang, wrist: v.armR_wrist || 0 }, [0, 0]).slice();
     const hand = Math.atan2(tip[0] - w[0], -(tip[1] - w[1])) * 180 / Math.PI;          // 手首 → 指先の向き(度。0 = 真上・+ = 体の真ん中の方・± 180 = 真下)
     const fore = Math.atan2(w[0] - e[0], -(w[1] - e[1])) * 180 / Math.PI;
-    rows.push({ i, t: +(i / 30).toFixed(3), hand: +hand.toFixed(0), foreDeg: +fore.toFixed(0), tipOver: +(tip[0] - cx).toFixed(1), w: w.map((x) => +x.toFixed(1)), e: e.map((x) => +x.toFixed(1)), fore: +(Math.hypot(w[0] - e[0], w[1] - e[1]) / al).toFixed(2), over: +(w[0] - cx).toFixed(1), h3d: v.armR_h3d, sleeve: v.armR_sleeve, palm: v.armR_palm });
+    rows.push({ i, t: +(i / 30).toFixed(3), hand: +hand.toFixed(0), foreDeg: +fore.toFixed(0), tipOver: +(tip[0] - cx).toFixed(1), w: w.map((x) => +x.toFixed(1)), e: e.map((x) => +x.toFixed(1)), fore: +(Math.hypot(w[0] - e[0], w[1] - e[1]) / al).toFixed(2), over: +(w[0] - cx).toFixed(1), h3d: v.armR_h3d, palm: v.armR_palm });
   }
   out[name] = rows;
   if (!process.argv.includes('--json')) {
     console.log(`# ${name}(右腕。over = 手首が体の真ん中を越えた px(+ = 越えた)・fore = 前腕の見えている長さ ÷ 下ろした姿・hand = 手首 → 指先の向き(0 真上・+ 体の真ん中の方)・tipOver = 指先(手首から 90px)が真ん中を越えた px)`);
-    for (const r of rows) console.log(r.i, r.t, 'hand', r.hand, 'foreDeg', r.foreDeg, 'tipOver', r.tipOver, 'w', r.w.join(','), 'e', r.e.join(','), 'fore', r.fore, 'over', r.over, 'h3d', r.h3d, 'sl', r.sleeve, 'palm', r.palm);
+    for (const r of rows) console.log(r.i, r.t, 'hand', r.hand, 'foreDeg', r.foreDeg, 'tipOver', r.tipOver, 'w', r.w.join(','), 'e', r.e.join(','), 'fore', r.fore, 'over', r.over, 'h3d', r.h3d, 'palm', r.palm);
   }
 }
 if (process.argv.includes('--json')) console.log(JSON.stringify(out));

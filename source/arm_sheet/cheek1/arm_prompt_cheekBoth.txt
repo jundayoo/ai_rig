@@ -1,6 +1,0 @@
-[tag CHEEKARM-BOTH] Edit the attached image using ONLY your built-in image_gen tool.
-HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
-EDIT: This is a layer-separation task for a 2D puppet. Output the SAME image canvas (same framing, same size, same position of everything) but keep ONLY the girl's two raised arms: both hands cupping her cheeks, both bare skin forearms, and both black hoodie sleeves (the pushed-up sleeve folds and the sleeves down to the elbows, including the cyan pattern on the sleeves if visible). Remove EVERYTHING else (face, hair, eyes, neck, chin, hoodie body, drawstrings, background) and replace it with a fully transparent background.
-Where the hands overlap the face and hair, draw each hand's own clean outline (same thin reddish-brown line art) so each hand is a complete, closed shape. Thumbs stay close along the hand (no thumb sticking out). The hands, forearms and sleeves must stay at EXACTLY the same position, size, angle and pose as in the attached image, same anime cel style, same colors, same line thickness. No hair strands over the arms. Do not add anything new.
-Transparent background PNG. No text, no watermark.
-When finished, print done.
