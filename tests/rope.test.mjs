@@ -250,8 +250,14 @@ for (const name of ['ai5', 'ai6']) test(`${name} の rig.json: rope の設定(�
     for (const q of c.circles) assert.ok(c.kind === 'hand' ? q.length === 3 && q[2] > 0 : (q.length === 2 || q.length === 3) && q[0] >= -0.5 && q[0] <= 1 && q[1] > 0);
     assert.ok(c.up[1] > c.up[0]);
   }
-  // 動かす側の房が肘で腕をまたがない(じゅん「動かす手側の房が貫通するんよ」2026-11-27): 前腕にも当たりがある・目をこする手は横の髪の房(front hair)よりも手前(front 2。1 だと手が房の奥に入る「手が房よりおくになってる」)
-  assert.ok(rig.rope.colliders.some((c) => c.kind === 'fore'));
+  // 動かす側の房が肘で腕をまたがない(じゅん「動かす手側の房が貫通するんよ」2026-11-27): 目をこする手は横の髪の房(front hair)よりも手前(front 2。1 だと手が房の奥に入る「手が房よりおくになってる」)
+  // 前腕の当たり(fore)で房を押しのけるのはやめて、描く順番で房を袖の上に乗せる(じゅん「がっつり貫通してるやんけ笑」「房が腕の内から外に行ってる」2026-11-27。
+  // fore は口を隠す左手で房を斜めに引きずって袖口の下へもぐらせた): 前腕の袖の肘の側は長い髪の束の後ろ・袖口と手は手前(止まっている間は手と袖口も後ろ)
+  assert.ok(!rig.rope.colliders.some((c) => c.kind === 'fore'));
+  assert.ok(Array.isArray(rig.armFx.frontSplit) && rig.armFx.frontSplit[0] < rig.armFx.frontSplit[1] && rig.armFx.frontSplit[0] > 0.5);
+  assert.equal(rig.armFx.splitUnder, 'front long-l');
+  assert.ok(rig.layers[rig.armFx.splitUnder] || Object.keys(rig.layers).includes(rig.armFx.splitUnder));
+  assert.equal(rig.armFx.underHold, true);
   for (const k of ['rubA', 'rubB', 'rubC', 'rubD']) if (rig.armFx.poses[k]) assert.equal(rig.armFx.poses[k].front, 2, k);
   assert.ok(!('core' in rig.armFx) && !('pushSpring' in rig.armFx));
   for (const p of Object.values(rig.armFx.poses)) assert.ok(!('push' in p));

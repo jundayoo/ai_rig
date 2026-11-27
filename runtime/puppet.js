@@ -1094,6 +1094,11 @@ export class Puppet {
     // t0 → t1 で手前の絵に移る。髪の束が肘のあたりで腕をまたぐ時、束が腕の上に乗って見える(上腕の上を通って前腕の下へもぐって見えない)。手は全部手前のまま
     // (じゅん「動かす手側の房が貫通するんよ」→ 選んだ物「肘は髪が乗る・手は手前」2026-11-27)
     const FSP = this.rig.armFx && this.rig.armFx.frontSplit;
+    // armFx.splitUnder = レイヤーの名前: frontSplit の肘の側を、いつもの場所(首と顔の後ろ)ではなく、このレイヤーのすぐ前で描く(顔・口より手前で、長い髪の束の後ろ)。
+    // 腕を上げて止めている間(あくびで口を隠す など)、垂れた房が肘のあたりで袖の上に乗り、手は手前のまま(じゅん「同じにしないと腕に付いたときに腕を貫通して見えるんよね」→
+    // あくびの動画で「がっつり貫通してるやんけ笑」「房が腕の内から外に行ってる」2026-11-27。前は袖が全部 房の手前で、房が袖の上と下に分かれて見えた)
+    const SU = FSP && this.rig.armFx.splitUnder && this.byName[this.rig.armFx.splitUnder] ? this.rig.armFx.splitUnder : null, under = [];
+    for (const d of list) { d.L._under = false; d.L._frontK = 1; }
     if (FAs) for (const d of list) {
       const ar = !d.under && d.L.cfg.arm;
       if (!ar || d.L.alpha <= 0 || d.L.name.startsWith('arm_upper') || ar.seg === 'cloth' || ar.onto) continue;          // arm.onto(影)は、落ちる先(上腕・胴)のすぐ上 = いつもの場所で描く          // 上腕側の袖・半袖の布は胴の所のまま
@@ -1103,17 +1108,25 @@ export class Puppet {
       d.L._lateA = Math.min(1, fv - (n - 1));
       const fa = Array.isArray(FAs) ? FAs[Math.min(n, FAs.length) - 1] : FAs;
       (late[fa] || (late[fa] = [])).push(d.L); d.L._late = true;
-      if (FSP && ar.seg !== 'hand') d.L._split = true;
+      if (FSP && ar.seg !== 'hand') { d.L._split = true; if (SU) { d.L._under = true; under.push(d.L); } }
+      // 手が着いて止まっている間(this._underSt。仕草の underHold)は、手と袖口も splitUnder の所に描き、手前の絵を薄くする(_frontK)= 房が手の上にも乗る。
+      // 口元・頬に手を置いた時、房が手と袖口の後ろへもぐって、袖の上の房と分かれて見えないように(考える顔の左手。じゅん「房が腕の内から外に行ってる」2026-11-27)
+      const uk = SU && this._underSt && this._underSt[ar.side] ? this._underSt[ar.side].f : 0;
+      d.L._frontK = 1 - uk;
+      if (uk > 0 && !d.L._under) { d.L._under = true; under.push(d.L); }
     }
     const drawLate = (l2) => {
       const J = l2._split && this.rig.arms && this.rig.arms[l2.cfg.arm.side];
       if (J) { const dx = J.wrist[0] - J.elbow[0], dy = J.wrist[1] - J.elbow[1], q = dx * dx + dy * dy || 1; this._ramp = [J.elbow[0], J.elbow[1], dx / q, dy / q, FSP[0], FSP[1]]; }
-      this._draw(l2, S, l2.alpha * l2._lateA);
+      if (l2._frontK > 0) this._draw(l2, S, l2.alpha * l2._lateA * l2._frontK);
       this._ramp = null;
     };
     // 手 → 袖 の順。ただし arm.over の手(袖に手を入れた袖先の絵 = 前腕の袖口を覆う物)は、袖の後 = 袖の上に描く(袖口が 2 つ見えないように。じゅん「袖が2個ある」)
     const lateRank = (L) => (L.cfg.arm.back ? -1 : L.cfg.arm.seg !== 'hand' ? (L.cfg.arm.over ? 2 : 1) : L.cfg.arm.over ? 3 : 0);          // arm.back = 手より先(袖口の奥。拍手の袖の絵)      // 手 → 袖 → 袖口を隠す布(袖と同じ動き)→ 袖先の手
     for (const k in late) late[k].sort((p, q) => lateRank(p) - lateRank(q) || (p.cfg.arm.z || 0) - (q.cfg.arm.z || 0));          // arm.z = 同じ種類の中の順番(大きい物が上)
+    under.sort((p, q) => lateRank(p) - lateRank(q) || (p.cfg.arm.z || 0) - (q.cfg.arm.z || 0));
+    // いつもの場所の絵を描かない: 手前に描き切っている(切り替えの途中でない)時。分けて描く袖は、肘の側の絵を splitUnder の所に描く時だけ
+    const skipReg = (L) => L._late && L._lateA >= 1 && (!L._split || L._under);
     // いつもの場所でも 手 → 袖 の順に描く: 顔の前で使う手の絵は並びの後ろの方にあるので、そのままだと前腕の袖の上に描かれる(手前へ切り替わる前の 1 コマだけ、手首が袖口の上に乗っていた。tools/kf_layers.py で見つけた)。
     // 前腕の袖より後ろに並んでいる手は、その側の前腕の袖の直前に描く
     const early = {}; let seenFore = { r: false, l: false };
@@ -1136,11 +1149,12 @@ export class Puppet {
     const drawReg = (L) => {
       if (!(L.alpha > 0)) return;
       if (L.cfg.arm.onto) this._drawOnto(L, S, L.alpha);
-      else if (!(L._late && L._lateA >= 1 && !L._split)) this._draw(L, S, L.alpha);
+      else if (!skipReg(L)) this._draw(L, S, L.alpha);
     };
     for (const d of list) {
       const L = d.L;
       if (L._moved && !d.under) { if (late[L.name]) { for (const l2 of late[L.name]) drawLate(l2); delete late[L.name]; } continue; }
+      if (!d.under && L.name === SU) for (const l2 of under) this._draw(l2, S, l2.alpha * l2._lateA);
       if (!d.under && pre[L.name]) for (const h of pre[L.name]) drawReg(h);
       const a = d.under ? this._underAlpha(d.under, S) : L.alpha;
       // 片目だけ閉じた時(目をこする): 両目が 1 枚に入っている絵(目の間をまたぐ層。まつげ・白目・黒目)は、開いている方の目に合わせて出ているので、閉じた目の側にも つぶれた絵が残る。
@@ -1158,7 +1172,7 @@ export class Puppet {
       } else
       {
         if (!d.under && early[L.name]) for (const h of early[L.name]) if (!(h._late && h._lateA >= 1)) this._draw(h, S, h.alpha);
-        if (a > 0 && !(L._late && !d.under && L._lateA >= 1 && !L._split) && !(L._early && !d.under)) this._draw(L, S, a);
+        if (a > 0 && !(!d.under && skipReg(L)) && !(L._early && !d.under)) this._draw(L, S, a);
       }
       if (!d.under && post[L.name]) for (const h of post[L.name]) drawReg(h);
       if (!d.under && late[L.name]) { for (const l2 of late[L.name]) drawLate(l2); delete late[L.name]; }
@@ -1759,6 +1773,12 @@ export class Puppet {
       // hand の値に比例させると、下ろし終わりのゆっくりした所で、半透明の袖が髪の上に何コマも残る
       const FS = (this._frontSt || (this._frontSt = {}))[sd] || (this._frontSt[sd] = { f: 0, u: 0 });
       FS.f = clamp(FS.f + (u > (u >= FS.u ? 0.03 : 0.12) ? 1 : -1) * dt / 0.1, 0, 1); FS.u = u;
+      // armFx.underHold(仕草ごとにも書ける。省くと front 1 の仕草だけ): 手が着いて止まる手前(hand 0.9 以上)から 0.1 秒かけて手と袖口も房の後ろへ(render の _underSt。止まった時=0.97 には後ろに回り終わっている。0.97 から 0.15 秒だと、止まった最初の 2 コマ 房が手で分かれて見えた)。
+      // 上げ下げの途中は手前のまま(手が房を横切る時は、手が髪の手前を通る)。front 2 以上(前髪の手前に出す手。目をこする)は、房の後ろへ回すと前髪の後ろにもなるので出さない
+      const US = (this._underSt || (this._underSt = {}))[sd] || (this._underSt[sd] = { f: 0 });
+      const uh = YC.underHold ?? (FX.underHold && (YC.front || 1) === 1);
+      US.f = clamp(US.f + (uh && u >= 0.9 ? 1 : -1) * dt / 0.1, 0, 1);
+      if (FS.f <= 0 || US.f < 1e-6) US.f = 0;          // 足し引きの丸めで 1e-16 が残ると、手を後ろにも手前にも濃さ 1 で 2 回描く(kf_layers)
       out[P + 'front'] = FS.f > 0 ? (YC.front || 1) - 1 + FS.f : 0; out[P + 'hand'] = 0;
       const HN = FX.hands || ['cover'], tr = YC.transit ?? FX.transit, T0 = FX.transitAt || [0.3, 0.3];
       out[P + 'cover'] = u > T0[1] ? 1 + Math.max(0, HN.indexOf(YC.hand || 'cover')) : tr && u > T0[0] ? 1 + Math.max(0, HN.indexOf(tr)) : 0;

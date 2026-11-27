@@ -11,6 +11,8 @@
   R tools/kf_hairhit.py --model ai6 --selftest            # わざと ひもの物理を止めて、この道具が外れを出すか(出なければ終了コード 1。測り方を変えたら必ず流す)
   R tools/kf_hairhit.py --model ai6 --rev <版>            # その版で(p.ropeHit がある版だけ)
   R tools/kf_hairhit.py --model ai6 --no-art              # 絵の重なりを測らない(節だけ。速い)
+  R tools/kf_hairhit.py --model ai6 --no-split            # 腕が房を分けて見えるか(最後の絵)を測らない
+  R tools/kf_hairhit.py --model ai6 --selftest-split --acts yawn,think --sides r   # わざと 袖を全部 房の手前に描く版で、止まっている間の分断が出るか(出なければ終了コード 1)
 
 表の読み方(マスごとに 3 つの数字 px + かっこ):
   めり込み = 当たりが効いている手の円に、髪の節がいちばん深く入った量(根元の近くは rig.json の rope の rootFreeY で弱めた半径で数える)。--tol(既定 1px)を超えたら外れ
@@ -24,6 +26,11 @@
            数える円 = 腕が上がり切って(up の効き 1)・ひもを放していない(効き grip 1)円。数える絵 = 根元の弱めが無い高さ(rootFreeY の下の端より下)の点。--art-tol(既定 3px)を超えたら外れ。
            表の下に、その面積(px²・コマごとの最大)と、「見えている全部の重なり」(当たりを外した手・上げ始めと下ろし終わり・根元の当たらない所も入れた、全部の円と絵の重なり。
            決まりの上で当てない分が入る = 知らせ。ひもの太さを変えても、ここはほとんど変わらない)も出す
+  分断 a/b・途中 c = 腕が房を分けて見えたコマ(じゅん「がっつり貫通してるやんけ笑」「もっと先までみて」「房が腕の内から外に行ってる」2026-11-27)。最後の絵で、房と腕(上げている側の袖・手)の
+           どちらが上に描かれているかを、房だけ・腕だけ・房と腕だけ の 3 枚を撮って画素ごとに決め、房の真ん中の線(ひもの節を結んだ線)を根元から先へたどる。
+           「腕が上」の続き(--split-min 8px 以上)が、前と後の両方で「見えている房」にはさまれたら 1 つ(= 同じ房が腕の上と下に見える。腕が房を突き抜けて見える)。
+           a = 手が着いて止まっている間(仕草の hand 0.97 以上)に分断が出たコマ・b = 止まっているコマ・c = 上げ下げの途中に出たコマ(知らせ)。a が 1 以上なら外れ。
+           表の下に、腕が房の上に描かれた面積と、房が腕の上に描かれた面積(房が袖に乗っている)の最大も出す(知らせ)
 ほかの外れ: 1 コマ(1/30 秒)に髪の節が --jump(既定 40px)より大きく動いた(当たりが外れる時・戻る時に跳んだ)・「手が上がらない」(その仕草で腕が上がらなかった = 測れていない。うその合格にしない)。
 顔の向きは p.lookAt(右・上が +): 正面 = 離す / 右 1,0 / 左 −1,0 / 上 0,1 / 下 0,−1。向け終わるまで 2 秒待ってから仕草を出す。
 """
@@ -55,6 +62,42 @@ ART = ("(()=>{const p=window.__kfq.%s,PT=%s,g=%s;for(const k in PT)PT[k]=Float32
        "o.artA=nA*g*g;o.allA=nB*g*g;return o};return Object.keys(PT).length})()")
 
 
+# 腕が房を分けて見えるか(p.splitHit())を、パペットに足す JS。%s = パペットのキー・絵の倍率・最短の続き px
+# じゅん「がっつり貫通してるやんけ笑」「もっと先までみて」「房が腕の内から外に行ってる」(あくびで口を隠して止まっている間、房が袖の上と下に分かれて見えた。2026-11-27)
+# 最後の絵の重なり方を、描く順番のとおりに 3 回撮って比べる(画面に出さないパペットの中だけ。見えている画面には触らない):
+#   房だけ(ひもで揺れるレイヤー)/ 腕だけ(上げている側の袖・手。影 arm.onto は入れない)/ 房と腕だけを、いつもの描く順番で。両方がある画素で、3 枚目が房の色に近ければ「髪が上」、腕の色に近ければ「腕が上」
+#   cut  = 房の真ん中の線(ひもの節を結んだ線。絵がある節だけ)を根元から先へたどり、「腕が上」の続きが、前と後の両方に「見えている房」の続きにはさまれた数(= 腕が房を分けて、同じ房が腕の上と下に見える)
+#   ride = 真ん中の線が「髪が上」(袖の上に房が乗っている)の続きの数(知らせ)
+#   aOver = 「腕が上」の画素の面積 px²・hOver = 「髪が上」の面積 px²(腕の上に房の画素が描かれている = 腕に乗った房)
+#   hold = 上げている手が着いて止まっている(仕草の hand の値 0.97 以上)
+SPLIT = ("(()=>{const p=window.__kfq.%s,sc=%s,minL=%s;"
+         "p.splitHit=function(){const o={cut:0,ride:0,aOver:0,hOver:0,hold:false,up:false},Q=this._ropes,FS=this._frontSt||{};if(!Q)return o;"
+         "const sides=['r','l'].filter(sd=>FS[sd]&&FS[sd].f>0);if(!sides.length)return o;o.up=true;o.hold=sides.some(sd=>FS[sd].u>=0.97);"
+         "const lockN=new Set(Q.list.map(e=>e.L.name)),armN=new Set(this.layers.filter(l=>l.cfg.arm&&sides.includes(l.cfg.arm.side)&&!l.cfg.arm.onto).map(l=>l.name));"
+         "const B=[0,120,this.W,Math.min(this.H,1180)-120],W=Math.round(B[2]*sc),H=Math.round(B[3]*sc),cv=this.canvas,cw=cv.width,ch=cv.height,cc=this.clearColor,vw=this.view,zm=this._zoom,gl=this.gl,self=this,D=Object.getPrototypeOf(this);"
+         "const shot=(set)=>{this._draw=function(L,S,a){if(set.has(L.name))D._draw.call(self,L,S,a)};this._drawOnto=function(L,S,a){if(set.has(L.name))D._drawOnto.call(self,L,S,a)};this.render();const px=new Uint8Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,px);return px};"
+         "let RL,RA,RB;this.view=B;cv.width=W;cv.height=H;this.clearColor=[0,0,0,0];this._zoom=0;"
+         "try{RL=shot(lockN);RA=shot(armN);RB=shot(new Set([...lockN,...armN]))}finally{delete this._draw;delete this._drawOnto;this.view=vw;cv.width=cw;cv.height=ch;this.clearColor=cc;this._zoom=zm}"
+         # 画素ごとの状態: 0 = 房なし・1 = 見えている房(腕なし)・2 = 腕が上・3 = 髪が上
+         # 絵が撮れていない(WebGL が失われた・房が 1 画素も無い)時は lost = 測れていない(うその 0 にしない。Chrome は 1 ページで WebGL を 16 個ほどまでしか持てず、古い物から失われる)
+         "let nL=0;for(let q=3;q<RL.length;q+=4)if(RL[q]>=128)nL++;if(gl.isContextLost()||!nL){o.lost=true;return o}"
+         "const st=new Uint8Array(W*H);let nA=0,nH=0;"
+         "for(let i=0,q=0;i<W*H;i++,q+=4){if(RL[q+3]<128)continue;if(RA[q+3]<128){st[i]=1;continue}"
+         "let dl=0,da=0;for(let c=0;c<3;c++){const b=RB[q+c]/Math.max(1,RB[q+3]),l=RL[q+c]/Math.max(1,RL[q+3]),a=RA[q+c]/Math.max(1,RA[q+3]);dl+=(b-l)*(b-l);da+=(b-a)*(b-a)}"
+         "if(dl<=da){st[i]=3;nH++}else{st[i]=2;nA++}}"
+         "o.aOver=nA/sc/sc;o.hOver=nH/sc/sc;"
+         "const S=this._frameState(),at=(x,y)=>{const u=Math.floor((x-B[0])*sc),v=Math.floor((y-B[1])*sc);return u<0||v<0||u>=W||v>=H?0:st[(H-1-v)*W+u]};"
+         "for(const e of Q.list){const rp=e.s.rope,R=rp.R,M=R.M,F=new Float64Array(rp.F0.length);this._ropeFree(e,S,F);const live=R.live&&!this._ropeStale(e.s),rad=rp.opt.radius;"
+         "const X=i=>F[2*i]+(live?R.dx[i]:0),Y=i=>F[2*i+1]+(live?R.dy[i]:0),has=i=>typeof rad==='number'?true:rad[i]>0;"
+         "const runs=[];const push=(s,l)=>{if(!s)return;const r=runs[runs.length-1];if(r&&r[0]===s)r[1]+=l;else runs.push([s,l])};"
+         "for(let i=0;i<M;i++){if(!has(i)||!has(i+1))continue;const L=Math.hypot(X(i+1)-X(i),Y(i+1)-Y(i)),n=Math.max(1,Math.ceil(L/2));"
+         "for(let k=0;k<n;k++){const u=k/n;push(at(X(i)+(X(i+1)-X(i))*u,Y(i)+(Y(i+1)-Y(i))*u),L/n)}}"
+         # 短い続き(minL px より短い)は捨ててから、同じ状態をつなぎ直す。腕が上(2)を、見えている房(1 か 3)がはさんだら 1 つ
+         "const R2=[];for(const r of runs){if(r[1]<minL)continue;const s=r[0]===3?3:r[0],t=R2[R2.length-1];if(t&&t[0]===s)t[1]+=r[1];else R2.push([s,r[1]])}"
+         "for(let j=0;j<R2.length;j++){if(R2[j][0]===3)o.ride++;if(R2[j][0]!==2)continue;if(R2.slice(0,j).some(r=>r[0]!==2)&&R2.slice(j+1).some(r=>r[0]!==2))o.cut++}}"
+         "return o};return 1})()")
+
+
 def art_points(model, rev, step):
     """ひもごとの、房の絵の不透明な点 [x, y, …](元の位置・step px おき)"""
     import numpy as np
@@ -82,10 +125,10 @@ def run_js(act, side, look, fps, sec):
     lk = f"p.lookAt({look[0]},{look[1]});" if look else "p.lookAt(null);"
     return ("(()=>{const p=window.__kfq.%s,dt=1/%d;p._hum=null;p.auto=true;p.releaseAll();%s"
             "for(let i=0;i<%d;i++)p.update(dt);p.playAct(%s,%s);"
-            "const rows=[];let up=false;for(let i=0;i<%d;i++){p.update(dt);const q=p.ropeHit(),v=p.values,"
+            "const rows=[];let up=false,lost=0;for(let i=0;i<%d;i++){p.update(dt);const q=p.ropeHit(),v=p.values,"
             "a=Math.abs(v.armR_shoulder||0)+Math.abs(v.armR_elbow||0),b=Math.abs(v.armL_shoulder||0)+Math.abs(v.armL_elbow||0);"
-            "const A=p.artHit?p.artHit():{art:0,artA:0,all:0,allA:0};"
-            "rows.push([(i+1)*dt,a,b,q.depth,q.free,q.shift,q.over,q.pass||0,q.jump||0,q.grip==null?1:q.grip,A.art,A.artA,A.all,A.allA,A.at||null]);if(a+b>25)up=true;if(up&&a+b<1&&!q.live.length&&i>%d)break}return {up,rows}})()"
+            "const A=p.artHit?p.artHit():{art:0,artA:0,all:0,allA:0},Z=p.splitHit?p.splitHit():{cut:0,ride:0,aOver:0,hOver:0,hold:false,up:false};if(Z.lost)lost++;"
+            "rows.push([(i+1)*dt,a,b,q.depth,q.free,q.shift,q.over,q.pass||0,q.jump||0,q.grip==null?1:q.grip,A.art,A.artA,A.all,A.allA,A.at||null,Z.cut,Z.ride,Z.aOver,Z.hOver,Z.hold?1:0,Z.up?1:0]);if(a+b>25)up=true;if(up&&a+b<1&&!q.live.length&&i>%d)break}return {up,rows,lost}})()"
             ) % (KEY, fps, lk, 2 * fps, json.dumps(act), json.dumps(side), int(sec * fps), fps)
 
 
@@ -94,25 +137,33 @@ async def one(pg, act, side, look, fps, sec):
     r = await pg.ev(run_js(act, side, look, fps, sec))
     rows = r["rows"]
     mx = lambda k: max(x[k] for x in rows)
-    return {"up": r["up"], "depth": mx(3), "free": mx(4), "shift": mx(5), "over": mx(6), "pass": mx(7), "jump": mx(8), "grip": min(x[9] for x in rows),
-            "art": mx(10), "artA": mx(11), "all": mx(12), "allA": mx(13), "at": max(rows, key=lambda x: x[10])[14], "artT": max(rows, key=lambda x: x[10])[0], "rows": rows}
+    return {"lost": r.get("lost", 0), "up": r["up"], "depth": mx(3), "free": mx(4), "shift": mx(5), "over": mx(6), "pass": mx(7), "jump": mx(8), "grip": min(x[9] for x in rows),
+            "art": mx(10), "artA": mx(11), "all": mx(12), "allA": mx(13), "at": max(rows, key=lambda x: x[10])[14], "artT": max(rows, key=lambda x: x[10])[0],
+            # 分断: 止まっている間(hold)に腕が房を分けて見えたコマ / 止まっているコマ・上げ下げの途中も入れた全部のコマ / 腕を上げているコマ
+            "cutHold": sum(1 for x in rows if x[19] and x[15] > 0), "holdN": sum(1 for x in rows if x[19]), "cutAll": sum(1 for x in rows if x[15] > 0), "upN": sum(1 for x in rows if x[20]),
+            "rideHold": sum(1 for x in rows if x[19] and x[16] > 0), "aOver": mx(17), "hOver": mx(18),
+            "cutT": [round(x[0], 3) for x in rows if x[15] > 0], "rows": rows}
 
 
 async def table(pg, a, acts, sides, looks, drag):
     """仕草 × 手 × 向きを全部流して表を出す。返す値 = 外れの数"""
-    res, bad, W = {}, [], {k: 0 for k in ('depth', 'free', 'shift', 'over', 'pass', 'jump', 'art', 'artA', 'all', 'allA')}
+    res, bad, W = {}, [], {k: 0 for k in ('depth', 'free', 'shift', 'over', 'pass', 'jump', 'art', 'artA', 'all', 'allA', 'aOver', 'hOver')}
+    SK = ('cutHold', 'holdN', 'cutAll', 'upN', 'rideHold')
+    T = {k: 0 for k in SK}
     print('\n| 仕草 | 手 | ' + ' | '.join(looks) + ' |\n|---|---|' + '---|' * len(looks))
     for act in acts:
         for side in sides:
             cells = []
             for lk in looks:
                 r = await one(pg, act, side, LOOKS[lk], a.fps, a.sec)
-                res[f'{act}:{side}:{lk}'] = {k: r[k] for k in ('up', 'depth', 'free', 'shift', 'over', 'pass', 'jump', 'grip', 'art', 'artA', 'all', 'allA')}
+                res[f'{act}:{side}:{lk}'] = {k: r[k] for k in ('up', 'depth', 'free', 'shift', 'over', 'pass', 'jump', 'grip', 'art', 'artA', 'all', 'allA', 'aOver', 'hOver', 'cutT') + SK}
                 if not r["up"]:
                     cells.append('手が上がらない'); bad.append(f'{act} / {side} / {lk}: 手が上がらない(測れていない)')
                     continue
                 for k in W:
                     W[k] = max(W[k], r[k])
+                for k in SK:
+                    T[k] += r[k]
                 n = len(bad)
                 if r["depth"] > a.tol:
                     bad.append(f'{act} / {side} / {lk}: めり込み {r["depth"]:.2f}px')
@@ -123,8 +174,13 @@ async def table(pg, a, acts, sides, looks, drag):
                 if a.art and r["art"] > a.art_tol:
                     at = r["at"] or ['?'] * 6
                     bad.append(f'{act} / {side} / {lk}: 絵が円の中に {r["art"]:.1f}px({r["artT"]:.2f} 秒・ひも {at[0]}・節 {at[4]} のあたり(元の絵の x {at[2]:.0f}, y {at[3]:.0f})・円 {at[1]} 番(半径 {at[5]}))')
+                if a.split and r["lost"]:
+                    bad.append(f'{act} / {side} / {lk}: 重なりの絵が撮れなかったコマ {r["lost"]}(WebGL が失われた = 測れていない。タブを読み直してから流し直す)')
+                if a.split and r["cutHold"] > 0:
+                    ht = [t for t, row in zip(r["cutT"], [x for x in r["rows"] if x[15] > 0]) if row[19]]
+                    bad.append(f'{act} / {side} / {lk}: 止まっている間に腕が房を分けて見えた {r["cutHold"]} / {r["holdN"]} コマ({ht[0]:.2f}〜{ht[-1]:.2f} 秒)')
                 cells.append(f'{r["depth"]:.2f} / {r["free"]:.1f} / {r["shift"]:.1f}' + (f' 絵 {r["art"]:.1f}' if a.art else '') + (f'(手前 {r["pass"]:.0f})' if r["pass"] > a.tol else '')
-                             + (f'(上げ始め {r["over"]:.0f})' if r["over"] > a.tol else '') + (' ◀' if len(bad) > n else ''))
+                             + (f'(上げ始め {r["over"]:.0f})' if r["over"] > a.tol else '') + (f' 分断 {r["cutHold"]}/{r["holdN"]}・途中 {r["cutAll"] - r["cutHold"]}' if a.split else '') + (' ◀' if len(bad) > n else ''))
             print(f'| {act} | {side} | ' + ' | '.join(cells) + ' |', flush=True)
     print('\nマスの数字 = めり込み / 素の(ひもの物理が無かったら)/ ずれ(px)' + ('・絵 N = 全部効いている円の中に入った房の絵の深さ px' if a.art else '') + '。(手前 N)= 当たりを外した手が髪の手前を通った(N = その間の重なり)・(上げ始め N)= 当たりが効き切る前の重なり(知らせ)')
     touched = sum(1 for v in res.values() if v["free"] > 0 or v["shift"] > 0)
@@ -137,6 +193,11 @@ async def table(pg, a, acts, sides, looks, drag):
         mean = sum(vals) / max(1, len(vals))
         print(f'房の絵が、全部効いている円の中に入った深さ: 最大 {W["art"]:.1f}px(合格 {a.art_tol}px 以下)・マスの平均 {mean:.1f}px・3px を超えたマス {sum(1 for x in vals if x > 3)} / {len(vals)}・面積の最大 {W["artA"]:.0f}px²')
         print(f'見えている全部の重なり(当たりを外した手・上げ始め・根元の当たらない所も入れた、円の全部の半径と絵。知らせ): 深さの最大 {W["all"]:.1f}px・面積の最大 {W["allA"]:.0f}px²')
+    if a.split:
+        cells = sum(1 for v in res.values() if v["up"] and v["cutHold"] > 0)
+        print(f'腕が房を分けて見えた(同じ房が腕の上と下に見える): 止まっている間 {T["cutHold"]} / {T["holdN"]} コマ・{cells} / {len(res)} マス(合格 0)・'
+              f'上げ下げの途中も入れた全部 {T["cutAll"]} / {T["upN"]} コマ(途中の分は知らせ)・止まっている間に房が袖の上に乗ったコマ {T["rideHold"]}')
+        print(f'最後の絵の重なり: 腕が房の上に描かれた面積の最大 {W["aOver"]:.0f}px²・房が腕の上に描かれた面積の最大 {W["hOver"]:.0f}px²(どちらも知らせ)')
     if a.json:
         json.dump(res, open(a.json, 'w'), ensure_ascii=False, indent=1)
     print(f'外れ {len(bad)} 個' + (':' if bad else ''))
@@ -165,6 +226,8 @@ async def main(a):
             got = json.loads(got)
             if a.art:
                 await pg.ev(ART % (KEY, json.dumps(art_points(a.model, a.rev, a.art_step)), a.art_step))
+            if a.split:
+                await pg.ev(SPLIT % (KEY, a.split_scale, a.split_min))
             # 引っかかりの線: 指定が無ければ、ひもを押せる量の上限 + 10px(上限が無い設定なら 150px)
             drag = a.drag if a.drag is not None else (got["give"] + 10 if got["give"] else 150)
             print(f'{a.model}(版 {a.rev or "作業ツリー"}・種 {seed})・ひも: {got["names"]}・{a.fps} コマ/秒・押せる量の上限 {got["give"] or "なし"}px・'
@@ -173,12 +236,24 @@ async def main(a):
                 act, side, look = a.trace.split(':')
                 r = await one(pg, act, side, LOOKS[look], a.fps, a.sec)
                 print(f'{act} / 手 {side} / {look}(腕が上がった: {"はい" if r["up"] else "いいえ"})')
-                print('   秒  右の肩+肘 左の肩+肘 | めり込み    素の    ずれ  上げ始め    手前  1 コマの動き  効き | 絵の深さ  面積 全部の深さ  面積')
-                for t, ra, la, d, f, s, o, ps, j, g, ad, aa, ld, la2, _at in r["rows"]:
-                    if f > 0 or s > 0.05 or d > 0 or o > 0 or ps > 0 or ld > 0:
-                        print(f'{t:6.2f} {ra:9.0f} {la:9.0f} | {d:8.2f} {f:7.1f} {s:7.1f} {o:9.1f} {ps:7.1f} {j:12.1f} {g:5.2f} | {ad:7.1f} {aa:6.0f} {ld:9.1f} {la2:6.0f}')
+                print('   秒  右の肩+肘 左の肩+肘 | めり込み    素の    ずれ  上げ始め    手前  1 コマの動き  効き | 絵の深さ  面積 全部の深さ  面積 | 分断 乗る 腕が上 髪が上 止')
+                for t, ra, la, d, f, s, o, ps, j, g, ad, aa, ld, la2, _at, cu, ri, ao, ho, hd, upf in r["rows"]:
+                    if f > 0 or s > 0.05 or d > 0 or o > 0 or ps > 0 or ld > 0 or upf:
+                        print(f'{t:6.2f} {ra:9.0f} {la:9.0f} | {d:8.2f} {f:7.1f} {s:7.1f} {o:9.1f} {ps:7.1f} {j:12.1f} {g:5.2f} | {ad:7.1f} {aa:6.0f} {ld:9.1f} {la2:6.0f} | {cu:4d} {ri:4d} {ao:6.0f} {ho:6.0f} {hd:2d}')
                 print(f'最大: めり込み {r["depth"]:.2f}・素の {r["free"]:.1f}・ずれ {r["shift"]:.1f}・手前を通った重なり {r["pass"]:.1f}・1 コマの動き {r["jump"]:.1f}・上げ始めの重なり {r["over"]:.1f}・絵の深さ {r["art"]:.1f}')
+                print(f'腕が房を分けて見えた: 止まっている間 {r["cutHold"]} / {r["holdN"]} コマ・全部 {r["cutAll"]} / {r["upN"]} コマ({r["cutT"][:1]}〜{r["cutT"][-1:]} 秒)')
                 return 0
+            if a.selftest_split:
+                # 袖を分けて描くのをやめる(前の作り = 前腕の袖と手が全部 房の手前)。あくび・考える顔で、止まっている間に腕が房を分けるはず
+                await pg.ev(f"(()=>{{const p=window.__kfq.{KEY};p.rig.armFx.frontSplit=null;return 1}})()")
+                cut = hold = 0
+                for act in acts:
+                    for side in sides:
+                        r = await one(pg, act, side, None, a.fps, a.sec)
+                        cut += r["cutHold"]; hold += r["holdN"]
+                ok = cut > 0
+                print(f'わざと 袖を全部 房の手前に描いた版: 止まっている間に腕が房を分けて見えたコマ {cut} / {hold} → ' + ('外れを出せる(道具は効いている)' if ok else 'このコマ数では見つけられない'))
+                return 0 if ok else 1
             if a.selftest:
                 # ひもの物理を止める(節は今までの揺れのまま)。手が髪に届く仕草で、めり込みが出るはず
                 await pg.ev(f"(()=>{{const p=window.__kfq.{KEY};p._ropeStep=()=>{{}};return 1}})()")
@@ -214,5 +289,9 @@ if __name__ == '__main__':
     ap.add_argument('--no-art', dest='art', action='store_false', help='絵の重なりを測らない')
     ap.add_argument('--art-tol', type=float, default=3.0, help='全部効いている円の中に入った房の絵の深さの、合格の上限 px')
     ap.add_argument('--art-step', type=int, default=2, help='房の絵の点の間隔 px')
+    ap.add_argument('--no-split', dest='split', action='store_false', help='腕が房を分けて見えるか(最後の絵の重なり)を測らない')
+    ap.add_argument('--split-scale', type=float, default=0.4, help='重なりを撮る絵の倍率')
+    ap.add_argument('--split-min', type=float, default=8, help='真ん中の線の続きを数える最短の長さ px(これより短い続きは捨てる)')
+    ap.add_argument('--selftest-split', action='store_true', help='わざと 袖を全部 房の手前に描く版(armFx.frontSplit を外す)で、止まっている間の分断が出るか(出なければ終了コード 1)')
     ap.add_argument('--json', help='結果を書く json(種を並べた時は、最後の種の分)')
     sys.exit(asyncio.run(main(ap.parse_args())))
