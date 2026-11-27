@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makeRope, resetRope, stepRope, ropeDepth, ROPE_DEFAULTS } from '../runtime/rope.js';
+import { makeRope, resetRope, stepRope, ropeDepth, ropeRadii, ROPE_DEFAULTS } from '../runtime/rope.js';
 
 // ひも: 節 21 個・長さ 660px(あいの長い髪の束と同じくらい)。まっすぐ下へ垂れた形。値は ai6 の rig.json の rope と同じ
 const M = 20, LEN = 660, SEG = LEN / M;
@@ -235,7 +235,7 @@ for (const name of ['ai5', 'ai6']) test(`${name} の rig.json: rope の設定(�
   const rig = JSON.parse(readFileSync(new URL(`../models/${name}/rig.json`, import.meta.url)));
   assert.ok(rig.rope && rig.rope.ropes.length && rig.rope.colliders.length);
   for (const g of rig.rope.ropes) {
-    for (const k in g) assert.ok(['springs', 'M', 'path', 'rootFreeY'].includes(k) || k in ROPE_DEFAULTS, `知らない設定 ${k}`);
+    for (const k in g) assert.ok(['springs', 'M', 'path', 'rootFreeY', 'fit'].includes(k) || k in ROPE_DEFAULTS, `知らない設定 ${k}`);
     for (const sp of g.springs) {
       const s = rig.springs[sp];
       assert.ok(s, `ばね ${sp}`);
@@ -259,4 +259,137 @@ for (const name of ['ai5', 'ai6']) test(`${name} の rig.json: rope の設定(�
 for (const name of ['ai4', 'ai4t']) test(`${name} の rig.json: 長い束のばねが無いので rope は無い`, () => {
   const rig = JSON.parse(readFileSync(new URL(`../models/${name}/rig.json`, import.meta.url)));
   assert.ok(!('rope' in rig));
+});
+
+// ---- 節ごとの太さ(じゅん「そのひもと房って同じ幅?」「同じにしないと腕に付いたときに腕を貫通して見えるんよね」) ----
+// 円 1 個を、ひもの横(x = gap + 半径)に、高さ y で 3 秒置く。返す値 = ひも
+const park = (opt, y, gap, r = 30) => {
+  const R = makeRope(M), F = hang(0), c = Float64Array.from([gap + r, y, r, 1]);
+  for (let k = 0; k < 90; k++) stepRope(R, 1 / 30, F, F, c, c, opt);
+  return R;
+};
+
+test('(太さ 1) 古い書き方(数 1 つ)と、同じ数を節ごとに並べた書き方は、1 ビットも違わない(横切る手・当たりを外す設定・押し続ける設定)', () => {
+  for (const base of [OPT, PUSH]) for (const name in DIRS) {
+    const A = makeRope(M), B = makeRope(M), F = hang(0), arr = new Float64Array(M + 1).fill(base.radius);
+    cross(A, F, { speed: 400, dir: DIRS[name], dt: 1 / 30, shape: hand, opt: base, more: 1 }, () => {});
+    cross(B, F, { speed: 400, dir: DIRS[name], dt: 1 / 30, shape: hand, opt: { ...base, radius: arr }, more: 1 }, () => {});
+    assert.ok(maxD(A) > 0, `${name}: 円が ひもに触れていない(比べになっていない)`);
+    for (let i = 0; i <= M; i++) { assert.equal(B.dx[i], A.dx[i], `${name} 節 ${i} dx`); assert.equal(B.dy[i], A.dy[i], `${name} 節 ${i} dy`); assert.equal(B.vx[i], A.vx[i]); }
+    assert.deepEqual(Array.from(B.grip), Array.from(A.grip));
+  }
+});
+
+test('(太さ 2) 節ごとの太さ: 太い節は遠くの円にも押され、細い節は押されない。押された節は「円の半径 + その節の太さ」より内側に残らない', () => {
+  // 節 13(y 429)・14(y 462)を太さ 40、ほかは 10
+  const rad = new Float64Array(M + 1).fill(10); rad[13] = rad[14] = 40;
+  const opt = { ...PUSH, radius: rad };
+  // 円の縁が ひもの芯から 25px 離れている: 太い節の高さでは押される(40 > 25)・細い節の高さでは押されない(10 < 25)
+  const fat = park(opt, SEG * 13.5, 25), thinR = park(opt, SEG * 6.5, 25);
+  assert.ok(fat.live && maxD(fat) > 5, `太い節が押されていない(ずれ ${maxD(fat)})`);
+  assert.ok(!thinR.live && maxD(thinR) === 0, `細い節が押された(ずれ ${maxD(thinR)})`);
+  const F = hang(0), c = Float64Array.from([55, SEG * 13.5, 30, 1]);
+  for (const i of [13, 14]) {
+    const d = Math.hypot(F[2 * i] + fat.dx[i] - c[0], F[2 * i + 1] + fat.dy[i] - c[1]);
+    assert.ok(d >= 30 + 40 - 1e-3, `節 ${i} が円から ${d.toFixed(2)}px(半径 30 + 太さ 40 より内側)`);
+  }
+  assert.ok(ropeDepth(fat, F, c, opt) < 1e-3, 'ropeDepth も節ごとの太さで数える');
+  // 同じ円を、太さ 10 一定のひもに置くと触れない = ropeDepth の「素の」も節ごとの太さで数えている
+  assert.equal(ropeDepth(makeRope(M), F, c, { ...PUSH, radius: 10 }, 'free'), 0);
+  assert.ok(Math.abs(ropeDepth(makeRope(M), F, c, opt, 'free') - (70 - Math.hypot(55, SEG / 2))) < 1e-6);
+});
+
+test('(太さ 3) 太さが負の節は当たらない(絵が無い所): 円が重なっても、ひもは動かない・めり込みにも数えない', () => {
+  const rad = new Float64Array(M + 1).fill(20); rad[19] = rad[20] = -1;
+  const opt = { ...PUSH, radius: rad }, F = hang(0);
+  const R = makeRope(M), c = Float64Array.from([0, SEG * 19.5, 20, 1]);          // 節 19・20 の真ん中に、ひもの芯の真上に置いた円(節 19・20 まで 16.5px < 20。節 18 には届かない: 49.5 > 20 + 20)
+  for (let k = 0; k < 60; k++) stepRope(R, 1 / 30, F, F, c, c, opt);
+  assert.ok(!R.live && maxD(R) === 0, `当たらないはずの節が動いた(ずれ ${maxD(R)})`);
+  assert.equal(ropeDepth(R, F, c, opt, 'free'), 0);
+  // 同じ円でも、太さ 0 以上の節なら当たる(負だけが「当たらない」。数 1 つの 0 は今までどおり、点として当たる)
+  const Z = makeRope(M);
+  for (let k = 0; k < 60; k++) stepRope(Z, 1 / 30, F, F, c, c, { ...PUSH, radius: 0 });
+  assert.ok(Z.live && maxD(Z) > 1, '太さ 0 の節は点として当たるはず');
+});
+
+test('(太さ 4) 節ごとの太さでも、円に一度も触れなければ ずれは厳密に 0(細い所のすぐ外を通る円)', () => {
+  const rad = new Float64Array(M + 1); for (let i = 0; i <= M; i++) rad[i] = 14 + 12 * Math.sin(i);
+  const R = makeRope(M), opt = { ...OPT, radius: rad };
+  let F0 = hang(0);
+  for (let k = 1; k <= 300; k++) {
+    const F1 = hang(40 * Math.sin(k / 9)), y = 250 + k, i = Math.min(M, Math.round(y / SEG));
+    // 円の縁は、いつも ひもから「いちばん太い節の太さ + 2px」外
+    const cx = (yy, F) => F[2 * Math.min(M, Math.round(yy / SEG))] + 30 + 26 + 2 + 40;
+    const c0 = Float64Array.from([cx(y - 1, F0), y - 1, 30, 1]), c1 = Float64Array.from([cx(y, F1), y, 30, 1]);
+    stepRope(R, 1 / 30, F0, F1, c0, c1, opt);
+    assert.equal(maxD(R), 0, `コマ ${k}(節 ${i})`);
+    F0 = F1;
+  }
+  assert.equal(R.live, false);
+});
+
+test('(太さ 5) ropeRadii: 数・節ごとの並び・[[y, 半径], …] の表・名前ごと の書き方を、節ごとの並びに直す', () => {
+  const ys = [300, 400, 500, 600, 700];
+  assert.equal(ropeRadii(22, ys, 'a'), 22);                                             // 数 1 つは、そのまま(今までの書き方)
+  assert.equal(ropeRadii(undefined, ys, 'a'), 0);
+  assert.deepEqual(Array.from(ropeRadii([10, 20, 30, 40, 50], ys, 'a')), [10, 20, 30, 40, 50]);
+  assert.deepEqual(Array.from(ropeRadii([10, 20], ys, 'a')), [10, 20, 20, 20, 20]);         // 足りない分は最後の値
+  // 表: 間はまっすぐ・外は端の値
+  assert.deepEqual(Array.from(ropeRadii([[350, 10], [450, 30], [650, 20]], ys, 'a')), [10, 20, 27.5, 22.5, 20]);
+  // 表の負の値(絵が無い所)は、混ぜずに近い方の行の値
+  assert.deepEqual(Array.from(ropeRadii([[300, 20], [600, 20], [700, -1]], ys, 'a')), [20, 20, 20, 20, -1]);
+  assert.deepEqual(Array.from(ropeRadii([[300, 20], [560, 20], [660, -1]], ys, 'a')), [20, 20, 20, 20, -1]);
+  // 名前ごと
+  const by = { a: 5, b: [[300, 10], [700, 50]] };
+  assert.equal(ropeRadii(by, ys, 'a'), 5);
+  assert.deepEqual(Array.from(ropeRadii(by, ys, 'b')), [10, 20, 30, 40, 50]);
+  assert.equal(ropeRadii(by, ys, 'c'), 0);
+  assert.equal(ropeRadii({ default: 7 }, ys, 'c'), 7);
+});
+
+test('(太さ 6) ai5・ai6 の rig.json: ひもの太さは節ごと(房の絵から測った表)で、節の数と合い、当たる節は 5px 以上・絵の無い節だけ負', () => {
+  for (const m of ['ai5', 'ai6']) {
+    const rig = JSON.parse(readFileSync(new URL(`../models/${m}/rig.json`, import.meta.url)));
+    for (const g of rig.rope.ropes) for (const name of g.springs) {
+      const c = rig.springs[name], n = (g.M ?? 20) + 1, ys = Array.from({ length: n }, (_, i) => c.rootY + (c.tipY - c.rootY) * i / (n - 1));
+      const r = ropeRadii(g.radius, ys, name);
+      assert.ok(typeof r !== 'number', `${m} ${name}: 太さが数 1 つのまま`);
+      assert.equal(r.length, n);
+      let hit = 0;
+      for (let i = 0; i < n; i++) { assert.ok(r[i] < 0 || (r[i] >= 5 && r[i] <= 120), `${m} ${name} 節 ${i}: 太さ ${r[i]}`); if (r[i] >= 0) hit++; }
+      assert.ok(hit >= n - 4, `${m} ${name}: 当たる節が ${hit} / ${n}`);
+      assert.ok(g.path && g.path[name] && g.path[name].length >= n, `${m} ${name}: 真ん中の線が節ごとに無い`);
+    }
+  }
+});
+
+test('(太さ 7) 真ん中の線がもともと深く折れている ひも(毛先のカール)でも、押された後に ずれが厳密に 0 へ戻って休む(折れ角の上限が、自由な形を押し広げない)', () => {
+  // 先の 3 節がジグザグ(ai6 の左の房の毛先と同じ形: 折れ角の上限 70 度より深い)
+  const F = hang(0);
+  F[2 * 18] = -37; F[2 * 19] = -18; F[2 * 20] = -18;
+  const R = makeRope(M), opt = { ...OPT, radius: 20 };
+  // 円を毛先の横から当てて、離す
+  const at = (k) => Float64Array.from([Math.max(20, 120 - 4 * k), SEG * 18.5, 30, 1]);
+  for (let k = 1; k <= 40; k++) stepRope(R, 1 / 30, F, F, at(k - 1), at(k), opt);
+  assert.ok(R.live && maxD(R) > 5, '毛先が押されていない');
+  const away = Float64Array.from([900, 0, 30, 1]);
+  stepRope(R, 1 / 30, F, F, at(40), away, opt);
+  for (let k = 0; k < 30 * 12; k++) stepRope(R, 1 / 30, F, F, away, away, opt);
+  assert.equal(maxD(R), 0, `ずれが残った(${maxD(R)}px)`);
+  assert.equal(R.live, false);
+});
+
+test('(太さ 8) ひもが円をまたいで裂けたら(節が円の上下に分かれ、間の 1 区間だけが伸びて円の中を通る)、その円は ひもを放す。stretch: 0 なら裂けたまま', () => {
+  // 円が ひもの芯の真上で大きくなる(腕を上げ始めた前腕の円と同じ: 効きが 0 → 1)。節は円の真ん中から上下へ押し出されて、どちらの側へも回り込めない
+  const run = (stretch) => {
+    const R = makeRope(M), F = hang(0), opt = { ...PUSH, radius: 20, stretch };
+    const at = (k) => Float64Array.from([0, SEG * 12.5, 60, Math.min(1, k / 20)]);
+    for (let k = 1; k <= 90; k++) stepRope(R, 1 / 30, F, F, at(k - 1), at(k), opt);
+    return { R, worst: lenErr(R, F, 1) };
+  };
+  const split = run(0), freed = run(ROPE_DEFAULTS.stretch);
+  assert.ok(split.worst > 0.6, `stretch 0 で裂けていない(伸び ${split.worst.toFixed(2)}) = 比べになっていない`);
+  assert.equal(split.R.grip[0], 1);
+  assert.ok(freed.R.grip[0] < ROPE_DEFAULTS.hold, `円が ひもを放していない(効き ${freed.R.grip[0]})`);
+  assert.ok(freed.worst < 0.1, `放した後も伸びが残った(${freed.worst.toFixed(2)})`);
 });

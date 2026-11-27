@@ -20,18 +20,52 @@
 const sstep = (a, b, x) => { const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return t * t * (3 - 2 * t); };
 
 // 既定の値(opt に書いた物だけ上書き)
-//   hz・damping = D を 0 へ戻すばねの速さと減衰(ζ)/ iters = 1 刻みの中で「隣との長さ → 当たり」をくり返す回数 / radius = ひもの太さ(円の半径に足す px)
+//   hz・damping = D を 0 へ戻すばねの速さと減衰(ζ)/ iters = 1 刻みの中で「隣との長さ → 当たり」をくり返す回数 / radius = ひもの太さ(円の半径に足す px。束の半分の幅)。数 1 つ = どの節も同じ太さ / 並び [r0, r1, …](節 0 = 根元 → 節 M = 先。足りない分は最後の値)= 節ごとの太さ(房の絵の幅に合わせる。じゅん「同じにしないと腕に付いたときに腕を貫通して見える」)。
+//     並びの中の負の値 = その節は当たらない(絵が無い所。毛先より先の節など)。[[y, 半径], …] の表や、ひもの名前ごとの書き方は ropeRadii で節ごとの並びに直してから渡す
 //   rootFree [a, b] = 根元から a px までは当たらない・b px から先は全部効く(間はなめらかに半径を 0 → 全部。頭に付いている髪の上には手が乗る、という決まり)
 //   slides = 仕上げに「通り道の上に並べ直す → 当たり」を回す回数 / bend = こし(0〜1。押された所だけがへこまず、上下もなだらかについて来る強さ。0 = 無し)/ fold = 隣り合う節の間の折れ角の上限(度。これより深く折れない = ぎざぎざにならない。0 = 見ない)
 //   vmax = ずれの速さの上限 px/秒(はじかれて飛びすぎない)/ h = いちばん長い刻み(秒)/ move = 1 刻みで円が動いてよい量(いちばん小さい円の半径の何倍か。超える時は刻みを割る)
 //   give [a, b] = 円が節を押せる量 px(a から弱まり、b を超えない。null = 上限なし = 円は ひもを押し続ける)/ pushMax = 節を動かせる速さの上限 px/秒(0 = 上限なし)
+//   stretch = 節の間の 1 区間が、元の長さのこの倍より伸びて円を突き抜けたら、その円は ひもを放す(ひもが円をまたいで裂けた時。0 = 見ない)
 //   hold = 円の効きがこれより下がったら、その円は ひもを放す(効きを 0 まで下げる。ひもは元へ戻る)/ letGo = 放す時に、効きを 1 → 0 へ下げる速さ(秒)
-export const ROPE_DEFAULTS = { hz: 1, damping: 0.4, iters: 8, slides: 4, radius: 0, rootFree: [0, 0], fold: 70, bend: 0.3, vmax: 160, h: 1 / 120, move: 0.25, give: [45, 70], pushMax: 900, hold: 0.85, letGo: 0.15 };
+export const ROPE_DEFAULTS = { hz: 1, damping: 0.4, iters: 8, slides: 4, radius: 0, rootFree: [0, 0], fold: 70, bend: 0.3, vmax: 160, h: 1 / 120, move: 0.25, give: [45, 70], pushMax: 900, hold: 0.85, letGo: 0.15, stretch: 1.6 };
 
 // ひもの入れ物。M = 節の間の数(節は M+1 個)。grip = 円ごとの効き(0〜1。stepRope が円の数に合わせて作る)
 export function makeRope(M) {
   const n = M + 1, A = () => new Float64Array(n);
-  return { M, dx: A(), dy: A(), vx: A(), vy: A(), live: false, grip: null, x: A(), y: A(), len: A(), w: A(), ox: A(), oy: A(), tx: A(), ty: A() };
+  return { M, dx: A(), dy: A(), vx: A(), vy: A(), live: false, grip: null, x: A(), y: A(), len: A(), w: A(), rad: A(), ox: A(), oy: A(), tx: A(), ty: A() };
+}
+
+// ひもの太さの書き方を、節ごとの並び(か、数 1 つ)に直す。ys = 節の高さの並び(根元 → 先)。name = ひもの名前(名前ごとに書いた時に引く)
+//   数 → その数のまま(どの節も同じ。今までの書き方)/ [r0, r1, …] → 節ごと(足りない分は最後の値)/ [[y, 半径], …](y の小さい順)→ 節の高さで読む(間はまっすぐつなぐ。外は端の値。
+//   負の値 = 当たらない所: つなぐ 2 行のどちらかが負なら、近い方の行の値をそのまま使う)/ { 名前: 上のどれか, … } → その名前の分(無ければ default、それも無ければ 0)
+export function ropeRadii(spec, ys, name) {
+  if (spec && typeof spec === 'object' && !Array.isArray(spec) && !ArrayBuffer.isView(spec)) spec = spec[name] ?? spec.default ?? 0;
+  if (spec == null) return 0;
+  if (typeof spec === 'number') return spec;
+  const n = ys.length, out = new Float64Array(n);
+  if (!spec.length) return 0;
+  if (Array.isArray(spec[0])) {
+    for (let i = 0; i < n; i++) {
+      const y = ys[i];
+      let k = 1; while (k < spec.length - 1 && spec[k][0] < y) k++;
+      const a = spec[Math.max(0, k - 1)], b = spec[Math.min(spec.length - 1, k)];
+      const t = b[0] > a[0] ? Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0]))) : 0;
+      out[i] = a[1] < 0 || b[1] < 0 ? (t < 0.5 ? a[1] : b[1]) : a[1] + (b[1] - a[1]) * t;
+    }
+    return out;
+  }
+  for (let i = 0; i < n; i++) out[i] = spec[Math.min(i, spec.length - 1)];
+  return out;
+}
+
+// 節ごとの太さを R.rad に入れる(数 1 つなら全部その値)。返す値 = 当たる節(負でない)の中でいちばん細い太さ(当たる節が無ければ 0)
+function radii(R, radius) {
+  const rad = R.rad, n = R.M + 1;
+  if (typeof radius === 'number') { rad.fill(radius); return radius; }
+  let m = Infinity;
+  for (let i = 0; i < n; i++) { const r = rad[i] = radius[Math.min(i, radius.length - 1)]; if (i > 0 && r >= 0 && r < m) m = r; }
+  return m < Infinity ? m : 0;
 }
 
 // ずれを全部捨てる(止めた姿に戻す時)。all = 円の効きも 1 に戻す
@@ -44,15 +78,17 @@ function grips(R, C) {
   return R.grip;
 }
 
-// 節ごとの、根元からの長さによる当たりの効き(0〜1)と、節の間の長さ。F = 自由な場所 [x0, y0, x1, y1, …]
+// 節ごとの、根元からの長さによる当たりの効き(0〜1)と、節の間の長さ、節ごとの太さ(R.rad)。F = 自由な場所 [x0, y0, x1, y1, …]
 function shape(R, F, opt) {
   const a = opt.rootFree[0], b = opt.rootFree[1];
   let s = 0;
   R.len[0] = 0; R.w[0] = 0;
+  radii(R, opt.radius);
   for (let i = 1; i <= R.M; i++) {
     const l = Math.hypot(F[2 * i] - F[2 * i - 2], F[2 * i + 1] - F[2 * i - 1]);
     R.len[i] = l; s += l;
-    R.w[i] = b > a ? sstep(a, b, s) : s >= a ? 1 : 0;
+    // 太さが負の節は当たらない(効き 0)
+    R.w[i] = R.rad[i] < 0 ? 0 : b > a ? sstep(a, b, s) : s >= a ? 1 : 0;
   }
 }
 
@@ -82,7 +118,7 @@ export function ropeDepth(R, F, C, o, how, rest) {
   let m = 0;
   for (let i = 1; i <= R.M; i++) {
     if (R.w[i] <= 0) continue;
-    const d = depthAt(F[2 * i] + (free ? 0 : R.dx[i]), F[2 * i + 1] + (free ? 0 : R.dy[i]), R.w[i], C, opt.radius, G, mode);
+    const d = depthAt(F[2 * i] + (free ? 0 : R.dx[i]), F[2 * i + 1] + (free ? 0 : R.dy[i]), R.w[i], C, R.rad[i], G, mode);
     if (d > m) m = d;
   }
   return m;
@@ -90,8 +126,8 @@ export function ropeDepth(R, F, C, o, how, rest) {
 
 // 円の中の節を、円の外へ出す(円の真ん中から節への向きへ)。円の半径には効き G を掛ける。円が重なっている所は、どの円にも入らなくなるまで回す。出した節があれば true。
 // give [a, b] があれば、出した先を自由な場所 F から a px までは そのまま・その先はだんだん詰めて b px を超えない所にする(節は円の中に残る = 後で、その円の効きを下げる)
-function collide(R, C, radius, G, F, give) {
-  const X = R.x, Y = R.y;
+function collide(R, C, G, F, give) {
+  const X = R.x, Y = R.y, rad = R.rad;
   let hit = false;
   for (let pass = 0; pass < 12; pass++) {
     let any = false;
@@ -99,7 +135,7 @@ function collide(R, C, radius, G, F, give) {
       const w = R.w[i];
       if (w <= 0) continue;
       for (let c = 0; c < C.length; c += 4) {
-        const re = (C[c + 2] + radius) * w * C[c + 3] * G[c >> 2];
+        const re = (C[c + 2] + rad[i]) * w * C[c + 3] * G[c >> 2];
         if (re <= 0) continue;
         let ux = X[i] - C[c], uy = Y[i] - C[c + 1];
         const d = Math.hypot(ux, uy);
@@ -127,7 +163,7 @@ function collide(R, C, radius, G, F, give) {
 }
 
 // ひもの形を整える(1 回分): こし → 隣の節との間が伸びた所を引き寄せる(根元は固定。ぴんと張ったひもがまっすぐになる)→ 折れすぎを戻す。
-// fold = cos(折れ角の上限 ÷ 2)(0 = 見ない): 隣り合う 2 つの間が上限より深く折れた所だけ、1 つ飛ばしの節を押し広げる
+// fold = cos(折れ角の上限 ÷ 2)(0 = 見ない): 隣り合う 2 つの間が上限より深く折れた所だけ、1 つ飛ばしの節を押し広げる(自由な形が、もともと上限より深く折れている所は、その形まで)
 function lengths(R, fold, F, bend) {
   const X = R.x, Y = R.y, M = R.M;
   // こし(bend): 続く 3 つの節の曲がり具合(真ん中の節が、両隣の真ん中からどれだけ外れているか)を、自由な形と同じに寄せる。押された所だけがへこまず、上下の節もなだらかについて来る
@@ -145,7 +181,8 @@ function lengths(R, fold, F, bend) {
     if (i === 1) { X[i] -= ex * k; Y[i] -= ey * k; } else { X[i - 1] += ex * k * 0.5; Y[i - 1] += ey * k * 0.5; X[i] -= ex * k * 0.5; Y[i] -= ey * k * 0.5; }
   }
   if (fold > 0) for (let i = 2; i <= M; i++) {
-    const ex = X[i] - X[i - 2], ey = Y[i] - Y[i - 2], l = Math.hypot(ex, ey), l0 = (R.len[i] + R.len[i - 1]) * fold;
+    // 上限は、自由な形の折れより深くしない(毛先のカールなど、絵の真ん中の線がもともと深く折れている所を、押し広げない)
+    const ex = X[i] - X[i - 2], ey = Y[i] - Y[i - 2], l = Math.hypot(ex, ey), l0 = Math.min((R.len[i] + R.len[i - 1]) * fold, Math.hypot(F[2 * i] - F[2 * i - 4], F[2 * i + 1] - F[2 * i - 3]));
     if (l >= l0 || l < 1e-9) continue;
     const k = (l - l0) / l;
     if (i === 2) { X[i] -= ex * k; Y[i] -= ey * k; } else { X[i - 2] += ex * k * 0.5; Y[i - 2] += ey * k * 0.5; X[i] -= ex * k * 0.5; Y[i] -= ey * k * 0.5; }
@@ -180,10 +217,11 @@ export function stepRope(R, dt, F0, F1, C0, C1, o, work) {
   if (!(dt > 0)) return false;
   // 刻み: h 秒以下。円がいちばん小さい円の半径 × move より大きく動く時は、さらに割る
   let n = Math.max(1, Math.ceil(dt / opt.h - 1e-9)), far = 0, rmin = Infinity;
+  const thin = radii(R, opt.radius);          // いちばん細い節の太さ(刻みは、いちばん小さい「円 + 節」に合わせる)
   for (let c = 0; c < nc; c += 4) {
     if (C0[c + 3] <= 0 && C1[c + 3] <= 0) continue;
     far = Math.max(far, Math.hypot(C1[c] - C0[c], C1[c + 1] - C0[c + 1]));
-    rmin = Math.min(rmin, Math.max(C0[c + 2], C1[c + 2]) + opt.radius);
+    rmin = Math.min(rmin, Math.max(C0[c + 2], C1[c + 2]) + thin);
   }
   if (!R.live && rmin === Infinity) return false;          // 円が無く、ずれも無い: 何もしない
   if (rmin < Infinity && rmin > 0) n = Math.max(n, Math.ceil(far / (opt.move * rmin) - 1e-9));
@@ -203,7 +241,7 @@ export function stepRope(R, dt, F0, F1, C0, C1, o, work) {
       if (G[c >> 2] >= 1) continue;
       let clear = true;
       if (C[c + 3] > 0) for (let i = 1; i <= M && clear; i++) {
-        const re = (C[c + 2] + opt.radius) * R.w[i] * C[c + 3];
+        const re = (C[c + 2] + R.rad[i]) * R.w[i] * C[c + 3];
         if (re > 0 && Math.hypot(F[2 * i] + dx[i] - C[c], F[2 * i + 1] + dy[i] - C[c + 1]) < re - 1e-9) clear = false;
       }
       if (clear) G[c >> 2] = 1;
@@ -213,7 +251,7 @@ export function stepRope(R, dt, F0, F1, C0, C1, o, work) {
     if (!R.live) {
       // まだ何にも触れていない: 自由な場所の節が(効いている)円に入った時だけ、動かし始める(それまで D には触らない)
       let hit = false;
-      for (let i = 1; i <= M && !hit; i++) if (R.w[i] > 0 && depthAt(F[2 * i], F[2 * i + 1], R.w[i], C, opt.radius, G, 0) > 0) hit = true;
+      for (let i = 1; i <= M && !hit; i++) if (R.w[i] > 0 && depthAt(F[2 * i], F[2 * i + 1], R.w[i], C, R.rad[i], G, 0) > 0) hit = true;
       if (!hit) continue;
       R.live = true;
     }
@@ -226,9 +264,9 @@ export function stepRope(R, dt, F0, F1, C0, C1, o, work) {
     X[0] = F[0]; Y[0] = F[1];
     // 長さ → 当たり をくり返す。最後は当たり(節は円の中に残らない)
     let hit = false;
-    for (let it = 0; it < opt.iters; it++) { lengths(R, fold, F, opt.bend); if (collide(R, C, opt.radius, G, F, give)) hit = true; }
+    for (let it = 0; it < opt.iters; it++) { lengths(R, fold, F, opt.bend); if (collide(R, C, G, F, give)) hit = true; }
     // 仕上げ: 通り道の上で長さをそろえてから、もう一度当たり(slides 回)
-    for (let it = 0; it < opt.slides; it++) { slide(R); if (collide(R, C, opt.radius, G, F, give)) hit = true; }
+    for (let it = 0; it < opt.slides; it++) { slide(R); if (collide(R, C, G, F, give)) hit = true; }
     if (hit) touched = true;
     // 上限: どの節も、自由な場所から give[1] より遠くへ行かない(円に押されていない節も、隣に引かれて出る事がある)
     if (give) for (let i = 1; i <= M; i++) {
@@ -241,11 +279,22 @@ export function stepRope(R, dt, F0, F1, C0, C1, o, work) {
       for (let i = 1; i <= M; i++) m = Math.max(m, Math.hypot(X[i] - F[2 * i] - ox[i], Y[i] - F[2 * i + 1] - oy[i]));
       if (m > far1) { const q = far1 / m; for (let i = 1; i <= M; i++) { X[i] = F[2 * i] + ox[i] + (X[i] - F[2 * i] - ox[i]) * q; Y[i] = F[2 * i + 1] + oy[i] + (Y[i] - F[2 * i + 1] - oy[i]) * q; } }
     }
+    // ひもが円をまたいで裂けた時は、その円が ひもを放す: 節が円の両側に分かれて寄り、間の 1 区間だけが元の長さの stretch 倍より伸びて、円(半径 + ひもの太さ)の中を 2px より深く通っている
+    // (節はどれも円の外なのに、節の間の絵が円の中を通る = 腕を貫通して見える。どちらの側へも回り込めないので、押し続けても直らない)。効きを hold のすぐ下にして、放し始める
+    if (opt.stretch > 0) for (let i = 1; i <= M; i++) {
+      const ax = X[i - 1], ay = Y[i - 1], ex = X[i] - ax, ey = Y[i] - ay, l2 = ex * ex + ey * ey;
+      if (l2 <= R.len[i] * R.len[i] * opt.stretch * opt.stretch || R.w[i] <= 0) continue;
+      for (let c = 0; c < nc; c += 4) {
+        if (C[c + 3] <= 0 || G[c >> 2] < opt.hold) continue;
+        const u = Math.min(1, Math.max(0, ((C[c] - ax) * ex + (C[c + 1] - ay) * ey) / l2));
+        if (Math.hypot(ax + ex * u - C[c], ay + ey * u - C[c + 1]) < (C[c + 2] + Math.max(0, Math.min(R.rad[i - 1], R.rad[i]))) * R.w[i] * C[c + 3] * G[c >> 2] - 2) G[c >> 2] = opt.hold - 1e-3;
+      }
+    }
     // 上限のせいで円の中に残った節がある円は、節が縁に来る所まで効きを下げる(その分だけ、円が ひもの手前を通る)
     for (let c = 0; c < nc; c += 4) {
       if (C[c + 3] <= 0 || G[c >> 2] <= 0) continue;
       for (let i = 1; i <= M; i++) {
-        const re = (C[c + 2] + opt.radius) * R.w[i] * C[c + 3];
+        const re = (C[c + 2] + R.rad[i]) * R.w[i] * C[c + 3];
         if (re <= 0) continue;
         const d = Math.hypot(X[i] - C[c], Y[i] - C[c + 1]);
         if (d < re * G[c >> 2] - 1e-6) G[c >> 2] = d / re;

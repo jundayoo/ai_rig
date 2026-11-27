@@ -8,7 +8,7 @@ import { GesturePlayer, follow } from './gestures.js';
 import { frameMix, frameQuad, fillQuad, shapeName } from './hand3d.js';
 import { Human } from './human.js';
 import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt, breathForm } from './deformers.js';
-import { ROPE_DEFAULTS, makeRope, resetRope, stepRope, ropeDepth } from './rope.js';
+import { ROPE_DEFAULTS, makeRope, resetRope, stepRope, ropeDepth, ropeRadii } from './rope.js';
 
 const EYE_MAX = 1.5;
 export const PARAMS = {
@@ -886,9 +886,13 @@ export class Puppet {
       // 戻りのばね(hz・damping)は、書いていなければ元のばねの値。ほかは rope.js の既定(ROPE_DEFAULTS)を、書いた物だけ上書き
       const opt = { ...ROPE_DEFAULTS, hz: c.hz, damping: c.damping };
       for (const k in ROPE_DEFAULTS) if (g[k] !== undefined) opt[k] = g[k];
+      // 太さ(radius): 数 1 つ・節ごとの並び・[[y, 半径], …] の表・{ ばねの名前: そのどれか } を、節ごとの並びに直す(rope.js の ropeRadii。房の絵の幅に合わせる。測る道具は tools/kf_ropefit.py)
+      // 節ごとの太さの時(rad0 = 元の絵での太さ)は、毎コマ、今の姿の絵の幅に合わせ直す(_ropeFree。首を振ると、向いた側の房の絵は 1〜3 割 幅が変わる)。数 1 つの時は、今までどおり その数のまま
+      const rad0 = ropeRadii(g.radius ?? ROPE_DEFAULTS.radius, py, name);
+      opt.radius = typeof rad0 === 'number' ? rad0 : Float64Array.from(rad0);
       // rootFreeY [y0, y1](画面の高さ): 当たらない所を、ひもごとの根元からの長さ(rootFree)に直す。根元の高さ(rootY)が違う ひもでも、同じ高さから当たり始める
       if (g.rootFreeY) opt.rootFree = [g.rootFreeY[0] - c.rootY, g.rootFreeY[1] - c.rootY];
-      s.rope = { R: makeRope(M), px, py, opt, F0: new Float64Array(2 * M + 2), F1: new Float64Array(2 * M + 2), ox: new Float64Array(M + 1), oy: new Float64Array(M + 1), jump: 0, has: false, work: {} };
+      s.rope = { R: makeRope(M), px, py, opt, rad0: typeof rad0 === 'number' ? null : rad0, F0: new Float64Array(2 * M + 2), F1: new Float64Array(2 * M + 2), ox: new Float64Array(M + 1), oy: new Float64Array(M + 1), jump: 0, has: false, work: {} };
       list.push({ name, s, L });
     }
     for (const col of RC.colliders || []) {
@@ -928,13 +932,22 @@ export class Puppet {
     return on;
   }
   // ひもの節の自由な場所(_deformLayer が頂点を動かすのと同じ計算)。F に [x0, y0, x1, y1, …]
+  // 節ごとの太さの時は、今の姿での太さも出す(rp.opt.radius): 節の左右に 元の太さ だけ離れた 2 点(= 元の絵の房の端)を同じ計算で動かし、節から遠い方までの距離。
+  // 揺れ・ひものずれ・ふわふわは、同じ高さの点を同じだけ動かすので、幅は _deformPoint の分だけで変わる
   _ropeFree(e, S, F) {
-    const rp = e.s.rope, c = e.L.cfg, t = this._rt || (this._rt = [0, 0]), fl = this.rig.fluff && this.rig.fluff[e.L.name] && this._fluff;
+    const rp = e.s.rope, c = e.L.cfg, t = this._rt || (this._rt = [0, 0]), fl = this.rig.fluff && this.rig.fluff[e.L.name] && this._fluff, r0 = rp.rad0;
     for (let i = 0; i < rp.px.length; i++) {
       const x = rp.px[i], y = rp.py[i];
       this._deformPoint(x, y, c, S, t);
-      F[2 * i] = t[0] + this._swing(e.s, y); F[2 * i + 1] = t[1];
+      const nx = t[0], ny = t[1];
+      F[2 * i] = nx + this._swing(e.s, y); F[2 * i + 1] = ny;
       if (fl) { const d = this._fluffAt(e.L.name, x, y, this._fo || (this._fo = [0, 0])); F[2 * i] += d[0]; F[2 * i + 1] += d[1]; }
+      if (r0 && r0[i] > 0) {
+        this._deformPoint(x - r0[i], y, c, S, t);
+        const a = Math.hypot(t[0] - nx, t[1] - ny);
+        this._deformPoint(x + r0[i], y, c, S, t);
+        rp.opt.radius[i] = Math.max(a, Math.hypot(t[0] - nx, t[1] - ny));
+      }
     }
   }
   // ひもを dt 秒進める(update の最後。揺れの出力が決まった後)
