@@ -124,6 +124,18 @@ export function fanWeight(dx, dy, J, th, s) {
 //   肩より付け根側は回らない = 袖の付け根は胴にくっついたまま。肘より先は固い前腕と同じ所へ行く = 手とつながる
 // 'upper' / 'fore' = 固い部品として回す(手・点検・古い形のため)
 export function armPoint(x, y, seg, J, ang, out) {
+  // 'patch' = 前腕に貼る絵(手前へ伸びる袖など、その姿専用に描いた前腕の絵。rig.json の layers の arm { seg: 'patch' }。絵は source/hands3d/make_clapsleeve.py):
+  //   下ろした姿の 肘 → 手首 の軸に対する位置(軸に沿って何割か・軸から直角に何 px か)を保って、今の 肘 → 手首 の軸へ写す。軸に沿っては前腕の見えている長さに合わせて伸び縮みし、直角の向きは変えない。
+  //   袖の形の変形(shapeWarp)・肩と肘のしなり はかけない = 絵は肘と手首の 2 点にだけ付いて行く
+  if (seg === 'patch') {
+    const a0 = { shoulder: ang.shoulder, elbow: ang.elbow, wrist: 0, short: ang.short, lift: ang.lift };
+    const w = armPoint(J.wrist[0], J.wrist[1], 'hand', J, a0, [0, 0]), e = armPoint(J.elbow[0], J.elbow[1], 'limb', J, a0, [0, 0]);
+    const ax = J.wrist[0] - J.elbow[0], ay = J.wrist[1] - J.elbow[1], al = Math.hypot(ax, ay), px = x - J.elbow[0], py = y - J.elbow[1];
+    const t = (px * ax + py * ay) / (al * al), n = (px * -ay + py * ax) / al;
+    const bx = w[0] - e[0], by = w[1] - e[1], bl = Math.hypot(bx, by) || 1;
+    out[0] = e[0] + t * bx + n * -by / bl; out[1] = e[1] + t * by + n * bx / bl;
+    return out;
+  }
   // 画面の座標は y が下向き = rot の + は見た目で時計回り。右腕は +、左腕は −
   // 下ろした姿の座標のまま 手首 → 肘 → 肩 の順に回す(先の関節から回すと、親の回転に子がついて行く)
   const s = J.side === 'l' ? -1 : 1, p = [x, y];

@@ -1,0 +1,52 @@
+{
+ "hand_rest_r": {
+  "hand": {
+   "thumb": 0.45,
+   "index": 0.05,
+   "middle": 0.2,
+   "ring": 0.3,
+   "pinky": 0.36,
+   "rotX": 0.68,
+   "rotZ": 0.0,
+   "pitch": 0.0,
+   "spread": 0.2,
+   "thumbIn": 1.3,
+   "wristFlex": -18.0
+  },
+  "how": "絵を見て手で決めた。輪郭だけで合わせると別の姿(甲を正面に向けて親指が隠れる)に落ち、見本と同じ構図(指を右へ巻く)にすると見本の枠からはみ出す",
+  "compare_from_row": 34
+ },
+ "hand_cover_r": {
+  "hand": {
+   "thumb": 0.25,
+   "index": 0.1,
+   "middle": 0.1,
+   "ring": 0.12,
+   "pinky": 0.16,
+   "rotX": 1.03,
+   "rotZ": 10.0,
+   "pitch": -15.0,
+   "spread": 0.0,
+   "thumbIn": 0.5
+  },
+  "how": "絵を見て手で決めた(輪郭だけで合わせると、手を回しすぎて指が重なり 2〜3 本に見える姿に落ちた)",
+  "compare_from_row": 0
+ },
+ "hand_fist_r": {
+  "hand": {
+   "thumb": 1.0,
+   "index": 0.92,
+   "middle": 0.92,
+   "ring": 0.938,
+   "pinky": 1.0,
+   "rotX": 1.093,
+   "rotZ": 10.0,
+   "pitch": -35.436,
+   "spread": 0.0,
+   "thumbIn": 0.0
+  },
+  "iou_silhouette": 0.8844,
+  "compare_from_row": 0,
+  "how": "fit_hand.py で輪郭に合わせた"
+ }
+}

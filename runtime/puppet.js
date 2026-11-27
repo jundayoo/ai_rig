@@ -5,6 +5,7 @@
 // - puppet.update(dt) は同じ dt の列なら同じ結果(乱数は種つき)
 import { armPoint, handAlpha, webShift } from './arms.js';
 import { GesturePlayer, follow } from './gestures.js';
+import { frameMix, frameQuad, fillQuad, shapeName } from './hand3d.js';
 import { Human } from './human.js';
 import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt, breathForm } from './deformers.js';
 import { ROPE_DEFAULTS, makeRope, resetRope, stepRope, ropeDepth } from './rope.js';
@@ -35,8 +36,11 @@ export const PARAMS = {
   irisSwirl:{ min: 0, max: 1, def: 0 },
   irisPulse:{ min: 0, max: 1, def: 0 },
   // 腕(rig.json の arms。F39): 関節の角度(度。+ = 体の外へ上げる向き)と、手の差し替え hand(0 = 下ろした手・+1 = 開いた手・−1 = ピース)、前腕の縮み short(0〜0.8。前腕が手前へ向いて短く見える分)
-  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -182, max: 260, def: 0 }, armR_wrist: { min: -60, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 },
-  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -182, max: 260, def: 0 }, armL_wrist: { min: -60, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 },
+  armR_shoulder: { min: -60, max: 180, def: 0 }, armR_elbow: { min: -182, max: 260, def: 0 }, armR_wrist: { min: -90, max: 180, def: 0 }, armR_hand: { min: -1, max: 1, def: 0 }, armR_short: { min: 0, max: 0.8, def: 0 }, armR_lift: { min: 0, max: 0.6, def: 0 }, armR_cover: { min: 0, max: 9, def: 0 }, armR_front: { min: 0, max: 9, def: 0 }, armR_h3d: { min: 0, max: 9, def: 0 }, armR_palm: { min: -2, max: 2, def: 0 }, armR_hsize: { min: -0.5, max: 1, def: 0 }, armR_sleeve: { min: 0, max: 1, def: 0 }, armR_hlen: { min: -1, max: 0.5, def: 0 },
+  armL_shoulder: { min: -60, max: 180, def: 0 }, armL_elbow: { min: -182, max: 260, def: 0 }, armL_wrist: { min: -90, max: 180, def: 0 }, armL_hand: { min: -1, max: 1, def: 0 }, armL_short: { min: 0, max: 0.8, def: 0 }, armL_lift: { min: 0, max: 0.6, def: 0 }, armL_cover: { min: 0, max: 9, def: 0 }, armL_front: { min: 0, max: 9, def: 0 }, armL_h3d: { min: 0, max: 9, def: 0 }, armL_palm: { min: -2, max: 2, def: 0 }, armL_hsize: { min: -0.5, max: 1, def: 0 }, armL_sleeve: { min: 0, max: 1, def: 0 }, armL_hlen: { min: -1, max: 0.5, def: 0 },
+  // hlen = 3D の手の長さ(手首 → 指先の向き)だけに足す割合(−0.7 = 3 割の長さ。手がこちらを向いて短く見える分。幅は変えない)
+  // sleeve = 前腕の袖を、その姿専用の絵(layers の arm.swap = true。seg 'patch')に差し替える割合 0〜1。0 → 0.5 で専用の絵が今の袖の上に出て、0.5 → 1 で今の前腕の袖(arm_ で始まる、上腕以外の層と手首の袖口)が消える
+  // 3D の手(rig.json の hand3d。runtime/hand3d.js): h3d = 0 今までの 2D の手 / n = hand3d.shapes の n 番目の指の形。palm = 手のひらの向き(0 = 手のひら正面・±0.5 = 真横・±1 = 手の甲。− = 小指の側がこちらへ来る回り方 = 拍手の向き)。hsize = 3D の手の大きさに足す割合(0 = 今の手の絵と同じ・0.2 = 1.2 倍。手首の切り口を中心に。手をこちらへ出した姿 = 手が大きく見える)
 };
 
 const ZERO2 = [0, 0];
@@ -239,6 +243,16 @@ function loadImage(url) {
   });
 }
 
+// 3D の手の絵と情報を読む(rig.json の "hand3d": { file: "hand3d/hand3d.json", … }。無いキャラは null = 今までどおり 2D の手だけ)。Puppet の opts.hand3d に渡す(道具 kf_cdp.py も同じ物を呼ぶ)
+export async function loadHand3d(base, rig) {
+  const H = rig.hand3d;
+  if (!H || !H.file || H.on === false) return null;
+  const dir = H.file.replace(/[^/]*$/, ''), meta = await fetch(base + H.file).then((r) => r.json());
+  const names = H.shapes.filter((n) => meta.shapes[n]);
+  const imgs = await Promise.all(names.map((n) => loadImage(base + dir + meta.shapes[n].file)));
+  return { meta, images: Object.fromEntries(names.map((n, i) => [n, imgs[i]])) };
+}
+
 export async function loadPuppet(canvas, opts = {}) {
   const base = opts.modelBase || 'models/ai/';
   const [model, rig] = await Promise.all([
@@ -250,6 +264,8 @@ export async function loadPuppet(canvas, opts = {}) {
   // 体のデフォーマ(rig.json の "bodyWarp": "body.json"。道具 tools/kf_body.py が書く)
   if (typeof rig.bodyWarp === 'string') rig.bodyWarp = await fetch(base + rig.bodyWarp).then((r) => r.json());
   const images = await Promise.all(model.layers.map((l) => loadImage(base + l.file)));
+  const hand3d = await loadHand3d(base, rig);
+  if (hand3d) opts = { ...opts, hand3d };
   return new Puppet(canvas, model, rig, images, opts);
 }
 
@@ -270,6 +286,7 @@ export class Puppet {
     if (!gl) throw new Error('WebGL が使えません');
     this.gl = gl;
     this._initGL();
+    this._h3dSrc = opts.hand3d || null;
     this._buildLayers(images);
     this._buildStickers(images);
     this._buildKf();
@@ -698,6 +715,7 @@ export class Puppet {
     // 身振りが使う関節に、手で入れた値(set・スライダー)が残っていたら外して、今の値から身振りへつなぐ(残したままだと、その関節だけ身振りが効かない)
     const G = this.rig.gestures?.[name];
     if (G) for (const [, v] of G.keys) for (const k in v) if (k in this.manual) { this.gest.vals[k] = this.manual[k]; delete this.manual[k]; }
+    if (G && G.vowel && this.rig.visemes) this.setVowel(G.vowel);          // 型に mouthOpen のキーがある時の、口の形(拍手 = 口を開けた笑顔)
     return this.gest.play(name);
   }
   get gestureName() { return this.gest.name; }
@@ -1050,7 +1068,7 @@ export class Puppet {
       L.underAlpha = 0;
     }
     for (const d of this.order) if (d.under) d.L.underAlpha = Math.max(d.L.underAlpha, this._underAlpha(d.under, S));
-    for (const L of this.layers) if (L.alpha > 0 || L.underAlpha > 0) this._deformLayer(L, S);
+    for (const L of this.layers) if ((L.alpha > 0 || L.underAlpha > 0) && !L.hand3d) this._deformLayer(L, S);          // 3D の手は描く時に、絵の四角ごとに形を作る(_drawHand3d)
 
     // 腕を顔の前へ(rig.json の armFx.frontAfter = レイヤーの名前か、その並び。F66): armR_front / armL_front が n(1 以上)の間、その側の手と前腕側の袖を、
     // いつもの場所(首と顔の後ろ)ではなく frontAfter の n 番目のレイヤーのすぐ上で描く(1 = 顔の前・前髪の後ろ、2 = 前髪の前 など。上腕側の袖は胴の後ろのまま)。
@@ -1081,7 +1099,7 @@ export class Puppet {
       this._ramp = null;
     };
     // 手 → 袖 の順。ただし arm.over の手(袖に手を入れた袖先の絵 = 前腕の袖口を覆う物)は、袖の後 = 袖の上に描く(袖口が 2 つ見えないように。じゅん「袖が2個ある」)
-    const lateRank = (L) => (L.cfg.arm.seg !== 'hand' ? (L.cfg.arm.over ? 2 : 1) : L.cfg.arm.over ? 3 : 0);      // 手 → 袖 → 袖口を隠す布(袖と同じ動き)→ 袖先の手
+    const lateRank = (L) => (L.cfg.arm.back ? -1 : L.cfg.arm.seg !== 'hand' ? (L.cfg.arm.over ? 2 : 1) : L.cfg.arm.over ? 3 : 0);          // arm.back = 手より先(袖口の奥。拍手の袖の絵)      // 手 → 袖 → 袖口を隠す布(袖と同じ動き)→ 袖先の手
     for (const k in late) late[k].sort((p, q) => lateRank(p) - lateRank(q) || (p.cfg.arm.z || 0) - (q.cfg.arm.z || 0));          // arm.z = 同じ種類の中の順番(大きい物が上)
     // いつもの場所でも 手 → 袖 の順に描く: 顔の前で使う手の絵は並びの後ろの方にあるので、そのままだと前腕の袖の上に描かれる(手前へ切り替わる前の 1 コマだけ、手首が袖口の上に乗っていた。tools/kf_layers.py で見つけた)。
     // 前腕の袖より後ろに並んでいる手は、その側の前腕の袖の直前に描く
@@ -1247,6 +1265,7 @@ export class Puppet {
         bIdx: mk(idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER), alpha: 1, underAlpha: 0,
       };
     });
+    this._buildHand3d();
     // 描く順。underlays は指定のレイヤーの直後に差分をもう一度(下敷きとして)描く
     const byName = this.byName = Object.fromEntries(this.layers.map((L) => [L.name, L]));
     // 黒目が 虹彩・瞳孔・ハイライト の層に分かれているか(rig.json の layers の irisPart)
@@ -1257,6 +1276,74 @@ export class Puppet {
       for (const u of this.rig.underlays || []) {
         if (u.after === L.name && byName[u.layer]) this.order.push({ L: byName[u.layer], under: u });
       }
+    }
+  }
+
+  // 3D の手(rig.json の hand3d。runtime/hand3d.js): 側ごとに 1 つ、並びの最後にレイヤー hand3d-r / hand3d-l を足す(model.json には書かない。絵 = 指の形ごとのアトラス)。
+  // 手の絵と同じ扱い(layers の arm { seg: 'hand', hand: '3d' } = 手首で回る・袖より先に描く・顔の前へ出す時は armR_front で手前へ)。毎コマ、向きに合う絵の四角へ頂点と絵の座標を書き直す
+  _buildHand3d() {
+    const H = this.rig.hand3d, src = this._h3dSrc;
+    this.h3d = null;
+    if (!H || !src || !this.rig.arms) return;
+    const gl = this.gl, N = 2, nv = (N + 1) * (N + 1);
+    // 絵(指の形ごとのアトラス。1 枚 2000 × 2300 ほど)は、その形を初めて描く時に GPU へ送る(3D の手を使わないパペット = 道具が作る画面に出さないパペットの大半、で場所を取らない)
+    const tex = {}, texOf = (n) => {
+      if (tex[n] !== undefined) return tex[n];
+      const img = src.images[n];
+      if (!img) return (tex[n] = null);
+      const t = tex[n] = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    };
+    const idx = new Uint16Array(N * N * 6);
+    for (let j = 0, q = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; idx.set([a, b, c, b, d, c], q); q += 6; }
+    const mk = (data, usage, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, usage); return b; };
+    this.h3d = { cfg: H, meta: src.meta, texOf, has: (n) => !!src.images[n], N, layers: {} };
+    for (const sd of ['r', 'l']) {
+      if (!H.wrist || !H.wrist[sd] || !this.rig.arms[sd]) continue;
+      const name = 'hand3d-' + sd, rest = new Float32Array(nv * 2), pos = new Float32Array(nv * 2), uv = new Float32Array(nv * 2);
+      const cfg = this._roleCfg(this.rig.layers[name] || { role: 'body', arm: { side: sd, seg: 'hand', hand: '3d' } });
+      const w = H.wrist[sd], L = {
+        name, meta: { name, x: w[0] - 1, y: w[1] - 1, w: 2, h: 2, visible: true, opacity: 1 }, cfg, tex: null, rest, pos, uv, nIdx: idx.length, fades: [],
+        bPos: mk(pos, gl.DYNAMIC_DRAW), bRest: mk(rest, gl.DYNAMIC_DRAW), bUV: mk(uv, gl.DYNAMIC_DRAW), bIdx: mk(idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER), alpha: 0, underAlpha: 0, hand3d: sd,
+      };
+      this.layers.push(L); this.h3d.layers[sd] = L;
+    }
+  }
+
+  // 今の値から、その側の 3D の手に描く絵(1 枚か、混ぜる 2 枚)を決める。返す値 = { shape, S(アトラスの情報), mix: [[絵の番号, 濃さ], …] }。3D の手を出していなければ null
+  hand3dState(sd, v = this.values) {
+    const K = this.h3d;
+    if (!K || !K.layers[sd]) return null;
+    const P = sd === 'r' ? 'armR_' : 'armL_', shape = shapeName(K.cfg, v[P + 'h3d']), S = shape && K.meta.shapes[shape];
+    if (!S || !K.has(shape)) return null;
+    return { shape, S, mix: frameMix(S.frames, v[P + 'palm'] || 0, K.cfg.blend === undefined ? [0.25, 0.75] : K.cfg.blend) };
+  }
+
+  // 3D の手を描く: 絵を 1 枚ずつ(混ぜる時は 2 枚。1 枚目は全部の濃さ・2 枚目をその上に重ねる)、その絵の四角に頂点を置き直して、手の絵と同じ変形(手首 → 肘 → 肩 → 体)をかけて描く
+  _drawHand3d(L, S, alpha) {
+    const K = this.h3d, st = this.hand3dState(L.hand3d, S.v);
+    if (!st) return;
+    const gl = this.gl;
+    L.tex = K.texOf(st.shape);
+    if (!L.tex) return;
+    for (const [fi, a] of st.mix) {
+      const Q = frameQuad(st.S.frames[fi], K.meta.scale / (1 + (S.v[L.hand3d === 'r' ? 'armR_hsize' : 'armL_hsize'] || 0)), st.S.size, K.cfg.wrist[L.hand3d], L.hand3d);
+      const hl = 1 + (S.v[L.hand3d === 'r' ? 'armR_hlen' : 'armL_hlen'] || 0), wy = K.cfg.wrist[L.hand3d][1];
+      if (hl !== 1) { Q.y0 = wy + (Q.y0 - wy) * hl; Q.y1 = wy + (Q.y1 - wy) * hl; }
+      fillQuad(Q, K.N, L.rest, L.uv);
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.bRest); gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.rest);
+      gl.bindBuffer(gl.ARRAY_BUFFER, L.bUV); gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.uv);
+      this._deformLayer(L, S);
+      this._drawGeo(L, S, alpha * a);
     }
   }
 
@@ -2492,8 +2579,21 @@ export class Puppet {
     // 混ぜずに切り替える(混ぜると手が半透明に二重に見える)
     if (c.arm && (c.arm.seg === 'hand' || c.arm.hand)) {      // 手の絵と、その手と一緒に出す袖の部品(袖口を隠す布 = seg sleeve + hand)
       const cv = Math.round(v[c.arm.side === 'r' ? 'armR_cover' : 'armL_cover'] || 0), h = c.arm.hand;
+      // 3D の手(rig.json の hand3d): armR_h3d / armL_h3d が 1 以上の間は、その側の 2D の手の絵を全部消して、3D の手だけ出す(hand3d が無いキャラは今までどおり)
+      const h3 = this.h3d && this.h3d.layers[c.arm.side] ? shapeName(this.h3d.cfg, v[c.arm.side === 'r' ? 'armR_h3d' : 'armL_h3d']) : null;
+      if (h === '3d') return h3 ? a : 0;
+      // 手首の袖口(arm.hand 'wcuff'。絵は source/hands3d/make_wristcuff.py): 3D の手を出していて、手首を曲げている間だけ出す(arm.wristFade [a0, a1] 度で 0 → 全部)。手と一緒に手首で回る袖口の帯 =
+      // 前腕がこちらを向いて、手が袖口から上へ出る姿(拍手)で、手が袖口の横から出て見えないように覆う。手首が 0 の姿では、前腕の袖の袖口とぴったり重なる(= 出していなくても同じ絵)
+      if (h === 'wcuff') { const wf = c.arm.wristFade || [12, 30]; return h3 ? a * smooth(wf[0], wf[1], Math.abs(v[c.arm.side === 'r' ? 'armR_wrist' : 'armL_wrist'] || 0)) * (1 - smooth(0.5, 1, v[c.arm.side === 'r' ? 'armR_sleeve' : 'armL_sleeve'] || 0)) : 0; }
+      if (h3) return 0;
       if (h === 'rest' || h === 'open' || h === 'peace') a *= cv ? 0 : handAlpha(v[c.arm.side === 'r' ? 'armR_hand' : 'armL_hand'], h);
       else a *= cv && ((this.rig.armFx && this.rig.armFx.hands) || ['cover'])[cv - 1] === h ? 1 : 0;
+    }
+    // 前腕の袖の差し替え(armR_sleeve / armL_sleeve。拍手 = 手前へ伸びる袖の絵): 専用の絵(arm.swap)は 0 → 0.5 で出る・今の前腕の袖の層は 0.5 → 1 で消える(重ねてから消す = 途中で後ろが透けない)
+    if (c.arm) {
+      const sw = v[c.arm.side === 'r' ? 'armR_sleeve' : 'armL_sleeve'] || 0;
+      if (c.arm.swap) a *= smooth(0, 0.5, sw);
+      else if (sw > 0 && L.name.startsWith('arm_') && !L.name.startsWith('arm_upper')) a *= 1 - smooth(0.5, 1, sw);
     }
     // 前腕の縁取り(F39): 肘を曲げた時だけ出す(下ろした姿では 0)
     if (c.arm && c.arm.rim) a *= smooth(c.arm.rim[0], c.arm.rim[1], Math.abs(v[c.arm.side === 'r' ? 'armR_elbow' : 'armL_elbow']));
@@ -2529,6 +2629,10 @@ export class Puppet {
   }
 
   _draw(L, S, alpha = L.alpha) {
+    if (L.hand3d) this._drawHand3d(L, S, alpha); else this._drawGeo(L, S, alpha);
+  }
+
+  _drawGeo(L, S, alpha = L.alpha) {
     const gl = this.gl, a = this.a, v = S.v;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);

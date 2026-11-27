@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai_rig 身振りの収録(試作)</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg: #e6e6e6; --panel: #ffffffee; --ink: #222; --sub: #666; --accent: #1d8cf0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Hiragino Sans", sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+  #main { flex: 1; display: flex; min-height: 0; }
+  .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 8px; gap: 6px; }
+  .tag { font-size: 18px; font-weight: 700; background: #222; color: #fff; padding: 3px 14px; border-radius: 999px; }
+  .box { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+  #inBox { position: relative; background: #202428; border-radius: 8px; overflow: hidden; }
+  #inBox video, #inBox canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  body.hideVideo #inBox video { visibility: hidden; }
+  canvas { display: block; }
+  #bar { background: var(--panel); border-top: 1px solid #0001; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select, input[type=text] { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid #0002; background: #fff; }
+  button { cursor: pointer; }
+  button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.rec.on { background: #e5342b; border-color: #e5342b; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  label { color: var(--sub); display: inline-flex; align-items: center; gap: 4px; }
+  #status { color: var(--sub); flex-basis: 100%; }
+  #json { flex-basis: 100%; height: 84px; font: 11px/1.3 ui-monospace, Menlo, monospace; border: 1px solid #0002; border-radius: 6px; padding: 6px; resize: vertical; }
+  body.bare #bar { display: none; }
+</style>
+</head>
+<body>
+<div id="main">
+  <div class="pane"><div class="tag" id="tagL">入力(骨)</div><div class="box"><div id="inBox"><video id="video" playsinline muted></video><canvas id="bones"></canvas></div></div></div>
+  <div class="pane"><div class="tag" id="tagR">あい</div><div class="box" id="stage"><canvas id="c"></canvas></div></div>
+</div>
+<div id="bar">
+  <button id="cam">カメラ</button>
+  <button id="file">動画ファイル</button>
+  <input id="fileInput" type="file" accept="video/*" hidden>
+  <label title="自撮りのように左右が裏返った映像の時に入れる(左右の腕を入れ替えて読む)"><input id="mirrored" type="checkbox">鏡の映像</label>
+  <label title="人の映像を隠して、骨の線だけにする"><input id="hide" type="checkbox">映像を隠す</label>
+  <label>腕 <select id="arms"><option value="r">右腕(画面の左)</option><option value="l">左腕</option><option value="rl">両腕</option></select></label>
+  <label title="拾った角度を、そのままあいの腕に入れる"><input id="live" type="checkbox" checked>ライブ</label>
+  <button id="rec" class="rec" disabled>収録開始</button>
+  <label>名前 <input id="name" type="text" value="rec" size="10"></label>
+  <button id="play" disabled>再生</button>
+  <button id="save" disabled>ダウンロード</button>
+  <div id="status">カメラか動画ファイルを選ぶと、腕の動きを拾います(演者の右腕 → あいの右腕)。</div>
+  <textarea id="json" readonly placeholder="収録を止めると、ここに身振りの型(rig.json の gestures に入れる形)が出ます"></textarea>
+</div>
+<script type="module">
+// カメラ / 動画の人の腕 → あいの腕(ライブ)→ 収録して身振りの型にする試作。計算は runtime/mocap.js(純粋な関数)。
+// 姿勢の推定は MediaPipe Pose Landmarker(runtime/vendor/mediapipe に同梱。ネットへ取りに行かない)
+import { loadPuppet } from '../runtime/puppet.js';
+import { follow } from '../runtime/gestures.js';
+import { armAngles, trackToGesture } from '../runtime/mocap.js';
+
+const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+if (q.get('ui') === '0') document.body.classList.add('bare');
+const status = (s) => { $('status').textContent = s; };
+const canvas = $('c'), video = $('video'), bones = $('bones'), bctx = bones.getContext('2d');
+const puppet = await loadPuppet(canvas, { seed: 1, modelBase: '../models/' + (q.get('model') || 'ai4') + '/' });
+// 人間らしい通常モードの仕草(あくびで手を出す 等)は切る。腕は収録した動きだけにする(index.html の ?human=0 と同じ)
+delete puppet.rig.auto.human; puppet._hum = null;
+puppet.auto = true;
+if (!puppet.rig.arms) status('このモデルには腕の関節(rig.json の arms)がありません');
+if (!puppet.rig.gestures) { puppet.rig.gestures = {}; puppet.gest.G = puppet.rig.gestures; }
+
+function fit() {
+  const st = $('stage'), css = Math.max(64, Math.floor(Math.min(st.clientHeight, st.clientWidth * puppet.H / puppet.W)));
+  puppet.resize(Math.round(css * devicePixelRatio));
+  canvas.style.height = css + 'px'; canvas.style.width = (css * puppet.W / puppet.H) + 'px';
+  // 入力の箱は映像と同じ縦横比(骨の線を映像の点にそのまま重ねる)
+  const box = $('inBox'), par = box.parentNode, ar = video.videoWidth ? video.videoWidth / video.videoHeight : 4 / 3;
+  const h = Math.floor(Math.min(par.clientHeight, par.clientWidth / ar));
+  box.style.height = h + 'px'; box.style.width = Math.floor(h * ar) + 'px';
+  bones.width = Math.floor(h * ar) * devicePixelRatio; bones.height = h * devicePixelRatio;
+}
+fit();
+addEventListener('resize', fit);
+video.addEventListener('loadedmetadata', fit);
+
+// ---- 骨の線 ----
+const LINES = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [15, 17], [15, 19], [17, 19], [16, 18], [16, 20], [18, 20], [23, 25], [25, 27], [24, 26], [26, 28]];
+function drawBones(L) {
+  const w = bones.width, h = bones.height, u = h / 240;
+  bctx.clearRect(0, 0, w, h);
+  if (!L) return;
+  const P = (i) => (Array.isArray(L[i]) ? L[i] : [L[i].x, L[i].y]);
+  bctx.lineCap = 'round';
+  for (const [a, b] of LINES) {
+    const arm = a >= 11 && b <= 22 && !(a === 11 && b === 12);
+    bctx.strokeStyle = arm ? (a % 2 ? '#ffb020' : '#35d0ff') : '#ffffffaa';       // 演者の右腕 = 水色・左腕 = 橙
+    bctx.lineWidth = (arm ? 4 : 2.5) * u;
+    bctx.beginPath(); bctx.moveTo(P(a)[0] * w, P(a)[1] * h); bctx.lineTo(P(b)[0] * w, P(b)[1] * h); bctx.stroke();
+  }
+  bctx.fillStyle = '#fff';
+  for (const i of [11, 12, 13, 14, 15, 16]) { bctx.beginPath(); bctx.arc(P(i)[0] * w, P(i)[1] * h, 3.5 * u, 0, 7); bctx.fill(); }
+  // 頭: 鼻の点に丸(顔は描かない)
+  const ear = Math.hypot((P(7)[0] - P(8)[0]) * w, (P(7)[1] - P(8)[1]) * h);
+  bctx.strokeStyle = '#ffffffaa'; bctx.lineWidth = 2.5 * u;
+  bctx.beginPath(); bctx.arc(P(0)[0] * w, P(0)[1] * h, Math.max(8 * u, ear * 0.6), 0, 7); bctx.stroke();
+}
+
+// ---- 姿勢の推定(使う時に 1 回だけ読む)----
+let landmarker = null, lastTs = 0;
+async function loadPose() {
+  if (landmarker) return landmarker;
+  status('姿勢のモデルを読んでいます…');
+  const V = '../runtime/vendor/mediapipe/', { FilesetResolver, PoseLandmarker } = await import(V + 'vision_bundle.mjs');
+  const fileset = await FilesetResolver.forVisionTasks(V + 'wasm');
+  const make = (delegate) => PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: V + 'pose_landmarker_full.task', delegate }, runningMode: 'VIDEO', numPoses: 1 });
+  try { landmarker = await make(q.get('delegate') === 'cpu' ? 'CPU' : 'GPU'); } catch (e) { console.warn('GPU で動かせないので CPU で動かします', e); landmarker = await make('CPU'); }
+  return landmarker;
+}
+
+// ---- 入力 ----
+let source = null;          // 'cam' | 'file'
+let stream = null;
+function stopSource() {
+  if (rec) stopRec();
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  video.pause(); video.removeAttribute('src'); video.srcObject = null;
+  source = null; $('cam').classList.remove('on'); $('file').classList.remove('on'); $('rec').disabled = true;
+  drawBones(null);
+}
+async function startSource(kind, src) {
+  stopSource();
+  try {
+    await loadPose();
+    if (kind === 'cam') { stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false }); video.srcObject = stream; video.loop = false; }
+    else { video.src = src; video.loop = true; }
+    await video.play();
+  } catch (e) { status('入力を始められません: ' + e.message); console.warn(e); return false; }
+  source = kind; $(kind).classList.add('on'); $('rec').disabled = false;
+  status(kind === 'cam' ? 'カメラの前で腕を動かしてください。「収録開始」で記録します。' : '動画を流しています。「収録開始」で、頭から 1 回流して記録します。');
+  video.requestVideoFrameCallback(onFrame);
+  return true;
+}
+$('cam').onclick = () => (source === 'cam' ? stopSource() : startSource('cam'));
+$('file').onclick = () => (source === 'file' ? stopSource() : $('fileInput').click());
+$('fileInput').onchange = () => { const f = $('fileInput').files[0]; $('fileInput').value = ''; if (f) startSource('file', URL.createObjectURL(f)); };
+$('hide').onchange = () => document.body.classList.toggle('hideVideo', $('hide').checked);
+
+// ---- 1 コマ: 点 → 角度 → あいの腕(ライブ)・収録 ----
+const JOINTS = ['shoulder', 'elbow', 'wrist', 'short', 'lift', 'hand'], PRE = { r: 'armR_', l: 'armL_' };
+// 3D の手(rig.json の hand3d があるキャラ。?hand3d=0 で切る): 手を上げている間は 3D の開いた手にして、手のひらの向きも拾う(armR_h3d・armR_palm。試作)
+const H3D = puppet.h3d && q.get('hand3d') !== '0' ? puppet.h3d.cfg.shapes.indexOf(q.get('shape') || 'open') + 1 : 0;
+const ALLJ = H3D ? [...JOINTS, 'h3d', 'palm'] : JOINTS;
+let palmPrev = {};          // 前のコマの向き(1 周でつながる値を、近い側へほどくため)
+const spr = {};          // ライブのならし(関節ごとのばね。手で入れる値にはパペットのばねがかからないので、ここでかける)
+let lastFrameT = 0, seen = 0;
+function onFrame(now, meta) {
+  if (!source) return;
+  video.requestVideoFrameCallback(onFrame);
+  if (!video.videoWidth) return;
+  const ts = Math.max(lastTs + 1, Math.round(performance.now()));
+  lastTs = ts;
+  const res = landmarker.detectForVideo(video, ts), L = res.landmarks[0], Wd = res.worldLandmarks[0];
+  drawBones(L);
+  if (!L || !puppet.rig.arms) return;
+  seen++;
+  const t = meta.mediaTime, dt = Math.min(0.1, Math.max(1 / 120, t - lastFrameT || 1 / 30));
+  lastFrameT = t;
+  const sample = { t }, sides = $('arms').value.split(''), opts = { mirrored: $('mirrored').checked, aspect: video.videoWidth / video.videoHeight };
+  for (const sd of sides) {
+    const a = armAngles(L, Wd, sd, { ...opts, joints: puppet.rig.arms[sd] });
+    if (a.vis < 0.5) continue;          // 腕が見えていないコマは使わない(前の値のまま)
+    if (H3D) {
+      // 手を上げている間(hand = 1)だけ 3D の手。向きが読めないコマ(手がカメラの方を向いている)は、前のコマの向きのまま
+      a.h3d = a.hand ? H3D : 0;
+      let pv = a.palm;
+      if (pv == null) pv = palmPrev[sd] ?? 0; else if (sd in palmPrev) { while (pv - palmPrev[sd] > 1) pv -= 2; while (pv - palmPrev[sd] < -1) pv += 2; if (Math.abs(pv) > 2) pv -= 2 * Math.sign(pv); }
+      a.palm = palmPrev[sd] = pv;
+      if (a.h3d) a.hand = 0;
+    }
+    for (const j of ALLJ) {
+      const k = PRE[sd] + j;
+      sample[k] = a[j];
+      if ($('live').checked) {
+        const s = spr[k] || (spr[k] = { x: a[j], v: 0 });
+        puppet.set(k, j === 'hand' || j === 'h3d' ? a[j] : follow(s, a[j], j === 'short' || j === 'lift' ? 2.5 : j === 'palm' ? 3 : 6, 1, dt));
+      }
+    }
+  }
+  if (rec && !rec.wait && Object.keys(sample).length > 1) { rec.samples.push(sample); rec.bones.push({ t, L: L.map((p) => [+p.x.toFixed(4), +p.y.toFixed(4)]) }); }
+}
+function releaseArms() { palmPrev = {}; for (const sd of ['r', 'l']) for (const j of ALLJ) { puppet.release(PRE[sd] + j); delete spr[PRE[sd] + j]; } }
+$('live').onchange = () => { if (!$('live').checked) releaseArms(); };
+$('arms').onchange = releaseArms;
+
+// ---- 収録 ----
+let rec = null, last = null;          // last = { name, gesture, t0(型の 0 秒にあたる収録の時刻), samples, bones(コマごとの点) }
+function startRec() {
+  if (!source || rec) return false;
+  rec = { samples: [], bones: [] };
+  $('rec').classList.add('on'); $('rec').textContent = '収録停止';
+  // 動画は頭から。巻き戻しが終わるまでのコマ(巻き戻す前の時刻で届く)は記録しない
+  if (source === 'file') { rec.wait = true; video.addEventListener('seeked', () => { if (rec) rec.wait = false; }, { once: true }); video.loop = false; video.currentTime = 0; video.play(); }
+  status('収録中…');
+  return true;
+}
+function stopRec() {
+  if (!rec) return null;
+  const r = rec; rec = null;
+  $('rec').classList.remove('on'); $('rec').textContent = '収録開始';
+  if (source === 'file') video.loop = true;
+  const name = $('name').value.trim() || 'rec', info = {}, gesture = trackToGesture(r.samples, { info });
+  if (!gesture) { status(`腕の動きを拾えませんでした(${r.samples.length} コマ)。腕が映っているか、「腕」の選び方を確かめてください。`); return null; }
+  last = { name, gesture, t0: info.t0, samples: r.samples, bones: r.bones };
+  puppet.rig.gestures[name] = gesture;
+  $('json').value = JSON.stringify({ [name]: gesture });
+  $('play').disabled = $('save').disabled = false;
+  const T = gesture.keys.at(-1)[0];
+  status(`収録 ${r.samples.length} コマ → キー ${gesture.keys.length} 個・${T.toFixed(2)} 秒(up ${gesture.up}・loop ${gesture.loop.join('〜')}・release ${gesture.release})。「再生」で確かめられます。`);
+  return gesture;
+}
+video.addEventListener('ended', () => { if (rec) { stopRec(); video.play(); } });
+$('rec').onclick = () => (rec ? stopRec() : startRec());
+function play(name = last && last.name) {
+  if (!name || !puppet.rig.gestures[name]) return false;
+  $('live').checked = false; releaseArms();          // ライブの値が残っていると、身振りが効かない
+  return puppet.gesture(name);
+}
+$('play').onclick = () => play();
+$('save').onclick = () => {
+  if (!last) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ [last.name]: last.gesture }, null, 1)], { type: 'application/json' }));
+  a.download = last.name + '.gesture.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ---- 撮影・検証用の口 ----
+let frozen = false;          // true の間は自分で進めない(道具が advance で 1 コマずつ進める)
+window.__mocap = {
+  puppet, drawBones, startSource, stopSource, startRec, stopRec, play, releaseArms,
+  get last() { return last; }, get recording() { return !!rec; }, get source() { return source; }, get seen() { return seen; },
+  freeze(on = true) { frozen = on; }, advance(dt) { puppet.update(dt); puppet.render(); return puppet.time; },
+};
+let prev = performance.now();
+const loop = (now) => {
+  const dt = Math.min(0.1, (now - prev) / 1000);
+  prev = now;
+  if (!frozen) { puppet.update(dt); puppet.render(); }
+  requestAnimationFrame(loop);
+};
+requestAnimationFrame(loop);
+window.__mocapReady = true;
+</script>
+</body>
+</html>

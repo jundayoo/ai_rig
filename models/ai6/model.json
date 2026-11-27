@@ -1348,6 +1348,66 @@
    "y": 786,
    "w": 132,
    "h": 82
+  },
+  {
+   "name": "hand_wristcuff-r",
+   "file": "layers/hand_wristcuff_r.png",
+   "x": 163,
+   "y": 1088,
+   "w": 100,
+   "h": 95,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "hand_wristcuff-l",
+   "file": "layers/hand_wristcuff_l.png",
+   "x": 700,
+   "y": 1088,
+   "w": 98,
+   "h": 95,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sleeve_clap-r",
+   "file": "layers/sleeve_clap_r.png",
+   "x": 114,
+   "y": 816,
+   "w": 191,
+   "h": 394,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sleeve_clap-l",
+   "file": "layers/sleeve_clap_l.png",
+   "x": 666,
+   "y": 827,
+   "w": 190,
+   "h": 394,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sleeve_clapback-r",
+   "file": "layers/sleeve_clapback_r.png",
+   "x": 114,
+   "y": 816,
+   "w": 191,
+   "h": 394,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sleeve_clapback-l",
+   "file": "layers/sleeve_clapback_l.png",
+   "x": 666,
+   "y": 827,
+   "w": 190,
+   "h": 394,
+   "visible": true,
+   "opacity": 1.0
   }
  ]
 }

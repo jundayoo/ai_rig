@@ -1,0 +1,14 @@
+{
+ "_doc": "3D の手のアトラス(render_atlas.py → pack_atlas.py)。shapes = 指の形(render_hand.py の値の組)。steps = 向き(−1〜+1 = 1 周)を何等分するか・fine = range(真横の前後。絶対値)の中だけ fine.steps 等分で細かく。px = 描く時の倍率(見本の 1px を何 px で)・scale = アトラスに入れる倍率(今の手の絵 = 1)・line = 輪郭線の太さに掛ける数(今の絵の線の太さに合わせる)",
+ "px": 4.0,
+ "scale": 2,
+ "line": 0.9,
+ "steps": 48,
+ "fine": {"steps": 96, "range": [0.375, 0.625]},
+ "shapes": {
+  "open": {},
+  "flat": {"thumb": 0.22, "index": 0.03, "middle": 0.03, "ring": 0.04, "pinky": 0.06, "spread": 0.0, "thumbIn": 0.5},
+  "relax": {"thumb": 0.2, "index": 0.2, "middle": 0.27, "ring": 0.33, "pinky": 0.38},
+  "fist": {"thumb": 1.0, "index": 1.0, "middle": 1.0, "ring": 1.0, "pinky": 1.0}
+ }
+}

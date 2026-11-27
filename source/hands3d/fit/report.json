@@ -1,0 +1,152 @@
+{
+ "hand_open_r_A": {
+  "iou": 0.9808,
+  "cut_off_px": 0,
+  "scale": 1.0,
+  "offset_px": [
+   1.25,
+   0.0
+  ],
+  "size": [
+   140,
+   197
+  ],
+  "compared_from_row": 0
+ },
+ "hand_open_r_B": {
+  "iou": 0.9808,
+  "cut_off_px": 0,
+  "scale": 1.0,
+  "offset_px": [
+   1.25,
+   0.0
+  ],
+  "size": [
+   140,
+   197
+  ],
+  "compared_from_row": 0
+ },
+ "hand_open_r_hand": "open",
+ "hand_rest_r_A": {
+  "iou": 0.7583,
+  "cut_off_px": 15,
+  "scale": 1.09,
+  "offset_px": [
+   1.25,
+   -13.75
+  ],
+  "size": [
+   81,
+   177
+  ],
+  "compared_from_row": 34
+ },
+ "hand_rest_r_B": {
+  "iou": 0.7583,
+  "cut_off_px": 15,
+  "scale": 1.09,
+  "offset_px": [
+   1.25,
+   -13.75
+  ],
+  "size": [
+   81,
+   177
+  ],
+  "compared_from_row": 34
+ },
+ "hand_rest_r_hand": {
+  "thumb": 0.45,
+  "index": 0.05,
+  "middle": 0.2,
+  "ring": 0.3,
+  "pinky": 0.36,
+  "rotX": 0.68,
+  "rotZ": 0.0,
+  "pitch": 0.0,
+  "spread": 0.2,
+  "thumbIn": 1.3,
+  "wristFlex": -18.0
+ },
+ "hand_cover_r_A": {
+  "iou": 0.7664,
+  "cut_off_px": 0,
+  "scale": 0.83,
+  "offset_px": [
+   -1.25,
+   -0.5
+  ],
+  "size": [
+   69,
+   161
+  ],
+  "compared_from_row": 0
+ },
+ "hand_cover_r_B": {
+  "iou": 0.7664,
+  "cut_off_px": 0,
+  "scale": 0.83,
+  "offset_px": [
+   -1.25,
+   -0.5
+  ],
+  "size": [
+   69,
+   161
+  ],
+  "compared_from_row": 0
+ },
+ "hand_cover_r_hand": {
+  "thumb": 0.25,
+  "index": 0.1,
+  "middle": 0.1,
+  "ring": 0.12,
+  "pinky": 0.16,
+  "rotX": 1.03,
+  "rotZ": 10.0,
+  "pitch": -15.0,
+  "spread": 0.0,
+  "thumbIn": 0.5
+ },
+ "hand_fist_r_A": {
+  "iou": 0.884,
+  "cut_off_px": 0,
+  "scale": 0.93,
+  "offset_px": [
+   -1.0,
+   0.5
+  ],
+  "size": [
+   75,
+   129
+  ],
+  "compared_from_row": 0
+ },
+ "hand_fist_r_B": {
+  "iou": 0.884,
+  "cut_off_px": 0,
+  "scale": 0.93,
+  "offset_px": [
+   -1.0,
+   0.5
+  ],
+  "size": [
+   75,
+   129
+  ],
+  "compared_from_row": 0
+ },
+ "hand_fist_r_hand": {
+  "thumb": 1.0,
+  "index": 0.92,
+  "middle": 0.92,
+  "ring": 0.938,
+  "pinky": 1.0,
+  "rotX": 1.093,
+  "rotZ": 10.0,
+  "pitch": -35.436,
+  "spread": 0.0,
+  "thumbIn": 0.0
+ }
+}
