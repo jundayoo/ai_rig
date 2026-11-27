@@ -16,6 +16,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import clap_measure as CM  # noqa: E402
 
+REFP = json.load(open(os.path.join(REFDIR, "points.json")))
 NAMES = ["cheekPalm", "cheekFinger", "cheekBoth"]
 JPN = {"cheekPalm": "手のひらをほっぺに(案 1)", "cheekFinger": "人差し指をほっぺに(案 2)", "cheekBoth": "両手でほっぺを包む(案 3)"}
 ITEMS = ["hand_h", "hand_w", "hand_cx", "hand_cy", "tip_y", "wrist_x", "wrist_y"]
@@ -46,7 +47,7 @@ def measure_ref(name, P):
 def at_up(G):
     v = {}
     for tt, kv in G["keys"]:
-        if tt <= G["up"] + 1e-9:
+        if tt <= G["loop"][0] + 1e-9:          # 当てたままの区間の始め(袖の絵を入れ替えた後)
             v.update(kv)
     return v
 
@@ -60,27 +61,65 @@ async def measure_ai(pg, key, rev, P):
         ex = G.get("expr")
         await pg.pose(key, V, expr=ex)
         a = await pg.shot_view(key, [0, 0, 960, 960], 1.0, (1, 1, 1, 1))
-        off = dict(V); off.update(armR_h3d=0, armL_h3d=0, armR_cover=9, armL_cover=9)
+        off = dict(V); off.update(armR_h3d=0, armL_h3d=0, armR_cover=9, armL_cover=9, armR_sleeve=0, armL_sleeve=0)
         await pg.pose(key, off, expr=ex)
         b = await pg.shot_view(key, [0, 0, 960, 960], 1.0, (1, 1, 1, 1))
-        A = np.array(a.convert("RGB")).astype(int)
-        d = np.abs(A - np.array(b.convert("RGB")).astype(int)).sum(-1) > 24
-        d &= (A[..., 0] > 200) & (A[..., 1] > 150) & (A[..., 0] - A[..., 2] < 90) & (A[..., 0] - A[..., 2] > 12)
         cx, fw, chin = P["ai6_face"]["cx"], P["ai6_face"]["fw"], P["ai6_chin"][1]
-        hands, wrist = {}, {}
         sides = [s for s in "rl" if f"arm{s.upper()}_shoulder" in V]
-        for s in sides:
-            sd = "l" if s == "r" else "r"          # あいの右腕 = 画面の左
-            m = np.zeros_like(d)
-            if sd == "l":
-                m[:, :int(cx) + (200 if len(sides) == 1 else 0)] = d[:, :int(cx) + (200 if len(sides) == 1 else 0)]
-            else:
-                m[:, int(cx):] = d[:, int(cx):]
-            ys, xs = np.nonzero(m)
-            hands[sd] = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
-            J = await pg.ev(f"window.__kfq[{json.dumps(key)}].rig.arms[{json.dumps(s)}].wrist")
-            wrist[sd] = (await pg.points(key, [[f"hand_open-{s}", *J]], V))[0][:2]
-        res[name] = {"t": derive(fw, cx, chin, hands, wrist), "image": a, "face": {"cx": cx, "fw": fw}, "chin": chin, "hands": hands}
+        B = np.array(b.convert("RGB")).astype(int)
+        yy, xx = np.mgrid[0:960, 0:960]
+        faceskin = (B[..., 0] > 225) & (B[..., 1] > 180) & (B[..., 2] > 165) & (B[..., 0] - B[..., 2] < 75) & (B[..., 1] - B[..., 2] < 28) & (yy < chin) & (yy > chin - 1.1 * fw) & (np.abs(xx - cx) < 0.6 * fw)
+        hands, wrist, hm = {}, {}, {}
+        if (V.get("armR_sleeve") or 0) >= 2:
+            # 当てた姿 = 見本から分けた腕の絵(make_cheeksleeve.py)。手 = その絵の、見本の手首より上の不透明の画素を、置いた所(place)へ写した物
+            import make_cheeksleeve as MCS
+            Q = P[name]
+            F = CM.face(Image.open(os.path.join(REFDIR, Q["file"])))
+            AR = np.array(Image.open(os.path.join(REFDIR, f"arm_{name}.png")))[..., 3] > 128
+            for s in sides:
+                sd = "l" if s == "r" else "r"          # あいの右腕 = 画面の左
+                to, back, k = MCS.place(name, s, P, F)
+                rx, ry = back(xx + 0.5, yy + 0.5)
+                ok = (rx >= 0) & (ry >= 0) & (rx < AR.shape[1] - 1) & (ry < AR.shape[0] - 1)
+                m = np.zeros_like(ok)
+                m[ok] = AR[ry[ok].astype(int), rx[ok].astype(int)]
+                wr = Q["wrist"]["l" if (s == "r" or len(sides) == 1) else "r"]
+                wx, wy = to(*wr)
+                m &= yy <= wy
+                m &= (xx < cx) if s == "r" else (xx >= cx)
+                ys, xs = np.nonzero(m)
+                hands[sd] = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
+                wrist[sd] = (wx, wy)
+                hm[sd] = m
+        else:
+            A = np.array(a.convert("RGB")).astype(int)
+            d = np.abs(A - B).sum(-1) > 24
+            d &= (A[..., 0] > 200) & (A[..., 1] > 150) & (A[..., 0] - A[..., 2] < 90) & (A[..., 0] - A[..., 2] > 12)
+            for s in sides:
+                sd = "l" if s == "r" else "r"
+                m = np.zeros_like(d)
+                if sd == "l":
+                    m[:, :int(cx) + (200 if len(sides) == 1 else 0)] = d[:, :int(cx) + (200 if len(sides) == 1 else 0)]
+                else:
+                    m[:, int(cx):] = d[:, int(cx):]
+                ys, xs = np.nonzero(m)
+                hands[sd] = [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
+                J = await pg.ev(f"window.__kfq[{json.dumps(key)}].rig.arms[{json.dumps(s)}].wrist")
+                wrist[sd] = (await pg.points(key, [[f"hand_open-{s}", *J]], V))[0][:2]
+                hm[sd] = m
+        t = derive(fw, cx, chin, hands, wrist)
+        # 手と顔の重なり: 手を描かない絵の顔の肌(あごの先より上・体の真ん中から顔の幅の 0.6 倍まで・肌の色)のうち、手が上に描かれた画素の数(手 1 つあたり)
+        t["overlap_px"] = int(sum((hm[sd] & faceskin).sum() for sd in hm) / len(sides))
+        if name == "cheekFinger":
+            # 手首 → 指先の線(真上から、体の真ん中の方へ何度): 指先 = 手の画素のうち、手首からいちばん遠い点(曲げた指でも拾える)
+            import math
+            ys, xs = np.nonzero(hm["l"])
+            w = wrist["l"]
+            i = int(np.argmax((xs - w[0]) ** 2 + (ys - w[1]) ** 2))
+            t["wrist_tip_deg"] = round(math.degrees(math.atan2(xs[i] - w[0], w[1] - ys[i])), 1)
+            t["finger_deg"] = REFP.get("ai6_finger_deg")
+            t["palm_value"] = REFP.get("ai6_palm_look", V.get("armR_palm"))
+        res[name] = {"t": t, "image": a, "face": {"cx": cx, "fw": fw}, "chin": chin, "hands": hands}
     return res
 
 
@@ -98,6 +137,15 @@ def table(ref, cols):
                 pct = f"{(v - r) / abs(r) * 100:+.0f}%" if abs(r) > 1e-6 else "—"
                 cells.append(f"{v}({pct})" if k in SIZE else f"{v}({pct}・{v - r:+.3f} fw)")
             L.append(f"| {JP[k]} | {r} | " + " | ".join(cells) + " |")
+        if name == "cheekFinger":
+            import math
+            f = REFP["cheekFinger"]["finger"]; wq = REFP["cheekFinger"]["wrist"]["l"]
+            rf = round(math.degrees(math.atan2(f["tip"][0] - f["knuckle"][0], f["knuckle"][1] - f["tip"][1])), 1)
+            rw = round(math.degrees(math.atan2(f["tip"][0] - wq[0], wq[1] - f["tip"][1])), 1)          # 見本の指先 = 読んだ点(手首からいちばん遠い点とほぼ同じ)
+            L.append(f"| 人差し指の付け根の節の向き(真上から内へ・度。目で読んだ。見本 = 付け根 → 指先(まっすぐの指)/ あい = 付け根 → 曲げた関節(関節から先は 34 度内へ曲げる = points.json の ai6_finger_arm)) | {rf} | " + " | ".join((f'{c[name]["t"]["finger_deg"]}({c[name]["t"]["finger_deg"] - rf:+.0f} 度)' if c[name]["t"]["finger_deg"] is not None else '未計測') for _, c in cols) + " |")
+            L.append(f"| 手首 → 指先の線(真上から内へ・度) | {rw} | " + " | ".join(f'{c[name]["t"]["wrist_tip_deg"]}({c[name]["t"]["wrist_tip_deg"] - rw:+.0f} 度)' for _, c in cols) + " |")
+            L.append(f"| 手の甲の見え方(向きの値。見本は目の見立て) | {f['palm']} | " + " | ".join(str(c[name]["t"]["palm_value"]) for _, c in cols) + " |")
+        L.append("| 手と顔の輪郭の重なり(手 1 つあたり px。あい 960 の画面) | — | " + " | ".join(str(c[name]["t"]["overlap_px"]) for _, c in cols) + " |")
         L.append("")
     return "\n".join(L)
 

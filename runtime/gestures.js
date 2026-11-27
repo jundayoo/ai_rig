@@ -4,7 +4,7 @@
 // - lag: その関節だけ時刻を遅らせる(肩が先・肘と手首が後 = ロボットっぽさを避ける)。最初と最後の 15% では遅れを 0 に戻す(始まりと終わりの姿は変えない)
 const sm = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 // 番号の値(3D の手の指の形 armR_h3d / armL_h3d): 間をつながない。キーの時刻でぱっと切り替える(1 → 3 の途中で 2 番の形が出ないように)
-const STEP = (k) => k.endsWith('_h3d');
+const STEP = (k) => k.endsWith('_h3d') || k.endsWith('_sleeve');          // _sleeve = 袖の差し替えの番号
 
 export function sampleGesture(G, t) {
   const K = G.keys, T = K[K.length - 1][0];

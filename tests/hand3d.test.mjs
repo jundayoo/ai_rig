@@ -162,7 +162,7 @@ test('拍手: 口を開ける(vowel + mouthOpen。両端は閉じる)・手首�
     assert.ok(model.layers.some((l) => l.name === 'hand_wristcuff-' + sd));
   }
   // 並びの最後に足してある(golden の「何番目のレイヤー」がずれない)
-  assert.deepEqual(model.layers.slice(-6).map((l) => l.name), ['hand_wristcuff-r', 'hand_wristcuff-l', 'sleeve_clap-r', 'sleeve_clap-l', 'sleeve_clapback-r', 'sleeve_clapback-l']);
+  assert.deepEqual(model.layers.filter((l) => /^hand_wristcuff|^sleeve_clap/.test(l.name)).map((l) => l.name), ['hand_wristcuff-r', 'hand_wristcuff-l', 'sleeve_clap-r', 'sleeve_clap-l', 'sleeve_clapback-r', 'sleeve_clapback-l']);
   for (const m of ['ai4', 'ai4t', 'ai5']) assert.ok(!J(`models/${m}/model.json`).layers.some((l) => l.name.startsWith('hand_wristcuff')), m);
 });
 
@@ -208,23 +208,46 @@ test('拍手の上げ下げ: 握った手に替えない・袖は 1 コマで入
 // ---- ほっぺに手(models/ai6/rig.json の gestures.cheekPalm / cheekFinger / cheekBoth。source/hands3d/make_cheek.py が書く)----
 test('ほっぺに手 3 つ: 両端は下ろした姿・当てたままの区間(loop)がある・3D の手は 1 コマで替わる・前髪の前に描く', () => {
   const rig = J('models/ai6/rig.json'), shapes = rig.hand3d.shapes;
-  for (const [name, shape, both] of [['cheekPalm', 'cup', false], ['cheekFinger', 'point', false], ['cheekBoth', 'cup', true]]) {
+  const cx = J('source/arm_sheet/cheek1/points.json').ai6_face.cx;
+  for (const [name, shape, both] of [['cheekPalm', 'cup', false], ['cheekFinger', 'relax', false], ['cheekBoth', 'cup', true]]) {
     const G = rig.gestures[name], T = G.keys.at(-1)[0], n = shapes.indexOf(shape) + 1;
     assert.ok(n > 0, shape);
     for (const t of [0, T]) for (const [k, v] of Object.entries(sampleGesture(G, t))) if (!k.endsWith('_front')) assert.equal(v, 0, name + ' ' + k);
     assert.ok(G.up > 0 && G.up <= G.loop[0] && G.loop[1] - G.loop[0] >= 1 && G.loop[1] <= G.release && G.release < T, name);
+    assert.ok(G.noRope && G.noSpring, name);          // ばねの遅れで差し替えた腕の絵が回って両手が X に重なった
     const a = sampleGesture(G, G.loop[0]), b = sampleGesture(G, G.loop[1]);
     for (const k in a) assert.ok(Math.abs(a[k] - b[k]) < 1e-6, name + ' ' + k);
-    assert.equal(a.armR_h3d, n);
+    // 当てた姿 = 見本から分けた腕の絵(手も入った 1 枚)。3D の手・2D の手は出さない
+    const sid = a.armR_sleeve;
+    assert.ok(sid >= 2 && rig.layers[`sleeve_${name}-r`].arm.swapId === sid && rig.layers[`sleeve_${name}-r`].arm.hideUpper, name);
+    assert.equal(a.armR_h3d, 0);
+    assert.equal(a.armR_cover, 9);
     assert.equal(a.armR_front, 2);
     assert.equal('armL_shoulder' in a, both, name);
     if (both) for (const k in a) if (k.startsWith('armR_')) assert.equal(a[k], a['armL_' + k.slice(5)], k);
-    for (let t = 0; t <= T; t += 0.001) { const v = sampleGesture(G, t); assert.ok(v.armR_h3d === 0 || v.armR_h3d === n); }
-    // 手は手のひらの側から入る(真横 ±0.5 を通らない)
-    for (let t = 0; t <= T; t += 0.01) { const v = sampleGesture(G, t); if (v.armR_h3d) assert.ok(Math.abs(v.armR_palm) < 0.45, `${name} t=${t.toFixed(2)}: 向き ${v.armR_palm}`); }
+    // 3D の手は 1 コマで替わる・腕の絵の間は 3D の手を出さない・肘は体の前の向き(−)・手首は体の真ん中を越えない(両手が X に重ならない)
+    const J0 = { ...rig.arms.r, side: 'r' };
+    let swaps = 0, prev = 0;
+    for (let t = 0; t <= T + 1e-9; t += 0.001) {
+      const v = sampleGesture(G, t);
+      assert.ok(v.armR_h3d === 0 || v.armR_h3d === n, `${name} t=${t.toFixed(3)} h3d ${v.armR_h3d}`);
+      assert.ok(v.armR_sleeve === 0 || v.armR_sleeve === sid, `${name} t=${t.toFixed(3)}`);
+      if (v.armR_sleeve === sid) assert.equal(v.armR_h3d, 0, `${name} t=${t.toFixed(3)}`);
+      if (v.armR_sleeve !== prev) swaps++;
+      prev = v.armR_sleeve;
+      assert.ok(v.armR_elbow <= 0 && v.armR_short <= 0.8, `${name} t=${t.toFixed(3)}`);
+      const w = armPoint(J0.wrist[0], J0.wrist[1], 'hand', J0, { shoulder: v.armR_shoulder || 0, elbow: v.armR_elbow || 0, wrist: 0, short: v.armR_short || 0, lift: v.armR_lift || 0 }, [0, 0]);
+      assert.ok(w[0] < cx - 20, `${name} t=${t.toFixed(3)}: 手首が体の真ん中から ${(w[0] - cx).toFixed(1)}px`);
+    }
+    assert.equal(swaps, 2, name);          // 上げて 1 回・下ろして 1 回
   }
-  assert.equal(rig.gestures.cheekBoth.expr, 'shy');
-  assert.ok(rig.expressions.shy);
+  assert.equal(rig.gestures.cheekBoth.expr, 'doki');          // 目は開けたまま・ほおを赤く(「てれ」の半目は使わない)
+  assert.deepEqual(rig.expressions.doki.show, ['blush']);
+  // 配信で失礼に見える手の形(握った手から指が 1 本まっすぐ立つ)を使わない: 人差し指は曲げる・形の名前は touch(当てた姿の腕の絵も、人差し指を曲げた物 = points.json の ai6_finger_arm)
+  const AS = J('source/hands3d/atlas_shapes.json').shapes;
+  assert.ok(!('point' in AS) && AS.touch.index >= 0.15 && AS.touch.middle >= 0.7 && AS.touch.thumb >= 0.7);
+  const FA = J('source/arm_sheet/cheek1/points.json').ai6_finger_arm, dg = (p, q) => Math.atan2(-(q[1] - p[1]), q[0] - p[0]) * 180 / Math.PI;
+  assert.ok(Math.abs(dg(FA.joint, FA.tip) - dg(FA.knuckle, FA.joint)) >= 20, '人差し指は関節で曲げる');
   assert.ok(sampleGesture(rig.gestures.cheekPalm, rig.gestures.cheekPalm.loop[1]).angleZ < 0);          // 首を手の方へ
 });
 
@@ -234,7 +257,7 @@ test('身振りを当てたまま止める(hold): release まで loop を繰り�
   P.play('cheekPalm', { hold: true });
   let v;
   for (let i = 0; i < 30 * 6; i++) v = P.step(1 / 30);          // 6 秒(型は 2 秒ほど)
-  assert.ok(v && Math.abs(v.armR_elbow - sampleGesture(G, G.up).armR_elbow) < 1e-6);
+  assert.ok(v && Math.abs(v.armR_elbow - sampleGesture(G, G.loop[1]).armR_elbow) < 1e-6);
   P.release();
   let n = 0;
   while (P.step(1 / 30) && n < 200) n++;

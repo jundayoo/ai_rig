@@ -1408,6 +1408,46 @@
    "h": 394,
    "visible": true,
    "opacity": 1.0
+  },
+  {
+   "name": "sleeve_cheekPalm-r",
+   "file": "layers/sleeve_cheekPalm_r.png",
+   "x": 181,
+   "y": 565,
+   "w": 221,
+   "h": 769,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sleeve_cheekFinger-r",
+   "file": "layers/sleeve_cheekFinger_r.png",
+   "x": 159,
+   "y": 433,
+   "w": 223,
+   "h": 1032,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sleeve_cheekBoth-r",
+   "file": "layers/sleeve_cheekBoth_r.png",
+   "x": 176,
+   "y": 571,
+   "w": 215,
+   "h": 794,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
+   "name": "sleeve_cheekBoth-l",
+   "file": "layers/sleeve_cheekBoth_l.png",
+   "x": 591,
+   "y": 576,
+   "w": 213,
+   "h": 794,
+   "visible": true,
+   "opacity": 1.0
   }
  ]
 }
