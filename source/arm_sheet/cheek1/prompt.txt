@@ -1,0 +1,13 @@
+Create a SET of 3 images using ONLY your built-in image_gen tool, one image_gen call per image, in this order.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine — NO transparency needed.
+
+CHARACTER: exactly the girl in the attached image — same face, same long straight blonde hair, same blue eyes, same black hoodie with cyan drawstrings, cyan hood lining and cyan geometric pattern on the sleeves. Same anime illustration style, line weight and cel shading, same framing (waist-up, front view, facing the camera, body straight, head facing front). Plain white background. No text, no watermark.
+
+POSE: a cute "hand on cheek" pose. The hand must look natural and full-sized; the hoodie sleeve stays loose and wide at the wrist and slides down a little toward the elbow. Only ONE hand is raised unless stated; the other arm hangs relaxed at her side.
+1. Her right hand (on the viewer's left) gently touches her own right cheek with the palm, fingers relaxed and slightly curled, below the eye; happy smile, head very slightly tilted toward the hand.
+2. Her right hand (on the viewer's left) lightly touches the cheek with the fingertips / side of the index finger near the chin, like thinking cutely; soft smile.
+3. BOTH hands on both cheeks, palms on the cheeks, shy blushing smile.
+SHARED STYLE (identical across all): match the attached image exactly in style, colors and proportions.
+
+When finished, print done.
