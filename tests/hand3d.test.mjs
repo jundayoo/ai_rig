@@ -192,3 +192,15 @@ test("前腕に貼る絵(seg 'patch'): 肘と手首の 2 点に付いて行く�
   assert.equal(sampleGesture(G, G.keys.at(-1)[0]).armR_sleeve, 0);
   for (let t = G.up; t <= G.release; t += 0.05) assert.equal(sampleGesture(G, t).armR_sleeve, 1);
 });
+
+test('拍手の上げ下げ: 握った手に替えない・袖は 1 コマで入れ替える(半端な値の時間が 0.01 秒以内)・前腕を大きく縮めない', () => {
+  const rig = J('models/ai6/rig.json'), G = rig.gestures.clap, T = G.keys.at(-1)[0], flat = rig.hand3d.shapes.indexOf('flat') + 1;
+  let half = 0;
+  for (let t = 0; t <= T; t += 0.001) {
+    const v = sampleGesture(G, t);
+    assert.ok(v.armR_h3d === 0 || v.armR_h3d === flat, `t=${t.toFixed(3)}: 手の形 ${v.armR_h3d}`);
+    if (v.armR_sleeve > 0.001 && v.armR_sleeve < 0.999) half++;
+    assert.ok(v.armR_short <= 0.1, `t=${t.toFixed(3)}: short ${v.armR_short}`);
+  }
+  assert.ok(half <= 10, `袖の差し替えが半端な時間 ${half} ms`);
+});

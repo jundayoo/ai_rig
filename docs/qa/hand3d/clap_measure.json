@@ -29,36 +29,6 @@
    "elbow_y": 1.808
   }
  },
- "寄せた後(a4b3172)": {
-  "open": {
-   "hand_h": 1.047,
-   "hand_w": 0.396,
-   "hand_cx": 0.456,
-   "hand_cy": 0.768,
-   "gap": 0.516,
-   "tip_y": 0.245,
-   "cuff_x": 0.508,
-   "cuff_y": 1.291,
-   "fore": 1.058,
-   "fore_deg": 68.4,
-   "elbow_x": 1.492,
-   "elbow_y": 1.759
-  },
-  "shut": {
-   "hand_h": 1.044,
-   "hand_w": 0.264,
-   "hand_cx": 0.132,
-   "hand_cy": 0.863,
-   "gap": 0.0,
-   "tip_y": 0.341,
-   "cuff_x": 0.187,
-   "cuff_y": 1.385,
-   "fore": 1.304,
-   "fore_deg": 73.6,
-   "elbow_x": 1.438,
-   "elbow_y": 1.827
-  }
- },
  "今回": {
   "open": {
    "hand_h": 1.168,

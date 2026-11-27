@@ -18,18 +18,23 @@ FIST_PALM = 1.1           # 上げ下げの途中の握った手の向き(今の
 # 姿(左右共通): 肩・肘・手首(度)・short(前腕がこちらを向いて短く見える分)・palm(手のひらの向き。1.5 = −0.5 = 真横で手のひらが内向き・1.65 = −0.35 = 少しこちら向き)
 # 見本(source/arm_sheet/clap1/。じゅんの選び「案1+案2 で拍手」: 案 2 = 開いた所・案 1 = 合わせた所)から測った袖口と肘の場所(clap_measure.py。顔の幅を物差しに)へ、
 # 手首と肘が来る角度を総当たりで出した(ずれ 4px 以内)。見本は、前腕がこちら向きに倒れてほぼ真横(真上から 63〜71 度)・手は袖口のすぐ上でほぼまっすぐ上を向く(= 手首は 58〜59 度)
-OPEN = dict(shoulder=14, elbow=-125.5, wrist=-73.5, short=0.06, lift=0.125, palm=1.66)       # 開いた所: 小さく(じゅん「毎回左右にそんな離れさせないでいいよ こじんまりした拍手みたいな感じで」)。両手のすき間は顔の幅の 0.1〜0.15・ほぼ手首から先だけ。案 2 の大きな開き(すき間 0.52)までは開かない
-SHUT = dict(shoulder=14, elbow=-125, wrist=-67.5, short=0.012, lift=0.125, palm=1.645)        # 合わせた所(案 1): 手首を体の真ん中へ 22px まで寄せて、手のひらが下まで付くように(袖口の絵は見本の場所のまま。見本も、手は袖口の内側の端から出ている)
+OPEN = dict(shoulder=14, elbow=-125.5, wrist=-73.5, short=0.06, lift=0.125, palm=-0.34)       # 開いた所: 小さく(じゅん「毎回左右にそんな離れさせないでいいよ こじんまりした拍手みたいな感じで」)。両手のすき間は顔の幅の 0.1〜0.15・ほぼ手首から先だけ。案 2 の大きな開き(すき間 0.52)までは開かない
+SHUT = dict(shoulder=14, elbow=-125, wrist=-67.5, short=0.012, lift=0.125, palm=-0.355)        # 合わせた所(案 1): 手首を体の真ん中へ 22px まで寄せて、手のひらが下まで付くように(袖口の絵は見本の場所のまま。見本も、手は袖口の内側の端から出ている)
 HSIZE = 0.17              # 3D の手の大きさに足す割合(見本の手の高さ = 顔の幅の 1.0 倍に合わせる。手がこちらへ出ている分)
 MOUTH = 1.0               # 口を開けた笑顔(見本どおり)。口の形は あ(型の vowel)
-MID_SHORT, MID_WRIST = 0.8, -25          # 上げ下げの途中の short と手首(前腕が横を向く瞬間に、前腕をこちらへ向けて短く・手首を先に起こす = おなかの前で両手が交差しない)
-#         # 上げ下げの途中の short(前腕をこちらへ向けて、おなかの前で両手が交差しないように)
-T_SWAP, T_MID, T_FLAT, T_UP = 0.17, 0.325, 0.49, 0.56      # 3D の手に替える・途中・指をそろえる・上げ終わる(秒)
-TURN = 0.09               # 握った手 ↔ 指をそろえた手の替え目で、向きを回す長さ(秒)
+# 上げ下げ(じゅん「手を下ろす時とかやばいな」= 前の作り: 握った手に替える・袖を半透明で重ねて替える・前腕を 8 割縮める、で二重・灰色のかたまり・棒の手・袖口のギザギザが出た):
+#   - 手はそろえた手のまま(握った手に替えない)。手のひらの側から入って(palm IN_PALM → 0 → 合わせる向き)、真横を通らない
+#   - 手が下向き → 上向きに変わる間は、手の長さだけを縮める(hlen。手がこちらを向いて短く見える分)= 体の前で両手が交差しない。前腕は縮めない(袖口がギザギザにならない)
+#   - 袖と手は、動き出して CUT 秒の 1 コマで、濃さ 1 のまま入れ替える(半透明で重ねない)。そこから先は、手前へ伸びる袖の絵が前腕に付いて上がる
+#   - 速く(上げ UP_T 秒・下ろし DOWN 秒)
+T_UP = 0.34               # 上げ終わる(秒)
+CUT = 0.07                # 袖と手を入れ替える時刻(上げる時。下ろす時は、下ろし終わる CUT 秒前)
+IN_PALM = 0.30            # 入れ替えた時の手のひらの向き(手のひらがこちら・親指側が少し手前)
+WRIST_T = (0.09, 0.20)    # 手首を起こす区間(上げる時)
+HLEN = (-0.85, 0.10, 0.27, 0.34)      # 手の長さを縮める量・縮み切る時刻・伸ばし始める時刻・伸び切る時刻(上げる時)。手が内向き(体の真ん中の方)を通る間は 2 割の長さ = 両手が交差しない
 CLOSE, HOLD, REOPEN = 0.07, 0.03, 0.16                    # 閉じる・合わせたまま・開く(秒)= 1 回 0.26 秒(小さくパチパチ)
 CLAPS = 6
-SLEEVE = (0.37, 0.53)     # 前腕の袖を、手前へ伸びる袖の絵(make_clapsleeve.py)に差し替える区間(秒。上げる時。下ろす時は逆)
-DOWN = 0.62               # 下ろす長さ(秒)
+DOWN = 0.36               # 下ろす長さ(秒)
 
 
 def both(d):
@@ -37,18 +42,23 @@ def both(d):
 
 
 def build():
-    zero = dict(shoulder=0, elbow=0, wrist=0, short=0, lift=0, hand=0, palm=0, h3d=0, hsize=0, sleeve=0, front=FRONT)
+    zero = dict(shoulder=0, elbow=0, wrist=0, short=0, lift=0, hand=0, palm=0, h3d=0, hsize=0, hlen=0, sleeve=0, front=FRONT)
     extra = []          # 腕でない値(口)のキー
     K = [[0, zero]]
-    fist, flat = SHAPES.index("fist") + 1, SHAPES.index("flat") + 1
-    K.append([T_SWAP, dict(h3d=fist, palm=FIST_PALM, hsize=HSIZE, front=FRONT)])
-    K.append([SLEEVE[0], dict(sleeve=0, front=FRONT)])
-    K.append([SLEEVE[1], dict(sleeve=1, front=FRONT)])
-    K.append([T_MID, dict(short=MID_SHORT, wrist=MID_WRIST, front=FRONT)])
-    # 握った手の間は、向きを握った手の向き(手の甲の側)のまま。指をそろえた手に替える前後 TURN 秒で、真横へ回す(握った手を手のひらの側から見せない)
-    K.append([T_FLAT - TURN / 3, dict(palm=FIST_PALM, front=FRONT)])
-    K.append([T_FLAT, dict(h3d=flat, front=FRONT)])
-    K.append([T_FLAT + TURN * 2 / 3, dict(palm=OPEN["palm"], front=FRONT)])
+    flat = SHAPES.index("flat") + 1
+    eps = 0.002
+
+    def transit(tm):
+        """上げる時の時刻 → 型の時刻 tm(t) で、途中のキーを並べる(下ろす時は tm が逆向き)"""
+        K.append([tm(CUT - eps), dict(sleeve=0, front=FRONT)])
+        K.append([tm(CUT), dict(sleeve=1, h3d=flat if tm(0) < tm(1) else 0, palm=IN_PALM, hsize=HSIZE, hlen=0, front=FRONT)])
+        K.append([tm(WRIST_T[0]), dict(wrist=0, front=FRONT)])
+        K.append([tm(HLEN[1]), dict(hlen=HLEN[0], front=FRONT)])
+        K.append([tm((HLEN[1] + HLEN[2]) / 2), dict(palm=0.0, front=FRONT)])
+        K.append([tm(HLEN[2]), dict(hlen=HLEN[0], front=FRONT)])
+        K.append([tm(HLEN[3]), dict(hlen=0, front=FRONT)])
+        K.append([tm(WRIST_T[1]), dict(wrist=OPEN["wrist"], front=FRONT)])
+    transit(lambda u: u)
     t = T_UP
     K.append([t, dict(OPEN, front=FRONT)])
     extra += [[0, {"mouthOpen": 0}], [T_UP * 0.5, {"mouthOpen": 0}], [T_UP, {"mouthOpen": MOUTH}]]
@@ -61,13 +71,8 @@ def build():
     rel = t
     extra += [[rel, {"mouthOpen": MOUTH}], [rel + DOWN * 0.6, {"mouthOpen": 0}], [rel + DOWN, {"mouthOpen": 0}]]
     back = lambda u: rel + DOWN - u * DOWN / T_UP          # 上げる時の時刻 u に当たる、下ろす時の時刻
-    K.append([back(T_FLAT + TURN * 2 / 3), dict(palm=OPEN["palm"], front=FRONT)])
-    K.append([back(T_FLAT), dict(h3d=fist, front=FRONT)])
-    K.append([back(T_FLAT - TURN / 3), dict(palm=FIST_PALM, front=FRONT)])
-    K.append([back(T_MID), dict(short=MID_SHORT, wrist=MID_WRIST, front=FRONT)])
-    K.append([back(T_SWAP), dict(h3d=0, palm=FIST_PALM, hsize=HSIZE, front=FRONT)])
-    K.append([back(SLEEVE[1]), dict(sleeve=1, front=FRONT)])
-    K.append([back(SLEEVE[0]), dict(sleeve=0, front=FRONT)])
+    transit(back)
+    K.append([back(CUT) - eps, dict(h3d=flat, front=FRONT)])          # 下ろす時: 入れ替えの時刻までは 3D の手(番号はキーの時刻で切り替わる)
     K.append([rel + DOWN, zero])
     allk = [[round(tt, 3), both(v)] for tt, v in K] + [[round(tt, 3), v] for tt, v in extra]
     allk.sort(key=lambda k: k[0])
