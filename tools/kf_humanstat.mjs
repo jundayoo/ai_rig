@@ -13,6 +13,9 @@
 //   目だけ跳ぶ       = 目が 0.1 秒で 0.3 以上動き、その前後で首が止まっている(0.1/秒 未満)回数
 //   横向きで目が跳ぶ = そのうち、首が横(|首 横| ≥ 0.4)の時の回数
 //   首と目が逆へ動く = 首と目が、同時に逆向きへ動いている秒(どちらも 0.2/秒 以上)
+//   かしげ(度)       = |首 かしげ headZ| × 7(human.js は 7 度で 1。puppet.js がキャラの振り切りの度数に直すので、画面の角度はキャラに依らずこの度数)
+//   かしげ N 度以上 % = その度数以上かしげている時間の割合 / かしげの分布 = 0〜2・2〜4・4〜6・6〜8・8 度以上 の時間の割合
+//   横向きでかしげ   = 首が横(|首 横| ≥ 0.4)で、かしげ 5 度以上の秒
 import { readFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
@@ -29,7 +32,7 @@ function rng(seed) {
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const DT = 1 / 60, N = Math.round(MIN * 60 / DT);
-const S = { n: 0, onCam: 0, gazeCam: 0, eyeOnly: 0, eyeFar: 0, split: 0, opp: 0, jump: 0, jumpSide: 0, hx3: 0, hx6: 0, hx85: 0 };
+const S = { tz3: 0, tz6: 0, tz9: 0, turnTilt: 0, zbin: [0, 0, 0, 0, 0], n: 0, onCam: 0, gazeCam: 0, eyeOnly: 0, eyeFar: 0, split: 0, opp: 0, jump: 0, jumpSide: 0, hx3: 0, hx6: 0, hx85: 0 };
 const A = { headX: [], headY: [], headZ: [], eyeX: [], eyeY: [] }, acts = {};
 for (let s = 0; s < SEEDS; s++) {
   const h = new Human(cfg, rng(101 + s * 17)), R = [];
@@ -48,6 +51,9 @@ for (let s = 0; s < SEEDS; s++) {
     if (Math.abs(ex + W * hx) < 0.4 && Math.abs(ey + W * hy) < 0.4) S.gazeCam++;
     if (Math.abs(hx) < 0.15 && Math.abs(hy) < 0.15 && Math.hypot(ex, ey) >= 0.35) { S.eyeOnly++; if (Math.hypot(ex, ey) >= 0.7) S.eyeFar++; }
     if (Math.abs(hx) >= 0.35 && ex * Math.sign(hx) <= -0.2) S.split++;
+    const zd = Math.abs(hz) * 7;
+    if (zd >= 3) S.tz3++; if (zd >= 6) S.tz6++; if (zd >= 9) S.tz9++; S.zbin[Math.min(4, Math.floor(zd / 2))]++;
+    if (Math.abs(hx) >= 0.4 && zd >= 5) S.turnTilt++;
     if (Math.abs(hx) > 0.3) S.hx3++; if (Math.abs(hx) > 0.6) S.hx6++; if (Math.abs(hx) > 0.85) S.hx85++;
     if (i >= 15 && i + 9 < N) {
       const vh = (R[i][0] - R[i - 6][0]) / (6 * DT), ve = (R[i][3] - R[i - 6][3]) / (6 * DT);
@@ -68,6 +74,9 @@ Object.assign(out, {
   '首 横 > 0.3 %': share(S.hx3), '首 横 > 0.6 %': share(S.hx6), '首 横 > 0.85 %': share(S.hx85),
   '目だけよそ 秒/10分': per10(S.eyeOnly), '目だけ大きくよそ 秒/10分': per10(S.eyeFar), '首と目が別 秒/10分': per10(S.split), '首と目が逆へ動く 秒/10分': per10(S.opp),
   '目だけ跳ぶ 回/10分': cnt10(S.jump), '横向きで目が跳ぶ 回/10分': cnt10(S.jumpSide),
+  'かしげ 最大 度': +(out.headZ.max * 7).toFixed(1), 'かしげ 99% 度': +(out.headZ.p99 * 7).toFixed(1),
+  'かしげ 3 度以上 %': share(S.tz3), 'かしげ 6 度以上 %': share(S.tz6), 'かしげ 9 度以上 %': share(S.tz9), '横向きでかしげ 秒/10分': per10(S.turnTilt),
+  'かしげの分布 0-2/2-4/4-6/6-8/8- 度 %': S.zbin.map(share).join(' / '),
 });
 if (has('acts')) { out.acts = {}; for (const k of Object.keys(acts).sort()) out.acts[k] = cnt10(acts[k]); }
 if (has('json')) console.log(JSON.stringify(out));
@@ -75,6 +84,6 @@ else {
   console.log(`${model}  ${out.minutes} 分(${SEEDS} 通りの乱数 × ${MIN} 分)  モデルの振り切り: 首 ±1・目 ±1(仕草は ±1.5)`);
   console.log('             最大    99%    95%    50%(絶対値)');
   for (const k in A) console.log(`  ${k.padEnd(6)}  ${Object.values(out[k]).map((v) => v.toFixed(3).padStart(6)).join(' ')}`);
-  for (const k in out) if (/[%分]$/.test(k)) console.log(`  ${k}: ${out[k]}`);
+  for (const k in out) if (/[%分度]$/.test(k)) console.log(`  ${k}: ${out[k]}`);
   if (out.acts) console.log('  出た回数(10 分あたり): ' + Object.entries(out.acts).map(([k, v]) => `${k} ${v}`).join(' / '));
 }

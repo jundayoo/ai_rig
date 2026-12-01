@@ -298,6 +298,7 @@ $R tools/kf_lipsync.py graph --audio <wav/mp3> --text '<読みがな>' [--before
 ### 通常モードの顔の動き(`runtime/human.js` の `acts.looks`。F71)
 よそ見の番(4.5〜9.5 秒おき)のうち `gaze.lookChance`(既定 0.5)は、名前の付いた「顔の動き」になる(残りは今までの小さなよそ見)。仕草(`acts.list` = かしげ・うなずき…)とは別のくじなので、仕草の出る数は減らない。終わると、しばらくこちらを見る。
 - 12 個(`acts.looks` = 出やすさ): `eyesSide` 目だけ横 5 / `eyesUp` 目だけ上 3 / `eyesDown` 目だけ下(ちらっと読む)3 / `peek` ちらっと見る 3 / `turnSide` 最大近くまで横を向く(首 0.85〜1)2 / `turnScan` 横を向いたまま目だけ動かす 2 / `sideEye` 流し目(横向きで目だけこちら)2 / `headAway` 首だけ横(目はこちら)2 / `lookUp` 見上げる 1.5 / `readDown` 下を見て読む 2 / `doubleTake` 二度見 1 / `lookAround` 見回す 1
+- 首のかしげ(angle Z)を使う物 6 個(同じくじ。じゅん「首のかしげも追加で!」): `tiltSmall` 小さくかしげる(2.5〜4 度)2 / `tiltDeep` 深くかしげる(9〜10.5 度)0.8 / `tiltEyes` かしげながら目だけ横・上 1.5 / `tiltTurn` 横を向きながら、マウス追従のかしげと同じ向きへかしげる 1 / `tiltGaze` かしげて見つめる(あごを少し引いて上目)1.2 / `tiltSwap` 左右へゆっくり傾け直す 0.7。仕草のかしげ(`tilt`)とは別: 体は傾けない・予備動作なし・ゆっくり(1 割 → 9 割に 0.45〜0.75 秒)・目の動きと組む。かしげの上限は `acts.look.maxZ`(human.js の単位 = 7 度で 1。既定 1.5 = 10.5 度。キャラの振り切りは `head.angleZ.deg`)
 - 出し方: 画面の仕草ボタン(Shift = 画面の右へ・Cmd = 画面の左へ)か `puppet.playAct('turnSide', 'r' | 'l')`(r = キャラの右 = 画面の左。省くとくじ引き)
 - 作り: キーは「視線の的 `look`(カメラ = 0)」と「首の的 `x`・`y`」だけ。目は毎コマ「的 − 首の向き × `gaze.headWorth`」へ跳ぶ(振り切り ±1)。だから、向く時は目が先に振り切りまで跳び → 首が `look.delay`(0.07 秒)遅れてついて行き → 首が来た分だけ目が戻る。首だけ動かすと、目は逆へ動いて的に残る(流し目・首だけ横)
 - 数字は `acts.look`(首の速さ `hz`・量と長さは動きごと)。キャラで崩れる角度があれば、`rig.json` の `auto.human.acts.look.max`(横)・`maxUp`・`maxDown` を下げる。`gaze.lookChance: 0` で、足す前と 1 コマも変わらない動きになる
