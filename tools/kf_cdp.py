@@ -16,7 +16,7 @@ import websockets
 import kf_model
 
 ROOT = Path(__file__).resolve().parents[1]
-PORT = 9477
+PORT = int(os.environ.get("AI_RIG_CDP_PORT", "9477"))  # 別の Chrome(画面に出さない物など)で流す時は口を替える
 MODEL = kf_model.URL
 
 

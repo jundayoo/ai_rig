@@ -1,0 +1,8 @@
+Edit the attached image (base_head.png) using ONLY your built-in image_gen tool. The second attached image (santa_jun_pick.png) shows the Santa hat design to copy.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+EDIT: Put a Santa hat on the girl's head, like the one in the second image: red velvet hat with a thick white fluffy fur brim, worn straight and snug on top of the head; the brim sits across the upper part of her bangs and covers the whole top of her head (no hair sticking out above the brim); the floppy tip bends down to the viewer's right side and ends in a round white fluffy pompom that hangs beside her head, above the black ribbon, not covering the ribbon or her eye. The hat must be big enough to hide the entire top of the head and the top of the braid.
+KEEP EXACTLY: the same canvas size and framing, her face, eyes, bangs below the brim, the braid below the brim, the black and blue ribbon, the long hair and the collar unchanged and in the same place and size. Same anime cel-shading style and line weight. Plain white background. No text, no watermark.
+
+When finished, print done.
