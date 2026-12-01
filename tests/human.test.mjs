@@ -24,10 +24,12 @@ function run(sec, seed = 5, cfg = {}, busy = () => false) {
   return rows;
 }
 const R = run(600);
+// 顔の動き(F71。acts.looks)の名前。仕草(acts.list)とは別のくじ
+const LOOKS = ['eyesSide', 'eyesUp', 'eyesDown', 'peek', 'turnSide', 'turnScan', 'sideEye', 'headAway', 'lookUp', 'readDown', 'doubleTake', 'lookAround'];
 
-test('出る値は範囲の中(首 ±0.9・体 ±0.8・目 ±1)', () => {
+test('出る値は範囲の中(首 ±0.9。顔の動きの間だけ横は ±1・体 ±0.8・目 ±1)', () => {
   for (const r of R) {
-    for (const k of ['headX', 'headY', 'headZ']) assert.ok(Math.abs(r[k]) <= 0.9, `${k} ${r[k]} @${r.t}`);
+    for (const k of ['headX', 'headY', 'headZ']) assert.ok(Math.abs(r[k]) <= (k === 'headX' && LOOKS.includes(r.act) ? 1 : 0.9), `${k} ${r[k]} @${r.t}`);
     for (const k of ['bodyX', 'bodyY', 'bodyZ']) assert.ok(Math.abs(r[k]) <= 0.8, `${k} ${r[k]} @${r.t}`);
     for (const k of ['eyeX', 'eyeY']) assert.ok(Math.abs(r[k]) <= 1, `${k} ${r[k]} @${r.t}`);
     assert.ok(r.still > 0 && r.still <= 1);
@@ -55,7 +57,7 @@ for (let i = 1; i < R.length; i++) if (R[i].mode !== R[i - 1].mode) shifts.push(
 
 test('こちらを見ている時間が 7〜9 割。よそ見は 1 回 0.6〜2.8 秒', () => {
   const cam = R.filter((r) => r.mode === 'cam').length / R.length;
-  assert.ok(cam >= 0.7 && cam <= 0.92, `こちらを見ている割合 ${cam.toFixed(2)}`);
+  assert.ok(cam >= 0.7 && cam <= 0.96, `こちらを見ている割合 ${cam.toFixed(2)}`);          // 顔の動き(F71)の間も mode は cam のままなので、上は 0.96 まで(顔と目の向きで数えた割合は、下の「顔の動き: ふだんのくじ引き…」で見る)
   const durs = [];
   for (let k = 0; k + 1 < shifts.length; k++) if (R[shifts[k]].mode === 'away') durs.push(R[shifts[k + 1]].t - R[shifts[k]].t);
   assert.ok(durs.length >= 20, `よそ見の回数 ${durs.length}`);
@@ -84,7 +86,7 @@ test('目が先・首が後: よそ見の時、目が半分動いてから首が
 });
 
 test('小さなよそ見では首は動かない(目だけ)', () => {
-  const h = new Human({ gaze: { dirs: [[1, [0.2, 0.25], [0, 0]]], headFrom: 0.3 }, pose: { hold: [999, 999] }, acts: { every: [999, 999] } }, rng(3));
+  const h = new Human({ gaze: { dirs: [[1, [0.2, 0.25], [0, 0]]], headFrom: 0.3, lookChance: 0 }, pose: { hold: [999, 999] }, acts: { every: [999, 999] } }, rng(3));
   let mx = 0, eye = 0;
   for (let i = 0; i < 60 * 60; i++) { const o = h.step(DT, i * DT, {}); mx = Math.max(mx, Math.abs(o.headX)); eye = Math.max(eye, Math.abs(o.eyeX)); }
   assert.ok(mx < 0.01, `首 ${mx}`);
@@ -108,6 +110,7 @@ test('目もちょっと動く(固視微動): こちらを見ている間、1 �
     for (let i = i0 + 6; i < i1; i += 6) {
       const d = Math.hypot(R[i].eyeX - R[i - 6].eyeX, R[i].eyeY - R[i - 6].eyeY);
       if (R[i].act === 'think' || R[i - 6].act === 'think') continue;          // 考える顔の視線は別
+      if (LOOKS.includes(R[i].act) || LOOKS.includes(R[i - 6].act)) continue;          // 顔の動き(F71)の視線も別
       if (d > 0.03) { jumps++; assert.ok(d <= 0.25, `跳びが大きい ${d.toFixed(3)} @${R[i].t}`); }
     }
     sec += (i1 - i0) * DT;
@@ -118,7 +121,7 @@ test('目もちょっと動く(固視微動): こちらを見ている間、1 �
 
 test('小さな仕草: 8〜18 秒おきに出て、全部の種類が出る。終わったら首は元の姿勢へ戻る', () => {
   const starts = [];
-  for (let i = 1; i < R.length; i++) if (R[i].act && R[i].act !== R[i - 1].act) starts.push(i);
+  for (let i = 1; i < R.length; i++) if (R[i].act && R[i].act !== R[i - 1].act && !LOOKS.includes(R[i].act)) starts.push(i);          // 顔の動き(F71)は別のくじなので数えない
   assert.ok(starts.length >= 600 / 18 * 0.6 && starts.length <= 600 / 8, `仕草 ${starts.length} 回`);
   const kinds = new Set(starts.map((i) => R[i].act));
   for (const k of ['tilt', 'nod', 'sigh', 'think', 'yawn']) assert.ok(kinds.has(k), `${k} が出ない(出た物: ${[...kinds]})`);
@@ -453,4 +456,143 @@ test('rig.json に入れた顔と体の仕草 8 つ: 合図で出る・ふだん
     assert.ok(idle.every((r) => !NAMES.includes(r.act)), `${m}: ふだんのくじには出ない`);
     assert.ok(rig.expressions.jito.mix && rig.expressions[rig.expressions.jito.mix.eye] && rig.expressions[rig.expressions.jito.mix.mouth], `${m}: jito`);
   }
+});
+
+// ---- 顔の動き(F71。じゅん「最大に横向いたり目だけ動かしたり横向きながら目だけ動かしたり色々」)----
+// 顔の動き name を t = 1 で出して、終わってから 1.5 秒後までの記録(姿勢・よそ見・固視微動・くじ引きは止める)
+function lookOnce(name, side, seed = 4, cfg = {}) {
+  const h = new Human({ ...QUIET, ...cfg }, rng(seed)), rows = [];
+  let end = null;
+  for (let i = 0; i < 60 * 20; i++) {
+    const t = i * DT;
+    if (i === 60) h.play(name, side);
+    const o = h.step(DT, t, {});
+    rows.push({ t, ...o, act: h.actName });
+    if (end == null && i > 61 && !h.actName) end = t;
+    if (end != null && t > end + 1.5) break;
+  }
+  return rows;
+}
+const on = (rows) => rows.filter((r) => r.act);
+const maxAbs = (rows, k) => Math.max(...rows.map((r) => Math.abs(r[k])));
+// 目が跳んだ時刻(0.1 秒で d 以上)。続きは 1 回に数える
+function jumps(rows, d = 0.25) {
+  const o = []; let last = -99;
+  for (let i = 6; i < rows.length; i++) if (Math.hypot(rows[i].eyeX - rows[i - 6].eyeX, rows[i].eyeY - rows[i - 6].eyeY) >= d && i - last > 9) { o.push(i); last = i; }
+  return o;
+}
+
+test('顔の動き: 12 個ぜんぶ、合図(play)で出る・終わると首も目も元へ戻る・1 コマで首が跳ばない・目は ±1 の中', () => {
+  for (const name of LOOKS) for (const seed of [4, 5, 6]) for (const side of ['r', 'l']) {
+    const rows = lookOnce(name, side, seed), a = on(rows);
+    assert.ok(a.length && a.every((r) => r.act === name), `${name} が出ない`);
+    assert.ok(a.length * DT >= 1.2 && a.length * DT <= 7, `${name} の長さ ${(a.length * DT).toFixed(2)}`);
+    const e = rows[rows.length - 1];
+    for (const k of ['headX', 'headY', 'headZ', 'eyeX', 'eyeY', 'bodyX', 'bodyY', 'bodyZ']) assert.ok(Math.abs(e[k]) < 0.03, `${name}: 終わった後の ${k} ${e[k]}`);
+    for (const k of ['headX', 'headY', 'headZ']) assert.ok(maxJump(rows, k, 0, 99) < 0.08, `${name} ${k} が跳ぶ ${maxJump(rows, k, 0, 99)}`);
+    for (const r of rows) { assert.ok(Math.abs(r.eyeX) <= 1 && Math.abs(r.eyeY) <= 1 && Math.abs(r.headX) <= 1 && Math.abs(r.headY) <= 0.9); assert.ok(r.mouth === 0 && r.lid === 1 && !r.expr && r.hand === 0, `${name}: 口・まぶた・表情・手は動かさない`); }
+  }
+});
+
+test('顔の動き: 目だけ横・上・下 は、首を動かさずに目だけが大きく動く', () => {
+  for (const seed of [4, 5, 6, 7]) {
+    for (const [name, k, sign] of [['eyesSide', 'eyeX', 1], ['eyesUp', 'eyeY', 1], ['eyesDown', 'eyeY', -1]]) {
+      const rows = lookOnce(name, 'r', seed);
+      assert.ok(maxAbs(rows, 'headX') < 0.01 && maxAbs(rows, 'headY') < 0.01 && maxAbs(rows, 'headZ') < 0.01, `${name}: 首が動いた`);
+      const pk = Math.max(...rows.map((r) => r[k] * sign));
+      assert.ok(pk >= 0.55, `${name}: 目 ${pk.toFixed(2)}`);
+    }
+    assert.ok(Math.max(...lookOnce('eyesSide', 'r', seed).map((r) => r.eyeX)) >= 0.7, '右を指定したら + の側');
+    assert.ok(Math.min(...lookOnce('eyesSide', 'l', seed).map((r) => r.eyeX)) <= -0.7, '左を指定したら − の側');
+    assert.ok(jumps(on(lookOnce('eyesDown', 'r', seed)), 0.1).length >= 4, '読む目: 小さく何回も跳ぶ');
+  }
+});
+
+test('顔の動き: 最大近くまで横を向く(首 0.85 以上・振り切り 1 に届く回もある)。目が先・首が後・首が来た分だけ目が戻る', () => {
+  let top = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const rows = lookOnce('turnSide', 'r', seed), i0 = rows.findIndex((r) => r.act), hx = Math.max(...rows.map((r) => r.headX));
+    assert.ok(hx >= 0.84 && hx <= 1, `首 ${hx.toFixed(3)}`); top = Math.max(top, hx);
+    const tE = rows.find((r, i) => i >= i0 && r.eyeX >= 0.5).t, tH = rows.find((r, i) => i >= i0 && r.headX >= 0.5 * hx).t;
+    assert.ok(tH - tE >= 0.15 && tH - tE <= 0.6, `目 ${tE.toFixed(2)} 首 ${tH.toFixed(2)}`);
+    assert.ok(rows[i0 + 6].eyeX >= 0.9 && rows[i0 + 6].headX < 0.05, `0.1 秒後: 目は振り切り・首はまだ(目 ${rows[i0 + 6].eyeX.toFixed(2)} 首 ${rows[i0 + 6].headX.toFixed(2)})`);
+    const at = rows.find((r) => r.headX >= 0.97 * hx);          // 首が着いた時、目は真ん中寄りへ戻っている(0.2〜0.65)
+    assert.ok(at.eyeX >= 0.15 && at.eyeX <= 0.7, `着いた時の目 ${at.eyeX.toFixed(2)}`);
+    const t90 = rows.find((r) => r.headX >= 0.9 * hx).t - rows.find((r) => r.headX >= 0.1 * hx).t;          // 首の速さ: 1 割 → 9 割に 0.3〜0.7 秒
+    assert.ok(t90 >= 0.3 && t90 <= 0.7, `首の時間 ${t90.toFixed(2)}`);
+  }
+  assert.ok(top >= 0.97, `いちばん向いた回 ${top.toFixed(3)}`);
+  assert.ok(Math.min(...lookOnce('turnSide', 'l', 3).map((r) => r.headX)) <= -0.84, '左も');
+  // キャラごとの上限(look.max)で止まる
+  const lim = lookOnce('turnSide', 'r', 3, { acts: { ...QUIET.acts, look: { max: 0.7 } } });
+  assert.ok(Math.abs(Math.max(...lim.map((r) => r.headX)) - 0.7) < 0.02, '上限 0.7');
+});
+
+test('顔の動き: 横を向いたまま目だけ動かす(首が 0.6 以上で止まっている間に、目が 2 回以上跳ぶ)', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const rows = lookOnce('turnScan', 'r', seed);
+    let n = 0;
+    for (const i of jumps(rows)) if (rows[i].headX >= 0.6 && Math.abs(rows[i].headX - rows[i - 9].headX) < 0.03) n++;
+    assert.ok(n >= 2, `横向きのままの目の跳び ${n} 回`);
+  }
+});
+
+test('顔の動き: 流し目(首は横 0.45 以上のまま、目だけこちら = 首と逆の側へ 0.4 以上。0.8 秒以上)', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const rows = lookOnce('sideEye', 'r', seed);
+    const sec = rows.filter((r) => r.headX >= 0.45 && r.eyeX <= -0.4).length * DT;
+    assert.ok(sec >= 0.8, `流し目の秒 ${sec.toFixed(2)}`);
+    rows.forEach((r, i) => { if (r.headX >= 0.45 && r.eyeX <= -0.4 && Math.abs(r.eyeX - rows[i - 3].eyeX) < 0.005) assert.ok(Math.abs(r.eyeX + r.headX) < 0.12, `目が止まった時、目線はこちら(目 ${r.eyeX.toFixed(2)} + 首 ${r.headX.toFixed(2)} ≈ 0)`); });
+  }
+});
+
+test('顔の動き: 首だけ横(目はこちらに残る = 首と目が逆へ同じだけ動く)', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const rows = lookOnce('headAway', 'r', seed), hx = Math.max(...rows.map((r) => r.headX));
+    assert.ok(hx >= 0.38 && hx <= 0.62, `首 ${hx.toFixed(2)}`);
+    for (const r of on(rows)) assert.ok(Math.abs(r.eyeX + r.headX) < 0.12, `目線がカメラから外れた @${r.t.toFixed(2)} 目 ${r.eyeX.toFixed(2)} 首 ${r.headX.toFixed(2)}`);
+  }
+});
+
+test('顔の動き: 見上げる・下を見て読む は首も上下に動く(0.3 以上)。ちらっと見る は 1 秒以内に目がこちらへ戻り始める。二度見は 2 回見る。見回すは両側', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const up = lookOnce('lookUp', 'r', seed), dn = lookOnce('readDown', 'r', seed);
+    assert.ok(Math.max(...up.map((r) => r.headY)) >= 0.3 && Math.max(...up.map((r) => r.eyeY)) >= 0.35, '見上げる');
+    assert.ok(Math.min(...dn.map((r) => r.headY)) <= -0.3 && Math.min(...dn.map((r) => r.eyeY)) <= -0.35, '下を見る');
+    assert.ok(jumps(on(dn), 0.1).length >= 5, '読む目');
+    const pk = lookOnce('peek', 'r', seed), i0 = pk.findIndex((r) => r.act), far = pk.filter((r) => r.eyeX >= 0.5);
+    assert.ok(far.length * DT >= 0.2 && far[far.length - 1].t - pk[i0].t <= 1.0, `ちらっ ${(far.length * DT).toFixed(2)} 秒`);
+    assert.ok(Math.max(...pk.map((r) => r.headX)) <= 0.45, 'ちらっ: 首は少しだけ');
+    const dt2 = lookOnce('doubleTake', 'r', seed); let looks = 0, was = false;
+    for (const r of dt2) { const f = r.eyeX + r.headX >= 0.5; if (f && !was) looks++; was = f; }
+    assert.equal(looks, 2, '二度見');
+    const ar = lookOnce('lookAround', 'r', seed);
+    assert.ok(Math.max(...ar.map((r) => r.headX)) >= 0.45 && Math.min(...ar.map((r) => r.headX)) <= -0.45, '見回す');
+  }
+});
+
+test('顔の動き: ふだんのくじ引きで 12 個ぜんぶ出る。首の横向きは 0.95 以上に届く。それでも、顔も目もこちらを向いている時間は 7 割以上', () => {
+  const rows = run(1800, 5), kinds = new Set(rows.map((r) => r.act).filter(Boolean));
+  for (const n of LOOKS) assert.ok(kinds.has(n), `${n} が出ない(出た物: ${[...kinds]})`);
+  for (const n of ['tilt', 'nod', 'sigh', 'think', 'yawn']) assert.ok(kinds.has(n), `${n} が出ない`);
+  assert.ok(maxAbs(rows, 'headX') >= 0.95, `横向きの最大 ${maxAbs(rows, 'headX').toFixed(3)}`);
+  const cam = rows.filter((r) => Math.abs(r.headX) < 0.3 && Math.abs(r.headY) < 0.3 && Math.abs(r.eyeX) < 0.3 && Math.abs(r.eyeY) < 0.3).length / rows.length;
+  assert.ok(cam >= 0.7 && cam <= 0.9, `顔も目もこちら ${cam.toFixed(3)}`);
+  // 忙しくない: 顔の動きは 1 分に 2〜5 回・首を大きく(0.6 以上)振るのは 1 分に 2 回まで
+  let n = 0, big = 0, was = null, wasBig = false;
+  for (const r of rows) { if (r.act !== was) { was = r.act; if (LOOKS.includes(was)) n++; } const b = Math.abs(r.headX) >= 0.6; if (b && !wasBig) big++; wasBig = b; }
+  assert.ok(n / 30 >= 2 && n / 30 <= 5, `顔の動き 1 分に ${(n / 30).toFixed(1)} 回`);
+  assert.ok(big / 30 >= 0.3 && big / 30 <= 2, `大きな首振り 1 分に ${(big / 30).toFixed(1)} 回`);
+  // 仕草(かしげ・うなずき…)の出る数は減らない: 8〜18 秒おきのまま
+  let acts = 0; was = null;
+  for (const r of rows) { if (r.act !== was) { was = r.act; if (was && !LOOKS.includes(was)) acts++; } }
+  assert.ok(acts >= 1800 / 18 * 0.6 && acts <= 1800 / 8, `仕草 ${acts} 回`);
+});
+
+test('顔の動き: gaze.lookChance = 0 なら出ない(前の動きと 1 コマも変わらない形)。マウス追従の間(busy)は出さない', () => {
+  const rows = run(600, 5, { gaze: { lookChance: 0 } });
+  assert.ok(rows.every((r) => !LOOKS.includes(r.act)));
+  assert.ok(maxAbs(rows, 'headX') <= 0.9);
+  const b = run(120, 7, {}, (t) => t >= 20 && t < 100);
+  for (const r of b) if (r.t >= 21 && r.t < 100) assert.ok(!r.act);
 });

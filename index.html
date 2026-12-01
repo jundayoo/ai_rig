@@ -218,7 +218,9 @@ for (const [g, label, key] of GESTURES) {
   exprBox.appendChild(b);
 }
 // 人間らしい通常モードの仕草のボタン(F57。rig.json の auto.human がある時 = ?human=1 の時だけ)。押すと 1 回出す
-const ACTS = puppet.rig.auto.human ? [['yawn', 'あくび'], ['think', '考える顔'], ['tilt', 'かしげ'], ['nod', 'うなずき'], ['sigh', '深呼吸'], ['shy', '照れ隠し'], ['gasp', 'びっくり'], ['rubEye', '目をこする'], ['rubEye', 'こする A', 'rubA'], ['rubEye', 'こする B', 'rubB'], ['rubEye', 'こする C', 'rubC'], ['rubEye', 'こする D', 'rubD']] : [];
+const ACTS = puppet.rig.auto.human ? [['yawn', 'あくび'], ['think', '考える顔'], ['tilt', 'かしげ'], ['nod', 'うなずき'], ['sigh', '深呼吸'], ['shy', '照れ隠し'], ['gasp', 'びっくり'], ['rubEye', '目をこする'], ['rubEye', 'こする A', 'rubA'], ['rubEye', 'こする B', 'rubB'], ['rubEye', 'こする C', 'rubC'], ['rubEye', 'こする D', 'rubD'],
+  // 顔の動き(F71。runtime/human.js の acts.looks)。Shift = 画面の右へ・Cmd = 画面の左へ(何も押さなければくじ引き)
+  ['eyesSide', '目だけ横'], ['eyesUp', '目だけ上'], ['eyesDown', '目だけ下'], ['peek', 'ちらっと見る'], ['turnSide', '横を向く(最大)'], ['turnScan', '横向きで目だけ動かす'], ['sideEye', '流し目'], ['headAway', '首だけ横'], ['lookUp', '見上げる'], ['readDown', '下を見て読む'], ['doubleTake', '二度見'], ['lookAround', '見回す']] : [];
 for (const [g, label, pose] of ACTS) {
   const b = document.createElement('button');
   b.textContent = label;
