@@ -182,7 +182,7 @@
 "m_mouth_sad":{"deformer":"mouth"},
 "ears":{"deformer":"ears"},
 "front hair":{"deformer":"frontHair"},
-"ribbon":{"deformer":"frontHair"},
+"santa_bell":{"deformer":"frontHair"},
 "santa_hat":{"deformer":"frontHair"},
 "santa_pom":{"deformer":"frontHair"},
 "braid":{"deformer":"frontHair"},

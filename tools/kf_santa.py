@@ -7,6 +7,7 @@
   uv run -q --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_santa.py hat     # 帽子 santa_hat・ぽんぽん santa_pom の絵
   … tools/kf_santa.py trim    # 帽子に隠れる頭のてっぺんの後ろ髪を消す
   … tools/kf_santa.py dress   # 服の層(胴・袖・縁取り・袖口・袖先の手・拍手の袖)の絵と topwear の箱
+  … tools/kf_santa.py bell    # リボンの代わりの金の鈴 santa_bell(gen_bell.png から。model.json の ribbon の層を置き換える)
   … --with websockets tools/kf_santa.py check   # 数字の点検(要: Chrome とサーバー。kf_cdp と同じ)
 model.json の帽子の層・紐を隠す・rig.json の santa_hat / santa_pom / springs.hatPom・cubism.json と keyforms.src.json の parts は手で足した(ai7 の中)。
 袖の絵: ai6 の下ろした姿で見えている所は、生成の絵を上腕・前腕ごとに位置合わせ(ECC)して取り、隠れている所は一番近い布の色で埋める。
@@ -288,6 +289,37 @@ def dress():
     open(f"{DST}/model.json", "w").write(json.dumps(mj, ensure_ascii=False, indent=1) + "\n")
 
 
+def bell():
+    """リボンの代わりの金の鈴(じゅん「鈴いいね!」。見本 bell_jun_pick.png)。
+    生成 gen_bell.png(1254 角・透過)は、見本の (760, 300) から 200 角を 6 倍にした bell_crop6x.png を下敷きに作った物なので、
+    生成 → 下敷き(1200)→ 見本(1254 の絵)→ キャンバス(960。見本と ai7 の正面の ECC = ほぼ等倍)の順に写す。
+    層 santa_bell は 4 倍の解像度で書き、model.json の ribbon の層(があれば)をそのまま置き換える(描く順はリボンと同じ所)"""
+    g = np.asarray(Image.open(f"{S}/gen_bell.png").convert("RGBA"), np.float32)
+    g[g[..., 3] < 24] = 0                                          # ほぼ透明のちり(箱を広げる)を消す
+    c = 1200 / g.shape[1]
+    G2R = np.array([[c / 6, 0, 760], [0, c / 6, 300], [0, 0, 1]])  # 生成 → 見本
+    R2F = np.diag([960 / 1254, 960 / 1254, 1])                     # 見本 → 見本の 960
+    W = np.array([[1.000628, 0.000588, -0.347], [0.001775, 0.997738, -1.629], [0, 0, 1]])  # 正面の ai7 → 見本の 960(ECC)
+    G2C = np.linalg.inv(W) @ R2F @ G2R
+    ys, xs = np.nonzero(g[..., 3] > 0)
+    corners = G2C @ np.array([[xs.min(), xs.max() + 1, xs.min(), xs.max() + 1], [ys.min(), ys.min(), ys.max() + 1, ys.max() + 1], [1] * 4])
+    x0, y0 = int(np.floor(corners[0].min())) - 2, int(np.floor(corners[1].min())) - 2
+    x1, y1 = int(np.ceil(corners[0].max())) + 2, int(np.ceil(corners[1].max())) + 2
+    K = 4
+    M = np.diag([K, K, 1]) @ np.array([[1, 0, -x0], [0, 1, -y0], [0, 0, 1]]) @ G2C
+    pm = g.copy(); pm[..., :3] *= pm[..., 3:4] / 255
+    o = cv2.warpAffine(pm, np.float32(M[:2]), ((x1 - x0) * K, (y1 - y0) * K), flags=cv2.INTER_AREA)
+    o[..., :3] /= np.maximum(o[..., 3:4] / 255, 1e-6)
+    Image.fromarray(np.uint8(np.clip(o, 0, 255))).save(f"{DST}/layers/santa_bell.png")
+    mj = json.loads(open(f"{DST}/model.json").read())
+    ent = {"name": "santa_bell", "file": "layers/santa_bell.png", "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0, "visible": True, "opacity": 1.0}
+    names = [l["name"] for l in mj["layers"]]
+    i = names.index("ribbon") if "ribbon" in names else names.index("santa_bell")
+    mj["layers"][i] = ent
+    open(f"{DST}/model.json", "w").write(json.dumps(mj, ensure_ascii=False, indent=1) + "\n")
+    print("santa_bell", ent["x"], ent["y"], ent["w"], ent["h"], "(絵は", o.shape[1], "×", o.shape[0], ")")
+
+
 POSES = [{}] + [{k: v} for k in ("angleX", "angleY", "angleZ") for v in (1, -1)] + \
         [{"angleX": x, "angleY": y, "angleZ": z} for x in (1, -1) for y in (1, -1) for z in (1, -1)] + \
         [{"angleX": x, "bodyX": x * 0.9, "bodyZ": x * 0.6} for x in (1, -1)]
@@ -349,6 +381,14 @@ def check():
                 b = await pg.points("santa7", [["front hair", x, yb[x]] for x in items], P)
                 drift.append((P, max(float(np.hypot(p[0] - q[0], p[1] - q[1])) for p, q in zip(a, b))))
             out["drift"] = drift
+            # 5 鈴: 結び目・鈴の真ん中・鈴の下の点の、鈴と編み込み(同じ所)の動き
+            BP = [[651, 288], [651, 314], [651, 336]]
+            bd = []
+            for P, _, _ in res:
+                a = await pg.points("santa7", [["santa_bell", x, y] for x, y in BP], P)
+                b = await pg.points("santa7", [["braid", x, y] for x, y in BP], P)
+                bd.append((P, max(float(np.hypot(p[0] - q[0], p[1] - q[1])) for p, q in zip(a, b))))
+            out["bell"] = bd
         await_pg_ai6 = None
         os.environ["AI_RIG_MODEL"] = "ai6"
         import importlib, kf_model
@@ -405,12 +445,18 @@ def check():
     print(f"4 はみ出し(帽子の縁より上で、隠れずに見える髪の画素。{len(rows)} 姿): 正面 {rows[0][1]}・最大 {worst[1]}({json.dumps(worst[0])}。合格: 正面 10・最大 150 まで){'' if ok else ' ← 外れ'}")
     for P, c in rows:
         if c: print("   ", json.dumps(P), c)
+    # 5 鈴(リボンの代わり)
+    names = [l["name"] for l in json.loads(open(f"{DST}/model.json").read())["layers"]]
+    worst = max(o["bell"], key=lambda t: t[1])
+    ok = worst[1] <= 2 and "ribbon" not in names and "santa_bell" in names
+    bad += not ok
+    print(f"5 鈴(結び目・鈴の真ん中・下の点 − 同じ所の編み込みの点。{len(o['bell'])} 姿): 最大 {worst[1]:.1f}px({json.dumps(worst[0])}。合格 2px まで)・リボンの層 {'有り ← 外れ' if 'ribbon' in names else '無し'}{'' if ok else ' ← 外れ'}")
     return 1 if bad else 0
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["hat", "dress", "trim", "check"]); a = ap.parse_args()
-    sys.exit({"hat": hat, "dress": dress, "trim": trim, "check": check}[a.cmd]() or 0)
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["hat", "dress", "trim", "bell", "check"]); a = ap.parse_args()
+    sys.exit({"hat": hat, "dress": dress, "trim": trim, "bell": bell, "check": check}[a.cmd]() or 0)
 
 
 if __name__ == "__main__":

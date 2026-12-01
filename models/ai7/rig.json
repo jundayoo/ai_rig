@@ -1108,15 +1108,9 @@
    "role": "frontHair",
    "spring": "braid"
   },
-  "ribbon": {
+  "santa_bell": {
    "role": "frontHair",
-   "spring": "braid",
-   "turnSquash": {
-    "x": 612,
-    "base": 25,
-    "turn": 22,
-    "side": 1
-   }
+   "spring": "hatBell"
   },
   "santa_hat": {
    "role": "frontHair"
@@ -2261,6 +2255,27 @@
    "maxPx": 14,
    "exp": 1.4,
    "idlePx": 0.5,
+   "chain": 3,
+   "headDrive": {
+    "layer": "eyelash",
+    "point": [
+     482,
+     290
+    ],
+    "mix": 0
+   }
+  },
+  "hatBell": {
+   "_doc": "リボンの代わりの金の鈴(ai7。F72。じゅん「鈴いいね!」)。赤い結び目 rootY から鈴の下 tipY へ、ぽんぽんより小さく揺れる",
+   "rootY": 288,
+   "tipY": 338,
+   "rootX": 651,
+   "hz": 1.8,
+   "damping": 0.3,
+   "gain": 0.6,
+   "maxPx": 6,
+   "exp": 1.0,
+   "idlePx": 0.3,
    "chain": 3,
    "headDrive": {
     "layer": "eyelash",

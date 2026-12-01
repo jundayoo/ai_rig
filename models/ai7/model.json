@@ -1080,12 +1080,12 @@
    "opacity": 1.0
   },
   {
-   "name": "ribbon",
-   "file": "layers/ribbon.png",
-   "x": 610,
-   "y": 269,
-   "w": 130,
-   "h": 151,
+   "name": "santa_bell",
+   "file": "layers/santa_bell.png",
+   "x": 615,
+   "y": 273,
+   "w": 72,
+   "h": 66,
    "visible": true,
    "opacity": 1.0
   },
