@@ -1,0 +1,8 @@
+Edit the attached image using ONLY your built-in image_gen tool.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+EDIT: Isolate the hair ornament only — the small red ribbon bow with the gold jingle bell hanging under it. Remove EVERYTHING else (the blonde hair, the braid, the face, the white pompom, the white background) and output the bow + bell alone on a fully TRANSPARENT background (alpha channel). Where hair strands crossed in front of or behind the ornament, complete the ornament cleanly as if nothing was in front of it (the bow knot, both loops, both short tails and the whole bell must be complete and unobstructed).
+KEEP: exactly the same position, size, angle and proportions of the bow and the bell inside the square frame (so it can be overlaid back onto the original), the same anime cel-shading style, the same colors (glossy crimson red bow with darker red folds, shiny gold bell with a horizontal rim band, two small star-shaped holes and the round hole with a slit at the bottom, a small gold loop connecting bell to bow). Clean crisp edges, no outline glow, no shadow on the background. Square image. No text, no watermark.
+
+When finished, print done.

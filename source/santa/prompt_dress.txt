@@ -1,0 +1,10 @@
+Create a SET of 2 images using ONLY your built-in image_gen tool, one image_gen call per image, in this order. Attached: (A) base_rest.png = an anime girl's outfit (black hoodie) with arms hanging down, shown alone on a flat gray background (head and hair removed on purpose; only neck, clothes and hands). (B) base_noarms.png = the same torso with the arms removed. (C) santa_jun_pick.png = the costume design to copy.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+IMAGE 1: Edit image (A). Replace the black hoodie with the red Santa dress from (C): a red long-sleeved velvet mini dress, a white fluffy fur collar around the neckline (where the hood was, wrapping around the neck and over the top of the shoulders), three white fluffy pompoms down the center front, a black belt with a gold square buckle at the waist (at about the height of the hoodie pocket's top edge), the dress flares slightly into a skirt below the belt. Sleeves: red, slightly puffy, gathered into a white fluffy fur cuff exactly where the hoodie's ribbed cuffs are. No drawstrings, no pocket, no hood, no pattern on the sleeves.
+KEEP EXACTLY: the same canvas size, the same pose, the same position and size of every part, the arms and sleeves in exactly the same place and outline as in (A), the neck and both hands unchanged (same skin, same fingers, same place). Same anime cel-shading style and line weight as (A). Do not add a head, hair or face. Background: transparent (if not possible, flat uniform gray #D9D9D9).
+
+IMAGE 2: The same Santa dress as IMAGE 1 but matching (B): the arms are removed completely (no sleeves, no hands), the torso is complete where the arms were, and the skirt below the belt is fully visible on both sides. Same canvas, same position, same size, same colors and style as IMAGE 1. Neck unchanged. Background: transparent (if not possible, flat uniform gray #D9D9D9). No text, no watermark.
+
+When finished, print done.
