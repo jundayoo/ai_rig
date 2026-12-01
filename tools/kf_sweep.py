@@ -427,6 +427,8 @@ async def sweep(model, rev=None, quick=False, out=None, only=None, pose_list=Non
     for p in P:
         if p["kind"] == "static":
             shots.append({"name": p["name"], "set": p["set"], "pre": "", "live": False})
+        elif p["kind"] == "live":          # 自動の動きの途中(js = 撮る前に流す JS。例: 仕草を出して何コマか進める。sweep(pose_list=…) で渡す)
+            shots.append({"name": p["name"], "set": {}, "live": True, "pre": JS_LIVE + p["js"]})
         elif p["kind"] == "follow":
             shots.append({"name": p["name"], "set": {}, "live": True,
                           "pre": JS_LIVE + f"for(let i=0;i<120;i++){{p.lookAt({p['look'][0]},{p['look'][1]});p.update(1/30)}}"})

@@ -6,6 +6,8 @@
 //   小さな仕草   … ときどき 首をかしげる・小さくうなずく・考える顔・深呼吸・あくび(顔と首と体だけ。急な微笑みは出さない)
 //   顔の動き     … よそ見の番のうち何割か(gaze.lookChance)は、名前の付いた顔の動き(acts.looks。F71)になる: 目だけ横・上・下 / 最大近くまで横を向く /
 //                   横を向いたまま目だけ動かす / 流し目 / 首だけ横(目はこちら)/ 見上げる / 下を見て読む / ちらっと見る / 二度見 / 見回す
+//                   首のかしげ(angle Z)を使う物(じゅん「首のかしげも追加で!」): 小さくかしげる / 深くかしげる / かしげながら目だけ動かす / 横を向きながらかしげる /
+//                   かしげて見つめる / 左右へゆっくり傾け直す。仕草のかしげ(tilt)とは別 = 体は傾けない・予備動作なし・首はゆっくり・目の動きと組む
 // 数字の出どころ(実測): よそ見 = 聞いている時 平均 1.1 秒・7.2 秒おき / 考えている時 2.0 秒(Andrist 2014)。
 //   首の遅れ 0〜0.1 秒・首は目よりずっと遅い・体は大きな視線移動だけ(Pejsa 2015)。視線移動が大きいほどまばたきが出る(Peters 2010・Gandhi 2011)
 //   顔の動き(F71): 目の跳び(サッカード)は 20〜40 度で 0.07〜0.11 秒(長さ ≈ 2.2 ms × 度 + 21 ms。Carpenter 1988)= eyeTau 0.035 秒のまま。
@@ -70,7 +72,8 @@ export const HUMAN_DEFAULTS = {
       sleepy: 'yawn', sleepyHold: 1.6 },      // vowel yawn = あくびの口の形(mouthParts.geom.yawn)・sleepy yawn = 眠そうな目 + 目じりの涙の粒(表情 yawn)。どちらもスプライトシートから
     // ---- 顔の動き(F71。じゅん「最大に横向いたり目だけ動かしたり横向きながら目だけ動かしたり色々」)----
     // looks = 出やすさ(よそ見の番が来た時に gaze.lookChance で、この中からくじ引き。仕草 list とは別のくじ = かしげ・うなずきの出る数は減らない)。合図(play)でも出せる
-    looks: { eyesSide: 5, eyesUp: 3, eyesDown: 3, peek: 3, turnSide: 2, turnScan: 2, sideEye: 2, headAway: 2, lookUp: 1.5, readDown: 2, doubleTake: 1, lookAround: 1 },
+    looks: { eyesSide: 5, eyesUp: 3, eyesDown: 3, peek: 3, turnSide: 2, turnScan: 2, sideEye: 2, headAway: 2, lookUp: 1.5, readDown: 2, doubleTake: 1, lookAround: 1,
+      tiltSmall: 2, tiltDeep: 0.8, tiltEyes: 1.5, tiltTurn: 1, tiltGaze: 1.2, tiltSwap: 0.7 },      // 下の 6 個 = 首のかしげを使う顔の動き
     look: {
       max: 1, maxUp: 0.6, maxDown: 0.6,      // 首の向きの上限(横・上・下)。崩れるキャラは rig.json で下げる
       delay: 0.07,                // 目が跳んでから首が動き出すまでの秒
@@ -92,6 +95,16 @@ export const HUMAN_DEFAULTS = {
       readDown: { head: [0.35, 0.55], eye: [0.45, 0.7], x: [0.2, 0.35], fix: [0.2, 0.32], step: [0.14, 0.2], n: [3, 4], lines: [1, 2] },      // 下を見て読む(首も下がる。行の終わりで、目が行の頭へ戻る)
       doubleTake: { x: [0.7, 0.9], peek: [0.25, 0.4], gap: [0.3, 0.5], head: [0.7, 0.9], eye: [0.3, 0.5], hold: [0.9, 1.5], hz: [1.5, 1.2] },      // 二度見: 目だけちらっ → こちら → 首ごと速く見直す
       lookAround: { head: [0.5, 0.7], eye: [0.3, 0.5], hold: [0.6, 1.0] },      // 見回す: 片側 → 反対側 → こちら
+      // ---- 首のかしげを使う顔の動き(F71 の続き。じゅん「首のかしげも追加で!」)----
+      // かしげの単位は human.js の headZ(7 度で 1。puppet.js が rig.json の head.angleZ.deg に直す。4 キャラは 11 度 = 1.57 が振り切り)。
+      // z = かしげの量(今の姿勢のかしげと合わせた量。maxZ で止める)・zh = かしげる速さ(Hz。ばねの減衰は zeta)。向き = 合図の side の側へ頭のてっぺんが倒れる
+      maxZ: 1.5,                  // かしげの上限(10.5 度。キャラの振り切り 11 度の手前 = ふだんの揺れを足しても振り切りに当たらない)。崩れるキャラは rig.json で下げる
+      tiltSmall: { z: [0.35, 0.6], hold: [1.2, 2.2], zh: 1.0 },      // 小さくかしげる(2.5〜4 度)。目はこちらのまま
+      tiltDeep: { z: [1.25, 1.5], hold: [1.0, 2.0], zh: 0.8 },       // 深くかしげる(9〜10.5 度 = 最大近く)。ゆっくり倒して、しばらく止める
+      tiltEyes: { z: [0.6, 0.95], first: [0.5, 0.8], eye: [0.65, 0.9], up: 0.4, hold: [0.7, 1.3], again: 0.4, back: [0.4, 0.7], zh: 0.9 },      // かしげながら目だけ横 / 上(up = 上の割合)→ 目がこちらへ戻ってから首も戻る
+      tiltTurn: { head: [0.5, 0.75], z: [0.7, 1.1], eye: [0.25, 0.45], hold: [1.2, 2.2], back: 0.5, zh: 0.9 },      // 横を向きながらかしげる(横向きのかしげ roll・マウス追従のかしげと同じ向きへ倒す)。back = 向いた先で目だけこちらへ戻す割合
+      tiltGaze: { z: [0.8, 1.15], y: [0.08, 0.15], hold: [1.8, 3.0], zh: 0.75 },      // かしげて見つめる(あごを少し引く = 目は少し上目でこちらに残る)
+      tiltSwap: { z: [0.6, 0.9], hold: [0.8, 1.4], zh: 0.6 },        // 左右へゆっくり傾け直す(片側 → 反対側 → まっすぐ)
     },
   },
 };
@@ -295,7 +308,7 @@ export class Human {
 
   _endAct(t) {
     if (this.actName === 'yawn' && !this.actDef && this.c.acts.yawn.rub && !this._force && this.rand() < this.c.acts.yawn.rub) this._force = 'rubEye';          // あくびの後に目をこする
-    const hadG = this.actG, wasLook = this.actLook; this.actG = false; this._forced = false; this.actLook = false; this.lookG = null; this.lookHz = null;
+    const hadG = this.actG, wasLook = this.actLook; this.actG = false; this._forced = false; this.actLook = false; this.lookG = null; this.lookHz = null; this.lookZh = null;
     this.actHold = false; if (!this._force) { this.holdName = null; this._forceHold = false; }          // 次の合図(hold)が待っている時は、その印を消さない
     this.actName = null; this.actKeys = null; this.actDef = null; this._cu = null; this.actT.x = this.actT.z = this.actT.y = this.actT.by = this.actT.bz = this.actT.bx = this.actT.br = this.actT.mouth = this.actT.hand = this.actT.zoom = 0; this.recK = null; this.actT.lid = 1; this.expr = null;
     if (hadG && (this.g[0] || this.g[1])) this._shift(t, 0, 0, 'cam');
@@ -325,11 +338,13 @@ export class Human {
   _lookKeys(name, keys, sx) {
     const K = this.c.acts.look, P = K[name], W = this.c.gaze.headWorth, r = (a) => this._r(a), n = (a) => a[0] + Math.floor(this.rand() * (a[1] - a[0] + 1));
     const side = (v) => sx * Math.min(v, K.max), up = (v) => Math.min(v, K.maxUp), down = (v) => -Math.min(v, K.maxDown);
-    let H = [0, 0];          // 今の首の的
+    let H = [0, 0], Z = 0;          // 今の首の的・足しているかしげ
+    const az = this.poseT.az, tz = (v) => clamp(az + v, -K.maxZ, K.maxZ) - az;          // かしげ v(姿勢のかしげと合わせた量)を、上限 maxZ で止めた時の、足す量
     const eyes = (t, ex, ey, bk = K.blinkMid) => keys.push([t, { look: [W[0] * H[0] + ex, W[1] * H[1] + ey], bk }]);          // 目だけ: 首の向きから (ex, ey) の所を見る(bk = まばたきの出やすさに掛ける数)
-    const head = (t, x, y, hz) => { H = [x, y]; keys.push([t, { x, y, z: -K.roll * x, hz: hz || K.hz }]); };
+    const head = (t, x, y, hz) => { H = [x, y]; keys.push([t, { x, y, z: -K.roll * x + Z, hz: hz || K.hz }]); };
+    const tilt = (t, v, zh) => { Z = v === 0 ? 0 : tz(v); keys.push([t, { z: -K.roll * H[0] + Z, zh }]); };          // かしげる(v = 0 でまっすぐへ)。横向きのかしげ(roll)に足す
     const turn = (t, x, y, ex, ey, hz) => { H = [x, y]; eyes(t, ex, ey, 1); head(t + K.delay, x, y, hz); };          // 向く: 目が先・首が後。向いた先で、目は首から (ex, ey)
-    const home = (t) => { const far = H[0] || H[1]; keys.push([t, { look: [0, 0] }]); head(t + K.delay, 0, 0, this.lookHzEnd); return t + (far ? K.settle : 0.45); };          // こちらへ: 目が先に戻り、首が後
+    const home = (t) => { const far = H[0] || H[1] || Z; Z = 0; keys.push([t, { look: [0, 0] }]); head(t + K.delay, 0, 0, this.lookHzEnd); return t + (far ? K.settle : 0.45); };          // こちらへ: 目が先に戻り、首が後
     this.lookHzEnd = P.hz || K.hz;
     let t = 0;
     if (name === 'eyesSide' || name === 'eyesUp') {
@@ -371,6 +386,22 @@ export class Human {
     } else if (name === 'lookAround') {
       turn(0, -side(r(P.head)), 0, -sx * r(P.eye), 0); t = r(P.hold) + 0.5;
       turn(t, side(r(P.head)), 0, sx * r(P.eye), 0); t += r(P.hold) + 0.6;
+    } else if (name === 'tiltSmall' || name === 'tiltDeep') {
+      tilt(0, -sx * r(P.z), P.zh); t = r(P.hold) + 0.4;
+    } else if (name === 'tiltEyes') {
+      tilt(0, -sx * r(P.z), P.zh); t = r(P.first);
+      const upw = this.rand() < P.up, ex = upw ? sx * r([0.1, 0.35]) : sx * r(P.eye), ey = upw ? r(P.eye) : r([-0.1, 0.15]);
+      eyes(t, ex, ey, 1); t += r(P.hold);
+      if (this.rand() < P.again) { eyes(t, upw ? -ex : ex * r([0.4, 0.7]), upw ? ey * r([0.8, 1]) : ey + r([0.15, 0.35])); t += r(P.hold) * 0.7; }
+      keys.push([t, { look: [0, 0], bk: K.blinkMid }]); t += r(P.back);          // 目だけ先にこちらへ(首はかしげたまま)
+    } else if (name === 'tiltTurn') {
+      const e = sx * r(P.eye); turn(0, side(r(P.head)), 0, e, 0); tilt(K.delay, -sx * r(P.z), P.zh); t = r(P.hold);
+      if (this.rand() < P.back) { const t1 = t * r([0.4, 0.6]); keys.push([t1, { look: [0, 0], bk: K.blinkMid }]); t += 0.4; }          // 向いた先で、目だけこちらへ
+    } else if (name === 'tiltGaze') {
+      head(0, 0, -r(P.y), [0.8, 0.8]); tilt(0, -sx * r(P.z), P.zh); t = r(P.hold);          // 的はカメラのまま。あごを引いた分、目は上へ残る
+    } else if (name === 'tiltSwap') {
+      tilt(0, -sx * r(P.z), P.zh); t = r(P.hold) + 0.5;
+      tilt(t, sx * r(P.z), P.zh); t += r(P.hold) + 0.7;
     }
     return home(t);
   }
@@ -435,6 +466,7 @@ export class Human {
         if (k.hs) this.handHz = k.hs;
         if (k.look) this._look(t, k.look[0], k.look[1], k.bk);
         if (k.hz) this.lookHz = k.hz;
+        if (k.zh) this.lookZh = k.zh;
         if (k.g) { this.actG = true; this._shift(t, k.g[0], k.g[1], 'cam'); }          // 仕草の中の視線(考える顔)。よそ見とは別扱い
         if ('expr' in k) this.expr = k.expr;
         if (k.blink) this._blink = true;
@@ -468,7 +500,7 @@ export class Human {
     }
     const LH = this.lookHz, LZ = C.acts.look.zeta;          // 顔の動きの間は、首の速さをキーが決める
     follow(this.actS.x, this.actT.x, LH ? LH[0] : 1.3, LH ? LZ : 0.85, dt);
-    follow(this.actS.z, this.actT.z, 1.5, 0.8, dt);
+    follow(this.actS.z, this.actT.z, this.lookZh || 1.5, this.lookZh ? LZ : 0.8, dt);          // かしげの顔の動きの間は、かしげる速さもキーが決める
     follow(this.actS.y, this.actT.y, LH ? LH[1] : 3.2, LH ? LZ : 0.75, dt);
     follow(this.actS.by, this.actT.by, 0.8, 0.9, dt);
     follow(this.actS.bz, this.actT.bz, 0.8, 0.85, dt);
@@ -521,7 +553,8 @@ export class Human {
     const xMax = this.actLook ? Math.max(0.9, C.acts.look.max) : 0.9;          // 顔の動きの間だけ、横は振り切り(±1)まで
     out.headX = clamp(S.ax.x + this.head[0].x + this.actS.x.x, -xMax, xMax);
     out.headY = clamp(S.ay.x + this.head[1].x + this.actS.y.x, -0.9, 0.9);
-    out.headZ = clamp(S.az.x + this.actS.z.x, -0.9, 0.9);
+    const zMax = Math.max(0.9, C.acts.look.maxZ ?? 0.9);          // かしげの顔の動きだけが 0.9 の先(maxZ)まで出す。ほかの動きは 0.9 に届かない = 前と同じ値
+    out.headZ = clamp(S.az.x + this.actS.z.x, -zMax, zMax);
     out.bodyX = clamp(S.bx.x + this.actS.bx.x, -0.8, 0.8);
     out.bodyY = clamp(this.actS.by.x, -0.8, 0.8);
     out.bodyZ = clamp(S.bz.x + this.actS.bz.x, -0.8, 0.8);
