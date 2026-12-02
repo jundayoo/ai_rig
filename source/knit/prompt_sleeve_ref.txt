@@ -1,0 +1,15 @@
+Edit the attached image using ONLY your built-in image_gen tool. Output ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model. Opaque PNG is fine.
+
+The attached image is an anime girl (same framing, same size). Her right arm (on the LEFT side of the image) is raised: the long-sleeved forearm comes up from the bottom-left and its sleeve currently ends near her cheek/chin, with no hand drawn.
+
+EDIT: Draw her hand rubbing her closed eye (the closed eye on the LEFT side of the image) in a cute "moe-sode" pose:
+- The SAME sleeve continues naturally from the existing forearm: same fabric, same knit/pattern, same color, same thickness and the same direction as the forearm (no bend, no extra puff, no separate bag). It just reaches a little further up to the eye.
+- At the sleeve end there is the same ribbed cuff as the sleeve's cuff. The cuff covers about half of a loosely closed fist; only the fingertips / first finger joints peek out of the cuff and touch the closed eye from below and outside.
+- Anatomically correct human arm and hand: the wrist is a natural continuation of the forearm, the fist is about the size of her eye area, fingers curled toward her face.
+- The sleeve end may overlap the lower outer corner of the closed eye a little; keep the eye shape (closed eyelash line) and the rest of the face visible.
+
+KEEP EXACTLY (pixel-identical as far as possible): the face, eyes, mouth, hair, hair ribbon, the clothes on the body, the forearm sleeve below the cheek, the framing, the white background, line style and colors. Do not move, scale or redraw anything except adding the sleeve end and the fist.
+
+No text, no watermark. When finished, print done.
