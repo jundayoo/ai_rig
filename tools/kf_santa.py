@@ -287,6 +287,8 @@ def dress():
     for l in mj["layers"]:
         if l["name"] == "topwear": l.update({"x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0)})
     open(f"{DST}/model.json", "w").write(json.dumps(mj, ensure_ascii=False, indent=1) + "\n")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import kf_neckfill; kf_neckfill.fill("ai7")                  # 首の後ろを布で埋める(じゅん「もしかしたらサンタコスもかな?」)
 
 
 def bell():

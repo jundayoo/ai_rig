@@ -175,6 +175,7 @@ def dress():
     rgb = np.where(valid[..., None], rgb, fill_nearest(rgb, knitv))
     print("胴: 着た姿から %d・腕なしから %d・埋めた %d 画素" % ((r_ok & (top_a > 0)).sum(), (~r_ok & n_ok & (top_a > 0)).sum(), (~valid & (top_a > 0)).sum()))
     save("topwear", np.dstack([rgb, A["topwear"][..., 3]]))
+    import kf_neckfill; kf_neckfill.fill("ai9")                  # 首の後ろを布で埋める(じゅん「首の後ろ空いてる」)
 
 
 # 動く小物の層(じゅん「袖のリボンと真ん中のボタンのやつは動くようにして」)。生成(crop_* を下敷きに、小物だけを透過で)→ 下敷きの切り抜き → 生成の着た姿 → キャンバス
@@ -373,6 +374,12 @@ def mask():
             av = np.where(av < 0.1, 0, np.where(av > 0.95, 1, av))
             kf[ok] = av[ok]; sh[ok] = lum(Kc)[ok] / blum
             unmixed = unmixed + int(ok.sum())
+        if name == "topwear":
+            # 首の後ろ(じゅん「首の後ろ空いてる」。tools/kf_neckfill.py): 下ろした姿で首の層の下にある所のうち ai6 で布の所は、ぜんぶニット(1)。
+            # 首の縁の半透明の下(下ろした姿を変えないため絵は埋めていない、えりの元の縁の線と 1〜2px の肌)も、色を替えた時はニットの色になる(首が動いても肌の点々が出ない)
+            t6 = canvas(LY, "topwear"); nb = (canvas(L9, "neck", DST)[..., 3] > 0) & (t6[..., 3] > 0) & ~is_skin(t6[..., :3]) & (al > 0)
+            nb[480:] = False
+            kf[nb] = 1; sh[nb] = (lum(rgb) / blum)[nb]
         inner = al > 160                                     # 縁(半透明)は内側の値を写す
         if inner.any(): kf = fill_nearest(kf, inner); sh = fill_nearest(sh, inner)
         L = L9[name]; w_, h_ = Image.open(f"{DST}/{L['file']}").size
