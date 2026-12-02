@@ -244,7 +244,9 @@ const ACTS = puppet.rig.auto.human ? [['yawn', 'あくび'], ['think', '考え�
   ['eyesSide', '目だけ横'], ['eyesUp', '目だけ上'], ['eyesDown', '目だけ下'], ['peek', 'ちらっと見る'], ['turnSide', '横を向く(最大)'], ['turnScan', '横向きで目だけ動かす'], ['sideEye', '流し目'], ['headAway', '首だけ横'], ['lookUp', '見上げる'], ['readDown', '下を見て読む'], ['doubleTake', '二度見'], ['lookAround', '見回す'],
   // 首のかしげを使う顔の動き(F71 の続き)。Shift = 頭を画面の右へ倒す・Cmd = 画面の左へ
   ['tiltSmall', '小さくかしげる'], ['tiltDeep', '深くかしげる'], ['tiltEyes', 'かしげて目だけ動かす'], ['tiltTurn', '横を向いてかしげる'], ['tiltGaze', 'かしげて見つめる'], ['tiltSwap', '左右へ傾け直す']] : [];
+const RUB_POSES = puppet.rig.auto.human?.acts?.rubEye?.poses;          // そのモデルの目をこするのくじ引き。並びがあって、その姿が入っていない「こする X」は出さない(ai9 は rubB を使わない)
 for (const [g, label, pose] of ACTS) {
+  if (g === 'rubEye' && pose && RUB_POSES && !RUB_POSES.includes(pose)) continue;
   const b = document.createElement('button');
   b.textContent = label;
   b.onclick = (e) => puppet.playAct(g, e.shiftKey ? 'l' : e.altKey ? 'both' : e.metaKey ? 'r' : undefined, pose);          // 手の仕草: Shift = 左手・Alt = 両手・Cmd = 右手(何も押さなければくじ引き)
