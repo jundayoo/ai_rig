@@ -2399,6 +2399,31 @@
    "note": "",
    "status": "",
    "jun_ok": "これで OK・main に入れて(2026-12-02、金の鈴の ai7)"
+  },
+  {
+   "id": "F73",
+   "date": "2026-12-02",
+   "area": "髪: 茶色のメッシュ(色替え)",
+   "jun": "髪の毛に茶色メッシュ入れてみて → (茶色の 4 案を見て)あーもっと案出してみて!白とか黒メッシュとかも! → (E〜J の 6 案を見て)何か違うな笑 茶髪の金メッシュは? → (茶髪+金メッシュの K〜N を見て)最初の毛先グラデがええわ笑(= 案 D 毛先グラデを選んだ)",
+   "pose": "",
+   "cause": "",
+   "cause_measured": "",
+   "rule": "",
+   "check": "",
+   "evidence": [
+    {
+     "file": "docs/qa/hairgrad/ai8_vs_pick.png",
+     "what": "選んだ案 D と ai8 の正面"
+    },
+    {
+     "file": "docs/qa/hairgrad/ai8_hairgrad_motion.mp4",
+     "what": "ai8 の動き 20 秒(首振り 4 隅・手を振る・あくび)"
+    }
+   ],
+   "fix": "ai8 = ai6 の写しに、髪の 3 層(back hair・front long-l/r)の毛先だけ茶色を焼いた(tools/kf_haircolor.py。色ごとに混ぜる高さを変える)。前髪・三つ編みは金のまま",
+   "note": "",
+   "status": "",
+   "jun_ok": "おっけ!(ai8 毛先グラデの正面・案 D との並び・動きの動画を見て)"
   }
  ],
  "_bulkDoc": "jun_ok_bulk = じゅんが、確認待ちの一覧を見て、まとめて言った OK(1 つずつ見ての合格 jun_ok とは分けて書く。まとめての OK を、後から「個別に合格した」と読み替えない)",
