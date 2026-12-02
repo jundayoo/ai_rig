@@ -335,6 +335,41 @@ def mask():
             av = np.clip(((rgb - Oc) * d).sum(-1) / np.maximum(dd, 1), 0, 1)
             res = np.abs(rgb - (Oc + av[..., None] * d)).max(-1)
             ok &= res < 24                                   # 2 色の混ざりで説明できる画素だけ(間に輪郭の線がある所 = 3 色目は、元の 0 / 1 のまま)
+            # 首の切り抜きの縁(じゅん「首の後ろ空いてる」): ニットと肌の間に暗い輪郭の線がある所では、線に寄って暗くなったニット・肌の画素が
+            # たまたま「ニット + 肌」の直線に乗り、ニットの画素が 0.4〜0.5(生成りが残る点々)・肌の画素が 1(肌が暗く塗られる)になっていた。
+            # 両どなりより 40 以上暗い画素(輪郭の線)から 3px 以内は割合を解かない(V 字はとなりのインナーが暗いので、線にならず今までどおり)
+            # 胴(topwear)だけ。袖先の手(hand_sleeve)は指のまわりが白い画素で、線の向こうを 0 にすると白い縁が出たので、今までどおり
+            line = band & (lum(rgb) < np.minimum(lum(Kc), lum(Oc)) - 40) & (name == "topwear")
+            near = ndi.binary_dilation(line, iterations=3)
+            ok &= ~near
+            # 線のとなりの画素は、線のどちら側か(いちばん近い線の画素から、その画素の向きへ 3〜6px 先がニットか肌か。多い方)で 1 / 0 に分ける
+            # (線の茶色が混ざったニットは赤みが出て、肌の決め方 is_skin では肌になり、生成りの点々として残っていた)
+            near &= band & ~line
+            side = kn.copy()
+            if line.any():
+                dl, (ly, lx) = ndi.distance_transform_edt(~line, return_indices=True)
+                yy, xx = np.nonzero(near)
+                uy, ux = (yy - ly[yy, xx]) / np.maximum(dl[yy, xx], 1e-6), (xx - lx[yy, xx]) / np.maximum(dl[yy, xx], 1e-6)
+                votes = np.zeros(len(yy))
+                for t in (3, 4, 5, 6):
+                    qy = np.clip(np.round(ly[yy, xx] + uy * t).astype(int), 0, kn.shape[0] - 1); qx = np.clip(np.round(lx[yy, xx] + ux * t).astype(int), 0, kn.shape[1] - 1)
+                    votes += np.where(kn[qy, qx], 1, -1)
+                side[yy, xx] = np.where(votes == 0, kn[yy, xx], votes > 0)
+                # 線の画素そのもの: いちばん暗い線の色(5×5 の中)と「ニット」「肌」のどちらを混ぜた色に近いか(線の外側の薄い所はニットか肌が混ざっている)
+                lm_ = lum(rgb)
+                yy, xx = np.nonzero(line)
+                win = [(dy, dx) for dy in range(-2, 3) for dx in range(-2, 3)]
+                best = np.full(len(yy), 999.0); Dl = rgb[yy, xx].copy()
+                for dy, dx in win:
+                    qy = np.clip(yy + dy, 0, kn.shape[0] - 1); qx = np.clip(xx + dx, 0, kn.shape[1] - 1)
+                    take = line[qy, qx] & (lm_[qy, qx] < best); best = np.where(take, lm_[qy, qx], best); Dl[take] = rgb[qy, qx][take]
+                def seg_res(A):
+                    e = A - Dl; t = np.clip(((rgb[yy, xx] - Dl) * e).sum(-1) / np.maximum((e * e).sum(-1), 1), 0, 1)
+                    return np.abs(rgb[yy, xx] - (Dl + t[:, None] * e)).max(-1)
+                rk, ro = seg_res(Kc[yy, xx]), seg_res(Oc[yy, xx])
+                side[yy, xx] = np.where(rk + 2 < ro, True, np.where(ro + 2 < rk, False, kn[yy, xx]))
+                near |= line
+            kf[near] = side[near].astype(np.float32); sh[near & side] = (lum(rgb) / blum)[near & side]
             av = np.where(av < 0.1, 0, np.where(av > 0.95, 1, av))
             kf[ok] = av[ok]; sh[ok] = lum(Kc)[ok] / blum
             unmixed = unmixed + int(ok.sum())
@@ -355,7 +390,9 @@ def mask():
     rig["_recolorDoc"] = ("recolor = 色替え(画面で色を選ぶ。runtime/puppet.js の setRecolor(組, '#rrggbb'))。groups.<組> = { ch: 印の絵の何番目の色(0 = R・1 = G), base: 元の絵の色(印の所の中央値。これと同じ色・null = 元の絵のまま), label: 画面の名前 }。"
                           "layers.<層> = 印の絵(層の絵と同じ大きさ。R・G = その組へ替える割合)。替えた色 = 選んだ色 × 陰の濃さ(画素の明るさ ÷ base の明るさ。kf_haircolor.py と同じ考え)。"
                           "色を替えている間だけ、その層を色替え用のシェーダー(FS_RC)で描く(替えていない層・モデルは今までのシェーダーのまま = 1 画素も変わらない)。絵と印は tools/kf_knit.py dress / parts / mask が書く")
-    rig["recolor"] = {"groups": {"knit": {"ch": 0, "base": hexc(kb), "label": "ニットの色"}, "string": {"ch": 1, "base": hexc(sb), "label": "紐の色"}}, "layers": entries}
+    G0 = (rig.get("recolor") or {}).get("groups", {})
+    keep = lambda g: {"start": G0[g]["start"]} if "start" in G0.get(g, {}) else {}          # 最初の色(じゅんが選んだ色)は残す
+    rig["recolor"] = {"groups": {"knit": {"ch": 0, "base": hexc(kb), "label": "ニットの色", **keep("knit")}, "string": {"ch": 1, "base": hexc(sb), "label": "紐の色", **keep("string")}}, "layers": entries}
     open(f"{DST}/rig.json", "w").write(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
     print("元の色 ニット", hexc(kb), "紐", hexc(sb))
 
@@ -534,9 +571,69 @@ def rim_px(rec, dflt, cl):
     return band & (L > np.maximum(lmean(ch), lmean(un)) + 20)
 
 
+NECK_BOX = (370, 600, 370, 490)        # 首まわり(キャンバスの x0, x1, y0, y1): フードのえりの首側の縁・首の後ろ
+
+
+def neck_rim_px(rec, dflt, cl, clr):
+    """首まわりの明るいふち(じゅん「首の後ろ空いてる」): 首の切り抜きの縁は となりが肌(明るい)なので rim_px の「替わっていない側より明るい」では拾えない。
+    服の層が見えている所(服の層だけを色替えして撮った絵と同じ所。肌の色は除く・元の明るさ 150 より上)で、色が大きく替わった画素から 2px 以内にあり、まわり 11px の替わった画素の明るさの平均より 25 以上明るい画素(NECK_BOX の中)"""
+    x0, x1, y0, y1 = NECK_BOX
+    box = np.zeros(rec.shape[:2], bool); box[y0:y1, x0:x1] = True
+    # 服の層が上に見えている所 = 服の層だけを色替えして撮った絵(clr)と全身の絵が同じ所(髪の毛先の半透明が重なる所は、生成りと髪の色が近いので元の色では見分けられない)
+    vis = box & (rec[..., 3] > 0) & (clr[..., 3] > 0) & (np.abs(clr[..., :3] - rec[..., :3]).max(-1) < 12)
+    vis &= ~is_skin(dflt[..., :3]) & ~is_skin(rec[..., :3]) & (lum(dflt[..., :3]) > 150)        # 元が生成り(明るい)の画素だけ。茶色の輪郭の線は元から暗いので数えない
+    d = np.abs(rec[..., :3] - dflt[..., :3]).max(-1)
+    L = lum(rec[..., :3])
+    ch = box & (clr[..., 3] > 0) & (d > 60)
+    n = ndi.uniform_filter(ch.astype(float), 11); s_ = ndi.uniform_filter(L * ch, 11)
+    lm = np.where(n > 1e-3, s_ / np.maximum(n, 1e-3), 999)
+    return vis & ndi.binary_dilation(ch, iterations=2) & (L > lm + 25)
+
+
+RIM_POSES = [{}, {"angleZ": 1}, {"angleZ": -1}, {"angleX": 1}, {"angleX": -1}, {"angleX": 1, "angleZ": 1}, {"bodyX": 1}, {"bodyX": -1}]
+RIM_COLORS = ["#444441", "#222222", "#1f2a4a", "#c81e1e"]       # じゅんの色・黒・紺・赤
+
+
+def rim(rev=None, out_json=None):
+    """色を替えた時の明るいふち(点検 8 の V 字と、首まわり)を 8 姿 × 4 色で数える。kf_health が呼ぶ(色替えのあるモデル)。
+    合格: V 字など全身(rim_px)は 1 姿 1 色で 40 まで・首まわり(neck_rim_px)は 1 姿 1 色で 5 まで(直す前の版 71e70da は 11〜15・直した後は 3 = 肌の照りの明るい画素で、点々ではない)"""
+    import asyncio
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import kf_cdp
+    names = cloth_layers(layers6()) + [LACE]
+    async def go():
+        rows = []
+        async with kf_cdp.Page() as pg:
+            k = "knitrim"
+            await pg.puppet(k, rev=rev)
+            async def sh(P, col, only=None):
+                vis = (f"const O={json.dumps(only)};p.layers.forEach(L=>{{if(L.meta._v0===undefined)L.meta._v0=L.meta.visible;L.meta.visible=O.includes(L.name)&&L.meta._v0}});" if only
+                       else "p.layers.forEach(L=>{if(L.meta._v0!==undefined)L.meta.visible=L.meta._v0});")
+                await pg.pose(k, P, pre=vis + f"p.setRecolor('knit',{json.dumps(col)});p.setRecolor('string',null);")
+                return np.asarray((await pg.shot_view(k, (0, 0, 960, 1400), bg=(0, 0, 0, 0))).convert("RGBA"), np.float32)
+            for P in RIM_POSES:
+                d = await sh(P, None); cl = await sh(P, None, names)
+                for c in RIM_COLORS:
+                    r = await sh(P, c); clr = await sh(P, c, names)
+                    rows.append({"pose": P, "color": c, "all": int(rim_px(r, d, cl).sum()), "neck": int(neck_rim_px(r, d, cl, clr).sum())})
+        return rows
+    rows = asyncio.run(go())
+    bad = 0
+    for c in RIM_COLORS:
+        rs = [r for r in rows if r["color"] == c]
+        ok = all(r["all"] <= 40 and r["neck"] <= 5 for r in rs); bad += not ok
+        print(f"{c}: 全身(V 字など)最大 {max(r['all'] for r in rs)}・首まわり 合計 {sum(r['neck'] for r in rs)} 最大 {max(r['neck'] for r in rs)}"
+              f"({'・'.join(str(r['neck']) for r in rs)}){'' if ok else ' ← 外れ'}")
+    if out_json: open(out_json, "w").write(json.dumps({"rev": rev or "work", "poses": RIM_POSES, "rows": rows}, ensure_ascii=False, indent=1) + "\n")
+    print(f"色替えの明るいふち: {'外れ ' + str(bad) + ' 色' if bad else 'OK'}(合格 全身 40・首まわり 5 まで / 1 姿 1 色)")
+    return 1 if bad else 0
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["dress", "parts", "mask", "check", "all"]); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["dress", "parts", "mask", "check", "rim", "all"])
+    ap.add_argument("--rev"); ap.add_argument("--json"); a = ap.parse_args()
     if a.cmd == "all": dress(); parts(); mask(); return
+    if a.cmd == "rim": sys.exit(rim(a.rev, a.json))
     sys.exit({"dress": dress, "parts": parts, "mask": mask, "check": check}[a.cmd]() or 0)
 
 

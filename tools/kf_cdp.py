@@ -85,7 +85,7 @@ class Page:
                   f"if({json.dumps(bool(cubism))}){{rig.cubism=await j(typeof rig.cubism==='string'?rig.cubism:'cubism.json')}}else delete rig.cubism;"
                   "if(typeof rig.bodyWarp==='string')rig.bodyWarp=await j(rig.bodyWarp);"
                   "const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=B+l.file+'?v='+Date.now()})));"
-                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MODEL)},rig):null,recolor:m.loadRecolor?await m.loadRecolor({json.dumps(MODEL)},rig):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
+                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MODEL)},rig):null,recolor:m.loadRecolor?await m.loadRecolor({json.dumps(MODEL)},RC(rig,(f)=>f+'?v='+Date.now())):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
         else:
             rig, model = json.loads(git_show(rev, MODEL + "rig.json")), json.loads(git_show(rev, MODEL + "model.json"))
             if isinstance(rig.get("cubism"), str):
@@ -102,7 +102,10 @@ class Page:
             js = ("(async()=>{" + make + module_js(lambda f: git_show(rev, f)) +
                   f"const model={json.dumps(model)},rig={json.dumps(rig)},U={json.dumps(old_img)};"
                   f"const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=U[l.file]||({json.dumps(MODEL)}+l.file+'?v='+Date.now())}})));"
-                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MODEL)},rig):null,recolor:m.loadRecolor?await m.loadRecolor({json.dumps(MODEL)},rig):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
+                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MODEL)},rig):null,recolor:m.loadRecolor?await m.loadRecolor('',RC(rig,(f)=>U[f]||({json.dumps(MODEL)}+f+'?v='+Date.now()))):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
+        # 色替えの印の絵(rig.recolor.layers)も、層の絵と同じく毎回読み直す(同じ URL だとページの中の絵の置き場から古い絵が出て、印を作り直した前後が測れなかった)。rev の時は、その版の印の絵
+        rc_fn = "const RC=(rig,u)=>rig.recolor&&rig.recolor.layers?{...rig,recolor:{...rig.recolor,layers:Object.fromEntries(Object.entries(rig.recolor.layers).map(([k,f])=>[k,u(f)]))}}:rig;"
+        js = js.replace("(async()=>{", "(async()=>{" + rc_fn, 1)
         n = await self.ev(js.replace("__KFQ_KEY__", json.dumps(key)))
         if key not in self.keys:
             self.keys.append(key)
