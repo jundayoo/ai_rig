@@ -1,0 +1,495 @@
+"""ニットのあい(ai9。台帳 F74): ai6 の層の形(アルファ・箱・網・親子・設定)はそのままに、服の絵だけを生成したニットのカーディガンに替え、
+ニットと腕の紐の色を画面で替えられるように、色替えの印の絵(rig.json の recolor)を作る。kf_santa.py(ai7)を写して直した物。
+
+生成した絵(Codex の無料 image_gen。頼んだ文は source/knit/prompt_*.txt):
+  source/knit/base_rest.png・base_noarms.png = 生成に渡した下敷き(ai6 の服だけを描いた絵。キャンバスの 80,330 から 800×1200。source/santa と同じ物)
+  source/knit/knit_jun_ref.jpg = じゅんのフィギュアの写真(服のデザインだけを写す)
+  source/knit/gen_rest.png = 着た姿 / gen_noarms.png = 腕を抜いた胴(どちらも透過・1024×1536)
+使い方(作業ツリーで):
+  uv run -q --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_knit.py dress    # 服の層の絵(胴・袖・縁取り・袖口・袖先の手・拍手の袖)
+  … tools/kf_knit.py mask     # 色替えの印の絵(models/ai9/layers/recolor/*.png)と rig.json の recolor
+  … --with websockets tools/kf_knit.py check   # 数字の点検(要: Chrome とサーバー。kf_cdp と同じ。AI_RIG_TAB=':8799/' など)
+model.json の紐(string-r / string-l)を隠すのは手で(ai7 と同じ visible: false)。
+袖の絵: ai6 の下ろした姿で見えている所は、生成の絵を上腕・前腕ごとに位置合わせ(ECC)して取り、隠れている所は一番近い布の色で埋める。
+縁取り・しわ・袖先の手・拍手の袖は、ai6 の布の色との明るさの比で、ニットの生成りに塗り替える(編み目の柄は無い = 妥協)。
+胴は ai6 のアルファのまま(形を変えない)。生成の服が無い縁は近い画素で埋める。
+"""
+import sys, os, json, argparse
+import numpy as np, cv2, scipy.ndimage as ndi
+from PIL import Image
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+S = f"{ROOT}/source/knit"
+SRC, DST = f"{ROOT}/models/ai6", f"{ROOT}/models/ai9"
+lum = lambda a: a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114
+
+
+def is_skin(a):
+    """肌(ピンク寄り)。生成り(r − g が小さい)と茶色のトグル(暗い)は肌にしない"""
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    return (r - g > (g - b) + 5) & (r - g > 6) & (r > 160)       # 肌 r−g 17〜90・g−b 6〜18(鎖骨の下の明るい肌も)/ 生成り r−g 10〜24・g−b 18〜29
+
+
+def register():
+    base = np.asarray(Image.open(f"{S}/base_rest.png").convert("RGB"), np.float32)
+    bm = (np.abs(base - 217).max(-1) > 6).astype(np.float32)
+    bn_ = np.asarray(Image.open(f"{S}/base_noarms.png").convert("RGB"), np.float32)
+    bnm = (np.abs(bn_ - 217).max(-1) > 6).astype(np.float32)
+    def reg(img, tgt):
+        a = img[..., 3] / 255
+        H, W = tgt.shape
+        ys, xs = np.where(a > 0.5); ty, tx = np.where(tgt > 0.5)
+        sx = (tx.max() - tx.min()) / (xs.max() - xs.min()); sy = (ty.max() - ty.min()) / (ys.max() - ys.min())
+        s = (sx + sy) / 2
+        M = np.float32([[s, 0, tx.min() - s * xs.min()], [0, s, ty.min() - s * ys.min()]])
+        src = cv2.GaussianBlur(a.astype(np.float32), (0, 0), 3)
+        dst = cv2.GaussianBlur(tgt.astype(np.float32), (0, 0), 3)
+        Mi = cv2.invertAffineTransform(M)
+        cc, Mi = cv2.findTransformECC(dst, src, Mi.astype(np.float32), cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 500, 1e-7), None, 5)
+        M = cv2.invertAffineTransform(Mi)
+        w = cv2.warpAffine(a, M, (W, H))
+        iou = ((w > 0.5) & (tgt > 0.5)).sum() / ((w > 0.5) | (tgt > 0.5)).sum()
+        return M, cc, iou
+    R = np.asarray(Image.open(f"{S}/gen_rest.png").convert("RGBA"), np.float32)
+    N = np.asarray(Image.open(f"{S}/gen_noarms.png").convert("RGBA"), np.float32)
+    MR, cc, iou = reg(R, bm); print("着た姿 → 下敷き  cc %.3f iou %.3f" % (cc, iou))
+    MN, cc2, iou2 = reg(N, bnm); print("腕なし → 下敷き  cc %.3f iou %.3f" % (cc2, iou2))
+    T = np.float32([[1, 0, 80], [0, 1, 330]])
+    comp = lambda M: (np.vstack([T, [0, 0, 1]]) @ np.vstack([M, [0, 0, 1]]))[:2]
+    return comp(MR), comp(MN)
+
+
+W, HX = 960, 1400
+
+
+def layers6():
+    m6 = json.loads(open(f"{SRC}/model.json").read())
+    return {l["name"]: l for l in m6["layers"]}
+
+
+def canvas(LY, name, base=SRC):
+    L = LY[name]; im = np.asarray(Image.open(f"{base}/{L['file']}").convert("RGBA"), np.float32)
+    o = np.zeros((HX, W, 4), np.float32); h, w = im.shape[:2]
+    y0, x0 = L["y"], L["x"]
+    ys, xs = slice(max(0, y0), min(HX, y0 + h)), slice(max(0, x0), min(W, x0 + w))
+    o[ys, xs] = im[ys.start - y0:ys.stop - y0, xs.start - x0:xs.stop - x0]
+    return o
+
+
+def warp(img, M):
+    pm = img.copy(); pm[..., :3] *= pm[..., 3:4] / 255
+    w = cv2.warpAffine(pm, np.float32(M), (W, HX), flags=cv2.INTER_AREA, borderValue=(0, 0, 0, 0))
+    w[..., :3] /= np.maximum(w[..., 3:4] / 255, 1e-6); return w
+
+
+def fill_nearest(rgb, valid):
+    idx = ndi.distance_transform_edt(~valid, return_distances=False, return_indices=True)
+    return rgb[idx[0], idx[1]]
+
+
+# 服の層(色替えの印も、この並びの層に付ける)
+def cloth_layers(LY):
+    out = ["topwear"]
+    for s in "rl":
+        out += [f"arm_upper-{s}", f"arm_fore-{s}", f"arm_elbowcap-{s}", f"arm_elbowsoft-{s}", f"hand_sleevecuff-{s}", f"hand_wristcuff-{s}",
+                f"arm_rim-{s}", f"arm_rimsoft-{s}", f"arm_elbowcreasen-{s}", f"arm_elbowcreasep-{s}", f"hand_sleeve-{s}", f"sleeve_clap-{s}", f"sleeve_clapback-{s}"]
+    return [n for n in out if n in LY]
+
+
+def dress():
+    """服の層の絵。紐の編み上げとトグルは別の層(parts)なので、ここでは紐とトグルを抜いた生成(gen_clean_*)から写す"""
+    LY = layers6()
+    def save(name, rgba):
+        L = LY[name]; w_, h_ = Image.open(f"{SRC}/{L['file']}").size
+        crop = rgba[L["y"]:L["y"] + h_, L["x"]:L["x"] + w_]
+        Image.fromarray(np.uint8(np.clip(crop, 0, 255).round()), "RGBA").save(f"{DST}/{L['file']}")
+    MR, MN = register()            # 合わせ方は紐とトグルのある生成(gen_rest)で測る(抜いた生成は同じ位置に描かれている)
+    R = np.asarray(Image.open(f"{S}/gen_clean_rest.png").convert("RGBA"), np.float32)
+    N = np.asarray(Image.open(f"{S}/gen_clean_noarms.png").convert("RGBA"), np.float32)
+    is_cloth = lambda a: (a[..., 3] > 230) & ~is_skin(a)
+    A = {n: canvas(LY, n) for n in LY if n.startswith(("arm_", "hand_", "sleeve_")) or n == "topwear"}
+    top_a = A["topwear"][..., 3] / 255
+    fore_a = {s: A[f"arm_fore-{s}"][..., 3] / 255 for s in "rl"}
+    hand_a = {s: A[f"hand_rest-{s}"][..., 3] / 255 for s in "rl"}
+    up_vis = {s: A[f"arm_upper-{s}"][..., 3] / 255 * (1 - top_a) * (1 - fore_a[s]) for s in "rl"}
+    # ---- 腕は、上腕・前腕ごとに位置を合わせ直す
+    def fit(tgt, M0):
+        cloth = is_cloth(R).astype(np.float32)
+        Mi = cv2.invertAffineTransform(np.float32(M0))
+        near = cv2.warpAffine(ndi.binary_dilation(tgt > 0.5, iterations=30).astype(np.float32), Mi, (R.shape[1], R.shape[0])) > 0.5
+        src = cv2.GaussianBlur(cloth * near, (0, 0), 2)
+        dst = cv2.GaussianBlur((tgt > 0.5).astype(np.float32), (0, 0), 2)
+        cc, Mi2 = cv2.findTransformECC(dst, src, Mi.astype(np.float32), cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 400, 1e-7), None, 5)
+        M = cv2.invertAffineTransform(Mi2)
+        w = cv2.warpAffine(cloth * near, M, (W, HX)) > 0.5
+        return M, (w & (tgt > 0.5)).sum() / (w | (tgt > 0.5)).sum()
+    MP = {}
+    for s in "rl":
+        MP[("up", s)], i1 = fit(up_vis[s], MR)
+        MP[("fo", s)], i2 = fit(fore_a[s], MR)
+        print(s, "上腕 iou %.3f 前腕 iou %.3f" % (i1, i2))
+    # 合わせ方を残す(parts が紐を上腕の合わせ方で・トグルを胴の合わせ方で写す)
+    json.dump({"_doc": "生成(1024×1536)→ キャンバスの合わせ方(2×3 の行列)。kf_knit.py dress が書き、parts / check が読む",
+               "MR": np.asarray(MR).tolist(), "MN": np.asarray(MN).tolist(), **{f"{p}-{s}": np.asarray(MP[(p, s)]).tolist() for (p, s) in MP}},
+              open(f"{S}/fit.json", "w"), ensure_ascii=False)
+    def sleeve_layer(name, part, s, vis):
+        L = A[name]; Sx = warp(R, MP[(part, s)])
+        # 生成の袖の輪郭の線(暗い縁の 4px)は使わない。ai6 の袖が生成より太い所へ線の色を引き伸ばすと、縁に茶色の筋が出た
+        valid = ndi.binary_erosion(is_cloth(Sx), iterations=4) & (vis > 0.5) & (lum(Sx) > 70)
+        out = L.copy(); out[..., :3] = fill_nearest(Sx[..., :3], valid)
+        save(name, out)
+    for s in "rl":
+        sleeve_layer(f"arm_upper-{s}", "up", s, up_vis[s])
+        sleeve_layer(f"arm_fore-{s}", "fo", s, fore_a[s])
+        for n in (f"arm_elbowcap-{s}", f"arm_elbowsoft-{s}", f"hand_sleevecuff-{s}", f"hand_wristcuff-{s}"):
+            sleeve_layer(n, "fo", s, fore_a[s] * (A[n][..., 3] > 127))
+    # ---- 布の色の比で塗り替える層(縁取り・しわ・袖先の手・拍手の袖)
+    old_cloth = A["arm_fore-r"]; oc = (old_cloth[..., 3] > 200) & (old_cloth[..., :3].max(-1) < 110)
+    old_base = np.median(old_cloth[..., :3][oc], axis=0)
+    Sr = warp(R, MP[("fo", "r")]); sc = is_cloth(Sr) & (fore_a["r"] > 0.5) & (lum(Sr) > 120)
+    new_base = np.median(Sr[..., :3][sc], axis=0)
+    print("布の色 ai6", old_base.round(), "→ ニット", new_base.round())
+    def ratio_recolor(name, drop_pattern=False):
+        L = A[name].copy(); rgb = L[..., :3]
+        if drop_pattern:
+            pat = (rgb[..., 2] - rgb[..., 0] > 50) & (rgb[..., 2] > 100)
+            rgb = np.where(pat[..., None], fill_nearest(rgb, (L[..., 3] > 0) & ~pat), rgb)
+        ratio = lum(rgb) / max(float(lum(old_base[None, None])[0, 0]), 1)
+        new = np.clip(new_base * ratio[..., None], 0, 255)
+        old_skin = (L[..., 0] - L[..., 2] > 20) & (L[..., 1] > 85) & (L[..., 0] > 150) & (L[..., 3] > 0)   # ai6 の層の中の肌(黒い布との区別は前の決め方のまま)
+        L[..., :3] = np.where(old_skin[..., None], L[..., :3], new)
+        save(name, L)
+    for s in "rl":
+        for n in (f"arm_rim-{s}", f"arm_rimsoft-{s}", f"arm_elbowcreasen-{s}", f"arm_elbowcreasep-{s}"):
+            ratio_recolor(n)
+        for n in (f"hand_sleeve-{s}", f"sleeve_clap-{s}", f"sleeve_clapback-{s}"):
+            ratio_recolor(n, drop_pattern=True)
+    # ---- 胴(topwear): 形(アルファ)は ai6 のまま。色は 下ろした姿の見える所 = 着た姿・ほか = 腕なしの胴・どちらも無い所 = 近い画素
+    Rw, Nw = warp(R, MR), warp(N, MN)
+    ra, na = Rw[..., 3] / 255, Nw[..., 3] / 255
+    vis_t = top_a * (1 - fore_a["r"]) * (1 - fore_a["l"]) * (1 - hand_a["r"]) * (1 - hand_a["l"])
+    r_ok = (ra > 0.9) & (vis_t > 0.5)
+    n_ok = na > 0.9
+    rgb = np.where(r_ok[..., None], Rw[..., :3], Nw[..., :3])
+    valid = r_ok | n_ok
+    knitv = valid & (lum(rgb) > 150) & ~is_skin(rgb)          # 生成の服の無い縁は、ニットの布(生成りの明るい所)で埋める(インナーの色を引き伸ばさない)
+    rgb = np.where(valid[..., None], rgb, fill_nearest(rgb, knitv))
+    print("胴: 着た姿から %d・腕なしから %d・埋めた %d 画素" % ((r_ok & (top_a > 0)).sum(), (~r_ok & n_ok & (top_a > 0)).sum(), (~valid & (top_a > 0)).sum()))
+    save("topwear", np.dstack([rgb, A["topwear"][..., 3]]))
+
+
+# 動く小物の層(じゅん「袖のリボンと真ん中のボタンのやつは動くようにして」)。生成(crop_* を下敷きに、小物だけを透過で)→ 下敷きの切り抜き → 生成の着た姿 → キャンバス
+PARTS = {
+    # 名前: (生成, 下敷き, 切り抜きの箱 [x0, y0, x1, y1](gen_rest の座標), 合わせ方(fit.json の名前), 下敷きで小物を拾う色)
+    "toggle": ("gen_toggle.png", "crop_toggle.png", (365, 290, 665, 740), "MR", "brown"),
+    "lace": ("gen_lace.png", "crop_lace.png", (680, 255, 987, 715), "up-l", "dark"),
+}
+K4 = 4        # 小物の層の絵の倍率(キャンバスの 4 倍。サンタの帽子・鈴と同じ)
+TOGGLE_SPRING = {"hz": 2.2, "damping": 0.3, "gain": 0.7, "maxPx": 2.5, "exp": 1.0, "idlePx": 0}
+LACE_SPRING = {"hz": 1.6, "damping": 0.3, "gain": 0.9, "maxPx": 5, "exp": 1.3, "idlePx": 0.3}
+
+
+def part_map(name):
+    """小物の生成(1024×1536)の座標 → キャンバスの座標(3×3)。下敷き(切り抜きを拡大した物)と生成の、小物の形どうしを ECC で合わせ直す"""
+    gfile, cfile, (x0, y0, x1, y1), fitname, kind = PARTS[name]
+    g = np.asarray(Image.open(f"{S}/{gfile}").convert("RGBA"), np.float32)
+    c = np.asarray(Image.open(f"{S}/{cfile}").convert("RGB"), np.float32)
+    r, gg, b = c[..., 0], c[..., 1], c[..., 2]
+    cm = ((r - b > 38) & (lum(c) < 175)) if kind == "brown" else ((lum(c) < 75) & (np.abs(r - b) < 34))
+    gm = g[..., 3] > 127
+    if kind == "brown": gm &= (g[..., 0] - g[..., 2] > 38) & (lum(g) < 175)
+    else: gm &= lum(g) < 110
+    src = cv2.GaussianBlur(gm.astype(np.float32), (0, 0), 4); dst = cv2.GaussianBlur(cm.astype(np.float32), (0, 0), 4)
+    M = np.eye(2, 3, dtype=np.float32)
+    cc, M = cv2.findTransformECC(dst, src, M, cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 300, 1e-6), None, 5)
+    print(name, "生成 → 下敷き ECC %.3f" % cc, np.round(M, 3).tolist())
+    G2C_crop = np.linalg.inv(np.vstack([M, [0, 0, 1]]))                       # M: 下敷き → 生成。逆 = 生成 → 下敷き
+    s = (x1 - x0) / c.shape[1]
+    C2R = np.array([[s, 0, x0], [0, (y1 - y0) / c.shape[0], y0], [0, 0, 1]])    # 下敷き → gen_rest
+    F = json.load(open(f"{S}/fit.json"))
+    R2C = np.vstack([np.array(F[fitname]), [0, 0, 1]])                          # gen_rest → キャンバス
+    return R2C @ C2R @ G2C_crop, g
+
+
+def parts():
+    """紐の編み上げ(arm_upper_lace-l)とトグル 5 個(knit_toggle1〜5)の層・ばね・親子・紐の色替えの印を書く"""
+    mj = json.loads(open(f"{DST}/model.json").read())
+    rig = json.loads(open(f"{DST}/rig.json").read())
+    names = [l["name"] for l in mj["layers"]]
+    mj["layers"] = [l for l in mj["layers"] if not (l["name"].startswith("knit_toggle") or l["name"] == "arm_upper_lace-l")]
+    out_layers = {}
+    def put(lname, g, G2C, keep):
+        a = g.copy(); a[..., 3] *= keep
+        ys, xs = np.nonzero(a[..., 3] > 8)
+        P = G2C @ np.array([[xs.min(), xs.max() + 1, xs.min(), xs.max() + 1], [ys.min(), ys.min(), ys.max() + 1, ys.max() + 1], [1] * 4])
+        bx0, by0 = int(np.floor(P[0].min())) - 2, int(np.floor(P[1].min())) - 2
+        bx1, by1 = int(np.ceil(P[0].max())) + 2, int(np.ceil(P[1].max())) + 2
+        M = np.diag([K4, K4, 1]) @ np.array([[1, 0, -bx0], [0, 1, -by0], [0, 0, 1]]) @ G2C
+        pm = a.copy(); pm[..., :3] *= pm[..., 3:4] / 255
+        o = cv2.warpAffine(pm, np.float32(M[:2]), ((bx1 - bx0) * K4, (by1 - by0) * K4), flags=cv2.INTER_AREA)
+        o[..., :3] /= np.maximum(o[..., 3:4] / 255, 1e-6)
+        Image.fromarray(np.uint8(np.clip(o, 0, 255).round())).save(f"{DST}/layers/{lname}.png")
+        ent = {"name": lname, "file": f"layers/{lname}.png", "x": bx0, "y": by0, "w": bx1 - bx0, "h": by1 - by0, "visible": True, "opacity": 1.0}
+        # 絵の中の小物の上の端・下の端(キャンバス)= ばねの根元と先
+        yy, xx = np.nonzero(o[..., 3] > 127)
+        out_layers[lname] = (ent, o, (bx0 + xx / K4, by0 + yy / K4))
+        print(lname, "箱", bx0, by0, bx1 - bx0, by1 - by0)
+    # トグル: つながった形ごとに 1 層(輪の上の端を根元に、留め具の先が揺れる)
+    G2C, g = part_map("toggle")
+    lab, n = ndi.label(ndi.binary_dilation(g[..., 3] > 8, iterations=3))
+    comps = sorted([i for i in range(1, n + 1) if (lab == i).sum() > 2000], key=lambda i: np.nonzero(lab == i)[0].mean())
+    assert len(comps) == 5, f"トグルが 5 個に分かれない: {len(comps)}"
+    for k, i in enumerate(comps, 1):
+        put(f"knit_toggle{k}", g, G2C, (lab == i).astype(np.float32))
+    G2C, g = part_map("lace")
+    # 上腕の袖の絵(arm_upper-l)の形で切る(同じ動きなので、どの姿でも袖の外へ出ない。房の先だけは揺れで出る)
+    up = canvas(layers6(), "arm_upper-l", DST)[..., 3] / 255
+    clip = cv2.warpAffine(ndi.gaussian_filter(ndi.binary_erosion(up > 0.5, iterations=1).astype(np.float32), 0.8), cv2.invertAffineTransform(np.float32(G2C[:2])), (g.shape[1], g.shape[0]), flags=cv2.INTER_LINEAR)
+    put("arm_upper_lace-l", g, G2C, clip)
+    # 並び: トグルは胴の紐(string-l)のすぐ後(胴の上・腕の下)。紐の編み上げは見た目で右の袖の前腕(arm_rim-l)のすぐ後(前腕の袖が肘で上腕に重なる所より上)
+    names = [l["name"] for l in mj["layers"]]
+    i_t = names.index("string-l") + 1
+    mj["layers"][i_t:i_t] = [out_layers[f"knit_toggle{k}"][0] for k in range(1, 6)]
+    names = [l["name"] for l in mj["layers"]]
+    i_l = names.index("arm_rim-l") + 1
+    mj["layers"][i_l:i_l] = [out_layers["arm_upper_lace-l"][0]]
+    open(f"{DST}/model.json", "w").write(json.dumps(mj, ensure_ascii=False, indent=1) + "\n")
+    # 親子・ばね(rig.json)
+    up = rig["layers"]["arm_upper-l"]
+    rig["layers"]["arm_upper_lace-l"] = {"role": "body", "cell": 8, "arm": dict(up["arm"]), "spring": "knitLace",
+                                        "_doc": "腕の編み上げの紐(F74)。上腕の袖(arm_upper-l)と同じ動き(arm.seg sleeve・rigid upper)= 腕に貼りついて動き、結び目から下の房だけ ばね knitLace で揺れる"}
+    for k in range(1, 6):
+        rig["layers"][f"knit_toggle{k}"] = {"role": "body", "spring": f"knitTog{k}",
+                                           "_doc": "胸のトグル(F74)。胴(topwear)と同じ役 body = デフォーマ body の子(体の向き・傾き・呼吸について行く)。輪の上の端から下が ばねで小さく揺れる"}
+    sp = rig.setdefault("springs", {})
+    for k in range(1, 6):
+        ent, o, (X, Y) = out_layers[f"knit_toggle{k}"]
+        sp[f"knitTog{k}"] = {"_doc": f"トグル {k}(F74)。輪の上の端 rootY から留め具の下の端 tipY へ、体を振ると小さく遅れて揺れる", "rootX": round(float(np.median(X)), 1),
+                             "rootY": round(float(Y.min()), 1), "tipY": round(float(Y.max()), 1), **TOGGLE_SPRING}
+    ent, o, (X, Y) = out_layers["arm_upper_lace-l"]
+    # 結び目 = 紐の絵の下から 3 割の高さの辺り(房はその下)。紐の下の端 = 房の先
+    knot = float(Y.max() - 0.3 * (Y.max() - Y.min()))
+    near = np.abs(Y - knot) < 3
+    sp["knitLace"] = {"_doc": "腕の編み上げの紐の房(F74)。結び目 rootY から房の先 tipY へ、腕の動き(上腕の袖と同じ動き)と体の向きで遅れて揺れる", "rootX": round(float(np.median(X[near])), 1),
+                      "rootY": round(knot, 1), "tipY": round(float(Y.max()), 1), **LACE_SPRING}
+    rig["_knitPartsDoc"] = "ニットの小物(F74。tools/kf_knit.py parts が書く): arm_upper_lace-l = 腕の編み上げの紐(上腕の袖と同じ動き + ばね knitLace)・knit_toggle1〜5 = 胸のトグル(役 body = デフォーマ body の子 + ばね knitTog1〜5)。揺れの量は比べ動画で選ぶ(既定 = 中)"
+    open(f"{DST}/rig.json", "w").write(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
+
+
+def classify(rgba, inner_blob=False):
+    """層の絵(キャンバス)→ ニットの割合(0〜1)。肌は 0。胴(inner_blob)は首元の黒いインナー(暗い所のいちばん大きなかたまり)も 0"""
+    rgb = rgba[..., :3]; l = lum(rgb)
+    knit = ~is_skin(rgb) & (rgba[..., 3] > 0)
+    if inner_blob:
+        dark = (l < 80) & (np.abs(rgb[..., 0] - rgb[..., 2]) < 34) & (rgba[..., 3] > 127)
+        dark[620:] = False                                   # インナーは首元(キャンバスの y 620 より上)
+        lab, n = ndi.label(dark)
+        if n:
+            big = lab == 1 + int(np.argmax(ndi.sum(dark, lab, range(1, n + 1))))
+            big = ndi.binary_dilation(ndi.binary_fill_holes(big), iterations=1)
+            knit &= ~big
+        # 肌の中に島のように残る明るい所(鎖骨の下の照り。肌の色の決め方から漏れる)は、ニットにしない(300 画素より小さい島)
+        lab, n = ndi.label(knit & (rgba[..., 3] > 127))
+        if n:
+            sz = ndi.sum(knit, lab, range(1, n + 1))
+            knit &= ~np.isin(lab, 1 + np.where(sz < 300)[0])
+    return knit.astype(np.float32)
+
+
+def mask():
+    LY = layers6()
+    m9 = json.loads(open(f"{DST}/model.json").read()); L9 = {l["name"]: l for l in m9["layers"]}
+    os.makedirs(f"{DST}/layers/recolor", exist_ok=True)
+    knit_px = []
+    entries = {}
+    def write(name, k, s, L, shape):
+        h_, w_ = shape
+        out = np.zeros((h_, w_, 4), np.uint8); out[..., 3] = 255
+        out[..., 0] = np.uint8(np.clip(k * 255, 0, 255).round()); out[..., 1] = np.uint8(np.clip(s * 255, 0, 255).round())
+        f = "layers/recolor/" + os.path.basename(L["file"])
+        Image.fromarray(out, "RGBA").save(f"{DST}/{f}")
+        entries[name] = f
+    for name in cloth_layers(LY):
+        im = canvas(L9, name, DST)
+        a = im[..., 3] > 127
+        if not a.any(): continue
+        k = classify(im, inner_blob=(name == "topwear"))
+        knit_px.append(im[..., :3][a & (k > 0.99)])
+        inner = im[..., 3] > 160                             # 縁(半透明)は内側の値を写す・少しなめらかに
+        k = fill_nearest(k, inner) if inner.any() else k
+        k = ndi.gaussian_filter(k, 0.6)
+        L = L9[name]; w_, h_ = Image.open(f"{DST}/{L['file']}").size
+        write(name, k[L["y"]:L["y"] + h_, L["x"]:L["x"] + w_], np.zeros((h_, w_)), L, (h_, w_))
+        print(f"{name:22s} ニット {int((k[L['y']:L['y'] + h_, L['x']:L['x'] + w_] > 0.5).sum()):7d}")
+    # 紐の編み上げの層: 絵の全部が紐(G)
+    L = L9["arm_upper_lace-l"]; im = np.asarray(Image.open(f"{DST}/{L['file']}").convert("RGBA"), np.float32)
+    write("arm_upper_lace-l", np.zeros(im.shape[:2]), np.ones(im.shape[:2]), L, im.shape[:2])
+    str_px = im[..., :3][im[..., 3] > 200]
+    hexc = lambda c: "#" + "".join(f"{int(round(v)):02x}" for v in c)
+    kb = np.median(np.concatenate(knit_px), axis=0); sb = np.median(str_px, axis=0)
+    rig = json.loads(open(f"{DST}/rig.json").read())
+    rig["_recolorDoc"] = ("recolor = 色替え(画面で色を選ぶ。runtime/puppet.js の setRecolor(組, '#rrggbb'))。groups.<組> = { ch: 印の絵の何番目の色(0 = R・1 = G), base: 元の絵の色(印の所の中央値。これと同じ色・null = 元の絵のまま), label: 画面の名前 }。"
+                          "layers.<層> = 印の絵(層の絵と同じ大きさ。R・G = その組へ替える割合)。替えた色 = 選んだ色 × 陰の濃さ(画素の明るさ ÷ base の明るさ。kf_haircolor.py と同じ考え)。"
+                          "色を替えている間だけ、その層を色替え用のシェーダー(FS_RC)で描く(替えていない層・モデルは今までのシェーダーのまま = 1 画素も変わらない)。絵と印は tools/kf_knit.py dress / parts / mask が書く")
+    rig["recolor"] = {"groups": {"knit": {"ch": 0, "base": hexc(kb), "label": "ニットの色"}, "string": {"ch": 1, "base": hexc(sb), "label": "紐の色"}}, "layers": entries}
+    open(f"{DST}/rig.json", "w").write(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
+    print("元の色 ニット", hexc(kb), "紐", hexc(sb))
+
+
+POSES = [{}] + [{k: v} for k in ("angleX", "angleY", "angleZ") for v in (1, -1)] + \
+        [{"angleX": x, "angleY": y, "angleZ": z} for x in (1, -1) for y in (1, -1) for z in (1, -1)] + \
+        [{"angleX": x, "bodyX": x * 0.9, "bodyZ": x * 0.6} for x in (1, -1)]
+CLOTH = ["topwear"] + [f"{n}-{s}" for s in "rl" for n in ("arm_upper", "arm_fore", "hand_rest")]
+COLORS = [("#f4c8d0", "#ffffff"), ("#1f2a4a", "#7a4a26"), ("#222222", "#c81e1e")]
+
+
+TOGGLES = [f"knit_toggle{k}" for k in range(1, 6)]
+LACE = "arm_upper_lace-l"
+ARMPOSES = [{f"arm{s}_shoulder": sh, f"arm{s}_elbow": el} for s in ("L", "R") for sh in (0, 45, 90, 150) for el in (0, 60, 120)]
+
+
+def check():
+    """数字の点検。外れ = 終了コード 1
+    1 服の形: 下ろした姿の服(胴・袖・下ろした手)の影絵が ai6 と同じか(違う画素の割合)
+    2 服の絵: 下ろした姿の袖と胴が、紐とトグルを抜いた生成(gen_clean_rest)と同じ色か(両方に絵のある所の差の中央値。0〜255)
+    3 はみ出し: 17 姿で、ai9 の全身の影絵が ai6 からはみ出さないか(ai9 だけの画素)
+    4 色替え: 既定(色を選ばない・元の色を選ぶ)は替えない絵と 1 画素も違わない / 色を替えると服と紐が変わる / インナー・トグル・肌・髪・顔は変わらない
+    5 紐: string-r / string-l の層が隠れている
+    6 小物のずれ: 腕の編み上げの紐 = 上腕の袖(arm_upper-l)と同じ所の点の動きの差(17 姿 + 腕の 24 姿 + 手を振る・あくびの動きの中)。トグル = 胴(topwear)と同じ所の点の差(17 姿)
+    7 小物のはみ出し: 下ろした姿(と 17 姿)で、紐が袖の外へ・トグルが胴の外へ出る画素"""
+    import asyncio
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import kf_cdp, kf_model, importlib
+    bad = 0
+    def only_js(names):
+        return f"const O={json.dumps(names)};p.layers.forEach(L=>{{if(L.meta._v0===undefined)L.meta._v0=L.meta.visible;L.meta.visible=O.includes(L.name)&&L.meta._v0}});"
+    async def shot(pg, key, names=None, P=None, pre=""):
+        restore = "p.layers.forEach(L=>{if(L.meta._v0!==undefined)L.meta.visible=L.meta._v0});"     # 前の撮影で隠した層を戻す
+        await pg.pose(key, P or {}, pre=(only_js(names) if names else restore) + pre)
+        return np.asarray((await pg.shot_view(key, (0, 0, 960, 1400), bg=(0, 0, 0, 0))).convert("RGBA"), np.float32)
+    rc = lambda k, s: f"p.setRecolor('knit',{json.dumps(k)});p.setRecolor('string',{json.dumps(s)});"
+    m9 = {l["name"]: l for l in json.loads(open(f"{DST}/model.json").read())["layers"]}
+    def grid(name, n=6):
+        """層の絵の中の小物の画素から、点を n 個(キャンバスの座標)"""
+        L = m9[name]; im = np.asarray(Image.open(f"{DST}/{L['file']}").convert("RGBA"))[..., 3]
+        ys, xs = np.nonzero(im > 200); sx, sy = L["w"] / im.shape[1], L["h"] / im.shape[0]
+        idx = np.linspace(0, len(ys) - 1, n).astype(int)
+        return [[L["x"] + xs[i] * sx, L["y"] + ys[i] * sy] for i in idx]
+    lace_pts = grid(LACE, 8)
+    tog_pts = {t: grid(t, 3) for t in TOGGLES}
+    async def run(model):
+        os.environ["AI_RIG_MODEL"] = model
+        importlib.reload(kf_model); importlib.reload(kf_cdp)
+        out = {}
+        async with kf_cdp.Page() as pg:
+            k = "knit_" + model
+            await pg.puppet(k)
+            out["cloth"] = await shot(pg, k, CLOTH)
+            out["poses"] = [(await shot(pg, k, None, P))[..., 3] > 127 for P in POSES]
+            if model == "ai9":
+                base = rc(None, None)
+                out["def"] = await shot(pg, k, None, None, base)
+                out["clothshot"] = (await shot(pg, k, cloth_layers(layers6()) + [LACE], None, base))[..., 3] > 0
+                out["keepshot"] = (await shot(pg, k, TOGGLES, None, base))[..., 3] > 0
+                out["same"] = await shot(pg, k, None, None, "const G=p.rig.recolor.groups;p.setRecolor('knit',G.knit.base);p.setRecolor('string',G.string.base);")
+                out["cols"] = [await shot(pg, k, None, None, rc(a, b)) for a, b in COLORS]
+                out["cols_wave"] = await shot(pg, k, None, {"angleX": 1, "bodyX": 0.9}, rc(*COLORS[0]))
+                out["def_wave"] = await shot(pg, k, None, {"angleX": 1, "bodyX": 0.9}, base)
+                await pg.pose(k, {}, pre=base)
+                out["hidden"] = await pg.ev(f"(()=>{{const p=window.__kfq[{json.dumps(k)}];return ['string-r','string-l'].map(n=>p.byName[n]?p.byName[n].meta.visible:null)}})()")
+                # 6 小物のずれ(止めた姿)
+                d_lace, d_tog = [], []
+                for P in POSES + ARMPOSES:
+                    a = await pg.points(k, [[LACE, x, y] for x, y in lace_pts], P)
+                    b = await pg.points(k, [["arm_upper-l", x, y] for x, y in lace_pts], P)
+                    d_lace.append((P, max(float(np.hypot(p[0] - q[0], p[1] - q[1])) for p, q in zip(a, b))))
+                for P in POSES:
+                    w = 0
+                    for t, pts in tog_pts.items():
+                        a = await pg.points(k, [[t, x, y] for x, y in pts], P)
+                        b = await pg.points(k, [["topwear", x, y] for x, y in pts], P)
+                        w = max(w, max(float(np.hypot(p[0] - q[0], p[1] - q[1])) for p, q in zip(a, b)))
+                    d_tog.append((P, w))
+                out["d_lace"], out["d_tog"] = d_lace, d_tog
+                # 動きの中(手を振る・あくび 左手・あくび 右手): 1/30 秒ずつ進めて、今の値で紐と上腕の袖の点を比べる(揺れの分は入れない)
+                mv = []
+                for label, start in (("手を振る", "p.gesture('wave')"), ("あくび 左手", "p.playAct('yawn','l')"), ("あくび 右手", "p.playAct('yawn','r')"), ("拍手", "p.gesture('clap')")):
+                    await pg.pose(k, {})
+                    js = (f"(()=>{{const p=window.__kfq[{json.dumps(k)}];p.auto=true;{start};let w=0,arm=0;const P={json.dumps(lace_pts)};"
+                          "for(let i=0;i<150;i++){p.update(1/30);const V=p.values;arm=Math.max(arm,Math.abs(V.armL_shoulder||0),Math.abs(V.armL_elbow||0));"
+                          f"for(const [x,y] of P){{const a=p.pointAt({json.dumps(LACE)},x,y),b=p.pointAt('arm_upper-l',x,y);w=Math.max(w,Math.hypot(a[0]-b[0],a[1]-b[1]))}}}}p.auto=false;return [w,arm]}})()")
+                    mv.append((label, *(await pg.ev(js))))
+                out["mv"] = mv
+                # 7 小物のはみ出し
+                ex = []
+                for P in POSES:
+                    lm = (await shot(pg, k, [LACE], P))[..., 3] > 127
+                    am = ndi.binary_dilation((await shot(pg, k, ["arm_upper-l", "arm_fore-l", "arm_elbowcap-l", "arm_elbowsoft-l"], P))[..., 3] > 127, iterations=2)
+                    tm = (await shot(pg, k, TOGGLES, P))[..., 3] > 127
+                    bm = ndi.binary_dilation((await shot(pg, k, ["topwear"], P))[..., 3] > 127, iterations=2)
+                    ex.append((P, int((lm & ~am).sum()), int((tm & ~bm).sum())))
+                out["ex"] = ex
+        return out
+    o9 = asyncio.run(run("ai9")); o6 = asyncio.run(run("ai6"))
+    # 1 服の形
+    a9, a6 = o9["cloth"][..., 3] > 127, o6["cloth"][..., 3] > 127
+    miss, extra = int((a6 & ~a9).sum()), int((a9 & ~a6).sum())
+    ok = (miss + extra) / a6.sum() <= 0.01; bad += not ok
+    print(f"1 服の形(下ろした姿の胴 + 袖 + 下ろした手の影絵を ai6 と比べる): ai9 だけ {extra}・ai6 だけ {miss}({(miss + extra) / a6.sum() * 100:.3f}%。合格 1% まで){'' if ok else ' ← 外れ'}")
+    # 2 服の絵
+    F = json.load(open(f"{S}/fit.json"))
+    R = np.asarray(Image.open(f"{S}/gen_clean_rest.png").convert("RGBA"), np.float32)
+    Rw = warp(R, np.array(F["MR"]))
+    sl = a9 & (Rw[..., 3] > 240) & (o9["cloth"][..., 3] > 250)
+    sl &= ndi.binary_erosion(sl, iterations=4)
+    d = np.abs(o9["cloth"][..., :3] - Rw[..., :3]).mean(-1)[sl]
+    ok = float(np.median(d)) <= 25; bad += not ok
+    print(f"2 服の絵(下ろした姿 − 紐とトグルを抜いた生成。両方に絵のある所 {int(sl.sum())} 画素): 差の中央値 {np.median(d):.1f}・平均 {d.mean():.1f}(合格 中央値 25 まで){'' if ok else ' ← 外れ'}")
+    # 3 はみ出し
+    rows = [(P, int((m9_ & ~m6_).sum()), int((m6_ & ~m9_).sum())) for P, m9_, m6_ in zip(POSES, o9["poses"], o6["poses"])]
+    worst = max(rows, key=lambda t: t[1])
+    ok = worst[1] <= 20; bad += not ok
+    print(f"3 はみ出し({len(rows)} 姿。ai9 の全身の影絵 − ai6): ai9 だけ 最大 {worst[1]}({json.dumps(worst[0])}。合格 20 まで)・ai6 だけ 最大 {max(r[2] for r in rows)}(紐を隠した分){'' if ok else ' ← 外れ'}")
+    # 4 色替え
+    dfl, same = o9["def"], o9["same"]
+    n_same = int((np.abs(dfl - same).max(-1) > 0).sum())
+    # 守る所 = 下ろした姿に見えている トグル・首元のインナー(胴の絵の黒いかたまり)・肌(描いた絵の色で)
+    tw = canvas(m9, "topwear", DST)
+    inner = (classify(tw, inner_blob=True) < 0.01) & (tw[..., 3] > 127) & ~is_skin(tw[..., :3])
+    keep = o9["keepshot"] | inner | is_skin(dfl[..., :3])
+    lace_m = canvas(m9, LACE, DST)[..., 3] > 127
+    vis_keep = ndi.binary_erosion(keep, iterations=2) & (dfl[..., 3] > 250) & ~ndi.binary_dilation(lace_m, iterations=2)
+    outside = ~ndi.binary_dilation(o9["clothshot"], iterations=2) & (dfl[..., 3] > 0)          # 服と紐の層が描かれる所の外(髪・顔・手・首)
+    print(f"4 色替え: 既定 と 元の色を選んだ時 の差 {n_same} 画素(合格 0)")
+    bad += n_same != 0
+    for (kc, sc_), im in zip(COLORS, o9["cols"]):
+        dd = np.abs(im - dfl).max(-1)
+        ch = int((dd > 8).sum()); kp = int((dd[vis_keep] > 8).sum()); ou = int((dd[outside] > 0).sum())
+        lc = int((dd[ndi.binary_erosion(lace_m, iterations=1)] > 8).sum())
+        ok = ch > 50000 and kp <= 0.01 * vis_keep.sum() and ou == 0 and lc > 100; bad += not ok
+        print(f"   ニット {kc}・紐 {sc_}: 変わった画素 {ch}(5 万より多い)・紐の所で変わった {lc}(100 より多い)・守る所(インナー・トグル・肌 {int(vis_keep.sum())} 画素)で変わった {kp}(1% まで)・服の外で変わった {ou}(0){'' if ok else ' ← 外れ'}")
+    dw = np.abs(o9["cols_wave"] - o9["def_wave"]).max(-1)
+    ok = int((dw > 8).sum()) > 50000; bad += not ok
+    print(f"   体を回した姿でも替わる: 変わった画素 {int((dw > 8).sum())}{'' if ok else ' ← 外れ'}")
+    # 5 紐
+    ok = o9["hidden"] == [False, False]; bad += not ok
+    print(f"5 紐の層 string-r / string-l の見える: {o9['hidden']}(合格 両方 False){'' if ok else ' ← 外れ'}")
+    # 6 小物のずれ
+    wl = max(o9["d_lace"], key=lambda t: t[1]); wt = max(o9["d_tog"], key=lambda t: t[1]); wm = max(o9["mv"], key=lambda t: t[1])
+    ok = wl[1] <= 0.5 and wt[1] <= 0.5 and wm[1] <= 0.5 and all(m[2] > 20 for m in o9["mv"][1:2]); bad += not ok
+    print(f"6 小物のずれ: 紐 − 上腕の袖 {len(o9['d_lace'])} 姿で最大 {wl[1]:.2f}px({json.dumps(wl[0])})・トグル − 胴 {len(o9['d_tog'])} 姿で最大 {wt[1]:.2f}px・"
+          f"動きの中 {'・'.join(f'{m[0]} {m[1]:.2f}px(左腕の角度 最大 {m[2]:.0f}°)' for m in o9['mv'])}(合格 0.5px まで){'' if ok else ' ← 外れ'}")
+    # 7 小物のはみ出し
+    el = max(o9["ex"], key=lambda t: t[1]); et = max(o9["ex"], key=lambda t: t[2])
+    ok = el[1] <= 30 and et[2] <= 10; bad += not ok
+    print(f"7 小物のはみ出し(17 姿): 紐が袖の外 最大 {el[1]} 画素({json.dumps(el[0])}。合格 30 まで)・トグルが胴の外 最大 {et[2]}(合格 10 まで){'' if ok else ' ← 外れ'}")
+    return 1 if bad else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["dress", "parts", "mask", "check", "all"]); a = ap.parse_args()
+    if a.cmd == "all": dress(); parts(); mask(); return
+    sys.exit({"dress": dress, "parts": parts, "mask": mask, "check": check}[a.cmd]() or 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+Create a SET of 2 images using ONLY your built-in image_gen tool, one image_gen call per image, in this order. Attached: (A) gen_rest_flat.png = a cream cable-knit hooded cardigan with arms hanging down (no head) on flat gray. (B) gen_noarms.png = the same cardigan torso with the arms removed (transparent background).
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+IMAGE 1: Edit image (A). REMOVE the five brown wooden toggle buttons and their cream cord loops from the center front: where they were, show the plain knit front placket (a straight vertical ribbed band down the center, the two front edges meeting), continuing the same knit naturally. REMOVE the black cord criss-cross lacing and the black bow from the sleeve on the right side of the image: where they were, show the same cream cable knit continuing naturally (keep small knit eyelet holes if you like, but no black cord at all). Everything else must stay EXACTLY the same: same canvas, same pose, same outline of every part, same cable pattern, same colors, same neck, same hands, same black inner at the neck. Background: transparent (if not possible, flat uniform gray #D9D9D9).
+
+IMAGE 2: Edit image (B) the same way: remove the toggle buttons and loops, show the plain knit placket down the center. Everything else exactly the same: same canvas, same outline, same black inner. Background: transparent (if not possible, flat uniform gray #D9D9D9). No text, no watermark.
+
+When finished, print done.

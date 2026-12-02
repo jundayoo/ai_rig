@@ -5,7 +5,7 @@
   逆に、見えている画面でじゅんが動かしても(マウス追従・つかんで揺さぶる・表情)、こちらのパペットには混ざらない(別のパペット・別の WebGL)。
   ページが読み直された時だけ、こちらのパペットも消える(kf_qa.py は最初からやり直す)
 - 作業ツリーの今のファイル(rev=None)か、git の版(rev="HEAD" など)のどちらでも作れる(前と後を並べて撮るため)。版を渡すと、絵(layers)もその版から変わった物はその版の絵で作る
-- 3D の手(rig.json の hand3d)の絵は、どちらの版でも今のサーバーの物を読む(puppet.js に loadHand3d がある版だけ)
+- 3D の手(rig.json の hand3d)の絵は、どちらの版でも今のサーバーの物を読む(puppet.js に loadHand3d がある版だけ)。色替えの印の絵(rig.json の recolor)も同じ(loadRecolor がある版だけ)
 - 終わったら dispose() で WebGL を手放す(1 ページの WebGL は 16 個まで。溜めると見えている方が消える)
 """
 import asyncio, base64, io, json, os, subprocess, urllib.request
@@ -85,7 +85,7 @@ class Page:
                   f"if({json.dumps(bool(cubism))}){{rig.cubism=await j(typeof rig.cubism==='string'?rig.cubism:'cubism.json')}}else delete rig.cubism;"
                   "if(typeof rig.bodyWarp==='string')rig.bodyWarp=await j(rig.bodyWarp);"
                   "const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=B+l.file+'?v='+Date.now()})));"
-                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MODEL)},rig):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
+                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MODEL)},rig):null,recolor:m.loadRecolor?await m.loadRecolor({json.dumps(MODEL)},rig):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
         else:
             rig, model = json.loads(git_show(rev, MODEL + "rig.json")), json.loads(git_show(rev, MODEL + "model.json"))
             if isinstance(rig.get("cubism"), str):
@@ -102,7 +102,7 @@ class Page:
             js = ("(async()=>{" + make + module_js(lambda f: git_show(rev, f)) +
                   f"const model={json.dumps(model)},rig={json.dumps(rig)},U={json.dumps(old_img)};"
                   f"const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=U[l.file]||({json.dumps(MODEL)}+l.file+'?v='+Date.now())}})));"
-                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MODEL)},rig):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
+                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MODEL)},rig):null,recolor:m.loadRecolor?await m.loadRecolor({json.dumps(MODEL)},rig):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
         n = await self.ev(js.replace("__KFQ_KEY__", json.dumps(key)))
         if key not in self.keys:
             self.keys.append(key)
