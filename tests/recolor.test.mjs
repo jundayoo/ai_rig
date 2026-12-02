@@ -60,3 +60,15 @@ test('色を替えると変わる: 元の色の画素は選んだ色に、陰は
   assert.ok(Math.abs(rcLum([1, 1, 1]) - 1) < 1e-12);
   assert.deepEqual(rcTint([0.5, 0.5, 0.5], 0.5, 0.25), [0.25, 0.25, 0.25]);
 });
+
+test('境目の混ざった画素(F75): 印 = ニットの割合の時、元のニットの色が残らない', () => {
+  const base = hexRgb('#ebd7be'), inner = [0.15, 0.15, 0.15], col = hexRgb('#222222');
+  for (const a of [0.25, 0.5, 0.75]) {
+    const px = base.map((v, i) => a * v + (1 - a) * inner[i]);
+    const out = recolorPixel(px, [a, 0, 0.5], [{ col, base }, null]);          // B = 0.5 = ニットだけの陰 1.0
+    out.forEach((v, i) => assert.ok(Math.abs(v - (a * col[i] + (1 - a) * inner[i])) < 1e-9, `a=${a}`));
+  }
+  // 印が 1 の所は今までどおり 選んだ色 × 陰
+  const o1 = recolorPixel(base, [1, 0, 0.5], [{ col, base }, null]);
+  o1.forEach((v, i) => assert.ok(Math.abs(v - col[i]) < 1e-9));
+});

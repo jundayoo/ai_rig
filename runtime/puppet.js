@@ -231,11 +231,20 @@ export function hexRgb(h) { const s = String(h).replace('#', ''); return [0, 2, 
 export function rgbHex(c) { return '#' + c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join(''); }
 export function rcLum(c) { return c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114; }
 export function rcTint(col, b, l) { return col.map((v) => v * (l / Math.max(b, 0.001))); }
-// 1 画素の色替え: k = 元の色、mask = [R, G](0〜1)、groups = [{ col, base } | null, …](ch 0・1)
+// 1 画素の色替え: k = 元の色、mask = [R, G, B](0〜1。B = ニットだけの陰の濃さ ÷ 2。0 = 無し)、groups = [{ col, base } | null, …](ch 0・1)
+// 印が 1 の所 = 選んだ色 × 陰(明るさ ÷ base の明るさ)。印が 1 より小さい所(境目の混ざった画素。F75)= 元の色 + 印 × (選んだ色 − base) × ニットだけの陰
+// (元の色の中のニットの分だけを入れ替える。mix で混ぜると (1 − 印) × 元の色 の中に元のニットの色が残り、色を替えた時に明るい縁になった)
 export function recolorPixel(k, mask, groups) {
   let o = k.slice();
   const l = rcLum(k);
-  groups.forEach((g, ch) => { if (!g) return; const t = rcTint(g.col, rcLum(g.base), l), m = mask[ch] || 0; o = o.map((v, i) => v + (t[i] - v) * m); });
+  groups.forEach((g, ch) => {
+    if (!g) return;
+    const m = mask[ch] || 0, b = rcLum(g.base);
+    if (m <= 0) return;
+    const s = ch === 0 && mask[2] > 0 ? mask[2] * 2 : l / Math.max(b, 0.001), t = rcTint(g.col, b, l);
+    const w = m >= 1 ? 1 : m <= 0.85 ? 0 : ((m - 0.85) / 0.15) ** 2 * (3 - 2 * (m - 0.85) / 0.15);      // smoothstep(0.85, 1, m)
+    o = o.map((v, i) => { const x = v + m * (g.col[i] - g.base[i]) * s; return x + (t[i] - x) * w; });
+  });
   return o.map((v) => Math.min(1, Math.max(0, v)));
 }
 
@@ -247,6 +256,8 @@ uniform vec2 uRcOn;
 uniform vec3 uRcCol0;
 uniform vec3 uRcCol1;
 uniform vec2 uRcBase;
+uniform vec3 uRcBK0;
+uniform vec3 uRcBK1;
 varying vec2 vUV;
 // 色替え(rig.json の recolor): 色 = 選んだ色 × 陰の濃さ(画素の明るさ ÷ 元の色の明るさ b)。tools/kf_haircolor.py と同じ考え
 vec3 rcTint(vec3 col, float b, float l) {
@@ -256,8 +267,11 @@ vec3 rcTint(vec3 col, float b, float l) {
     vec4 m = texture2D(uRcTex, vUV, uBias);
     vec3 k = c.rgb / c.a;
     float l = dot(k, vec3(0.299, 0.587, 0.114));
-    k = mix(k, rcTint(uRcCol0, uRcBase.x, l), m.r * uRcOn.x);
-    k = mix(k, rcTint(uRcCol1, uRcBase.y, l), m.g * uRcOn.y);
+    // 印が 1 の所は 選んだ色 × 陰。境目の混ざった画素(印 < 1)は、元の色のニットの分だけを入れ替える(B = ニットだけの陰 ÷ 2。recolorPixel と同じ式。F75)
+    float s0 = m.b > 0.0 ? m.b * 2.0 : l / max(uRcBase.x, 0.001), s1 = l / max(uRcBase.y, 0.001);
+    // 印 0.85〜1 の間は 2 つの式をなめらかにつなぐ(絵を縮めて読むと、印の値もにじむため)
+    if (uRcOn.x > 0.5 && m.r > 0.0) k = mix(k + m.r * (uRcCol0 - uRcBK0) * s0, rcTint(uRcCol0, uRcBase.x, l), smoothstep(0.85, 1.0, m.r));
+    if (uRcOn.y > 0.5 && m.g > 0.0) k = mix(k + m.g * (uRcCol1 - uRcBK1) * s1, rcTint(uRcCol1, uRcBase.y, l), smoothstep(0.85, 1.0, m.g));
     c.rgb = clamp(k, 0.0, 1.0) * c.a;
   }
   float a = uAlpha;`);
@@ -1280,7 +1294,7 @@ export class Puppet {
       clipR: gl.getUniformLocation(p, 'uClipR'),
       clipSplit: gl.getUniformLocation(p, 'uClipSplit'),
       useRc: gl.getUniformLocation(p, 'uUseRc'), rcTex: gl.getUniformLocation(p, 'uRcTex'), rcOn: gl.getUniformLocation(p, 'uRcOn'),
-      rcCol0: gl.getUniformLocation(p, 'uRcCol0'), rcCol1: gl.getUniformLocation(p, 'uRcCol1'), rcBase: gl.getUniformLocation(p, 'uRcBase'),
+      rcCol0: gl.getUniformLocation(p, 'uRcCol0'), rcCol1: gl.getUniformLocation(p, 'uRcCol1'), rcBase: gl.getUniformLocation(p, 'uRcBase'), rcBK0: gl.getUniformLocation(p, 'uRcBK0'), rcBK1: gl.getUniformLocation(p, 'uRcBK1'),
       useRamp: gl.getUniformLocation(p, 'uUseRamp'), ramp: gl.getUniformLocation(p, 'uRamp'), rampT: gl.getUniformLocation(p, 'uRampT'),
     };
   }
@@ -2730,13 +2744,13 @@ export class Puppet {
   }
 
   _rcUniforms() {
-    const on = [0, 0], col = [[1, 1, 1], [1, 1, 1]], base = [1, 1];
+    const on = [0, 0], col = [[1, 1, 1], [1, 1, 1]], base = [1, 1], bk = [[1, 1, 1], [1, 1, 1]];
     for (const [name, G] of Object.entries(this.rig.recolor.groups || {})) {
       const c = this.recolor[name], ch = G.ch | 0;
       if (!c || ch > 1) continue;
-      on[ch] = 1; col[ch] = c; base[ch] = rcLum(hexRgb(G.base));
+      on[ch] = 1; col[ch] = c; bk[ch] = hexRgb(G.base); base[ch] = rcLum(bk[ch]);
     }
-    return on[0] || on[1] ? { on, col, base } : null;
+    return on[0] || on[1] ? { on, col, base, bk } : null;
   }
 
   _drawGeo(L, S, alpha = L.alpha) {
@@ -2756,6 +2770,7 @@ export class Puppet {
     gl.uniform2f(u.rcOn, RC.on[0], RC.on[1]);
     gl.uniform3fv(u.rcCol0, RC.col[0]); gl.uniform3fv(u.rcCol1, RC.col[1]);
     gl.uniform2f(u.rcBase, RC.base[0], RC.base[1]);
+    gl.uniform3fv(u.rcBK0, RC.bk[0]); gl.uniform3fv(u.rcBK1, RC.bk[1]);
     try { this._drawGeoWith(L, S, alpha); } finally { Object.assign(this, base); gl.useProgram(this.prog); }
   }
 

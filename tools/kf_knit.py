@@ -301,31 +301,56 @@ def mask():
     os.makedirs(f"{DST}/layers/recolor", exist_ok=True)
     knit_px = []
     entries = {}
-    def write(name, k, s, L, shape):
+    def write(name, k, s, L, shape, sh=None):
         h_, w_ = shape
         out = np.zeros((h_, w_, 4), np.uint8); out[..., 3] = 255
         out[..., 0] = np.uint8(np.clip(k * 255, 0, 255).round()); out[..., 1] = np.uint8(np.clip(s * 255, 0, 255).round())
+        if sh is not None: out[..., 2] = np.uint8(np.clip(sh * 0.5 * 255, 0, 255).round())     # B = ニットだけの陰の濃さ ÷ 2(境目の混ざった画素で使う)
         f = "layers/recolor/" + os.path.basename(L["file"])
         Image.fromarray(out, "RGBA").save(f"{DST}/{f}")
         entries[name] = f
+    ks = {}
     for name in cloth_layers(LY):
         im = canvas(L9, name, DST)
         a = im[..., 3] > 127
         if not a.any(): continue
         k = classify(im, inner_blob=(name == "topwear"))
         knit_px.append(im[..., :3][a & (k > 0.99)])
-        inner = im[..., 3] > 160                             # 縁(半透明)は内側の値を写す・少しなめらかに
-        k = fill_nearest(k, inner) if inner.any() else k
-        k = ndi.gaussian_filter(k, 0.6)
+        ks[name] = (im, k)
+    kb = np.median(np.concatenate(knit_px), axis=0); blum = float(lum(kb[None])[0])
+    unmixed = 0
+    for name, (im, k) in ks.items():
+        rgb = im[..., :3]; al = im[..., 3]
+        # 境目の混ざった画素(F75。じゅん「V字のところがジャギってる」): 絵の画素 = a × ニット + (1 − a) × となりの色(インナー・肌)。
+        # 印を 0 / 1 で切ると、0 の側の画素に生成りの分が残り、色を替えると明るい縁になる。近くの「ニットだけの画素」と「となりだけの画素」の色から a を解いて印にする
+        kn = k > 0.5; solid = al > 200
+        pure_k = ndi.binary_erosion(kn & solid, iterations=2); pure_o = ndi.binary_erosion(~kn & solid, iterations=2)
+        band = (ndi.binary_dilation(kn, iterations=3) & ndi.binary_dilation(~kn & (al > 0), iterations=3)) & (al > 0)
+        kf = k.copy(); sh = np.where(kn, lum(rgb) / blum, 0).astype(np.float32)
+        if pure_k.any() and pure_o.any():
+            dk, ik = ndi.distance_transform_edt(~pure_k, return_indices=True); do, io = ndi.distance_transform_edt(~pure_o, return_indices=True)
+            Kc = rgb[ik[0], ik[1]]; Oc = rgb[io[0], io[1]]
+            d = Kc - Oc; dd = (d * d).sum(-1)
+            ok = band & (dk <= 5) & (do <= 5) & (dd > 30 ** 2)
+            av = np.clip(((rgb - Oc) * d).sum(-1) / np.maximum(dd, 1), 0, 1)
+            res = np.abs(rgb - (Oc + av[..., None] * d)).max(-1)
+            ok &= res < 24                                   # 2 色の混ざりで説明できる画素だけ(間に輪郭の線がある所 = 3 色目は、元の 0 / 1 のまま)
+            av = np.where(av < 0.1, 0, np.where(av > 0.95, 1, av))
+            kf[ok] = av[ok]; sh[ok] = lum(Kc)[ok] / blum
+            unmixed = unmixed + int(ok.sum())
+        inner = al > 160                                     # 縁(半透明)は内側の値を写す
+        if inner.any(): kf = fill_nearest(kf, inner); sh = fill_nearest(sh, inner)
         L = L9[name]; w_, h_ = Image.open(f"{DST}/{L['file']}").size
-        write(name, k[L["y"]:L["y"] + h_, L["x"]:L["x"] + w_], np.zeros((h_, w_)), L, (h_, w_))
-        print(f"{name:22s} ニット {int((k[L['y']:L['y'] + h_, L['x']:L['x'] + w_] > 0.5).sum()):7d}")
+        cut = lambda v: v[L["y"]:L["y"] + h_, L["x"]:L["x"] + w_]
+        write(name, cut(kf), np.zeros((h_, w_)), L, (h_, w_), cut(sh))
+        print(f"{name:22s} ニット {int((cut(kf) > 0.5).sum()):7d}")
+    print("境目で割合を解いた画素", unmixed)
     # 紐の編み上げの層: 絵の全部が紐(G)
     L = L9["arm_upper_lace-l"]; im = np.asarray(Image.open(f"{DST}/{L['file']}").convert("RGBA"), np.float32)
     write("arm_upper_lace-l", np.zeros(im.shape[:2]), np.ones(im.shape[:2]), L, im.shape[:2])
     str_px = im[..., :3][im[..., 3] > 200]
     hexc = lambda c: "#" + "".join(f"{int(round(v)):02x}" for v in c)
-    kb = np.median(np.concatenate(knit_px), axis=0); sb = np.median(str_px, axis=0)
+    sb = np.median(str_px, axis=0)
     rig = json.loads(open(f"{DST}/rig.json").read())
     rig["_recolorDoc"] = ("recolor = 色替え(画面で色を選ぶ。runtime/puppet.js の setRecolor(組, '#rrggbb'))。groups.<組> = { ch: 印の絵の何番目の色(0 = R・1 = G), base: 元の絵の色(印の所の中央値。これと同じ色・null = 元の絵のまま), label: 画面の名前 }。"
                           "layers.<層> = 印の絵(層の絵と同じ大きさ。R・G = その組へ替える割合)。替えた色 = 選んだ色 × 陰の濃さ(画素の明るさ ÷ base の明るさ。kf_haircolor.py と同じ考え)。"
@@ -355,7 +380,8 @@ def check():
     4 色替え: 既定(色を選ばない・元の色を選ぶ)は替えない絵と 1 画素も違わない / 色を替えると服と紐が変わる / インナー・トグル・肌・髪・顔は変わらない
     5 紐: string-r / string-l の層が隠れている
     6 小物のずれ: 腕の編み上げの紐 = 上腕の袖(arm_upper-l)と同じ所の点の動きの差(17 姿 + 腕の 24 姿 + 手を振る・あくびの動きの中)。トグル = 胴(topwear)と同じ所の点の差(17 姿)
-    7 小物のはみ出し: 下ろした姿(と 17 姿)で、紐が袖の外へ・トグルが胴の外へ出る画素"""
+    7 小物のはみ出し: 下ろした姿(と 17 姿)で、紐が袖の外へ・トグルが胴の外へ出る画素
+    8 色を替えた時の明るい縁(F75): 暗い色に替えた時、ニットと黒いインナー・肌の境目に元の生成りが残った画素(rim_px)"""
     import asyncio
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import kf_cdp, kf_model, importlib
@@ -388,7 +414,8 @@ def check():
             if model == "ai9":
                 base = rc(None, None)
                 out["def"] = await shot(pg, k, None, None, base)
-                out["clothshot"] = (await shot(pg, k, cloth_layers(layers6()) + [LACE], None, base))[..., 3] > 0
+                out["clothrgba"] = await shot(pg, k, cloth_layers(layers6()) + [LACE], None, base)
+                out["clothshot"] = out["clothrgba"][..., 3] > 0
                 out["keepshot"] = (await shot(pg, k, TOGGLES, None, base))[..., 3] > 0
                 out["same"] = await shot(pg, k, None, None, "const G=p.rig.recolor.groups;p.setRecolor('knit',G.knit.base);p.setRecolor('string',G.string.base);")
                 out["cols"] = [await shot(pg, k, None, None, rc(a, b)) for a, b in COLORS]
@@ -482,7 +509,29 @@ def check():
     el = max(o9["ex"], key=lambda t: t[1]); et = max(o9["ex"], key=lambda t: t[2])
     ok = el[1] <= 30 and et[2] <= 10; bad += not ok
     print(f"7 小物のはみ出し(17 姿): 紐が袖の外 最大 {el[1]} 画素({json.dumps(el[0])}。合格 30 まで)・トグルが胴の外 最大 {et[2]}(合格 10 まで){'' if ok else ' ← 外れ'}")
+    # 8 色を替えた時の明るい縁(F75)
+    rims = [(c[0], int(rim_px(o9["cols"][i], o9["def"], o9["clothrgba"]).sum())) for i, c in enumerate(COLORS) if lum(np.array(hexrgb(c[0]))[None] * 255)[0] < 120]
+    ok = all(n <= 40 for _, n in rims); bad += not ok
+    print(f"8 色を替えた時の明るい縁(暗い色。元の生成りが境目に残った画素): {'・'.join(f'{c} {n}' for c, n in rims)}(合格 40 まで。直す前の版は 黒 227・紺 236){'' if ok else ' ← 外れ'}")
     return 1 if bad else 0
+
+
+def hexrgb(h):
+    return [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+
+
+def rim_px(rec, dflt, cl):
+    """色を替えた絵の、明るい縁の画素: 服の層が見えている所(肌は除く)で、色が大きく替わった画素(差 > 60)と替わっていない画素(差 < 4)の
+    両方が 3px 以内にある境目の画素のうち、まわり 11px の「替わった画素の明るさの平均」と「替わっていない画素の明るさの平均」の両方より 20 以上明るい物"""
+    vis = (rec[..., 3] > 0) & (cl[..., 3] > 0) & (np.abs(cl[..., :3] - dflt[..., :3]).max(-1) < 6)
+    vis &= ~is_skin(dflt[..., :3])
+    d = np.abs(rec[..., :3] - dflt[..., :3]).max(-1)
+    L = lum(rec[..., :3])
+    ch = vis & (d > 60); un = (rec[..., 3] > 200) & (d < 4)
+    band = vis & ndi.binary_dilation(ch, iterations=3) & ndi.binary_dilation(un, iterations=3)
+    def lmean(mk):
+        n = ndi.uniform_filter(mk.astype(float), 11); s_ = ndi.uniform_filter(L * mk, 11); return np.where(n > 1e-3, s_ / np.maximum(n, 1e-3), 0)
+    return band & (L > np.maximum(lmean(ch), lmean(un)) + 20)
 
 
 def main():
