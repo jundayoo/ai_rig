@@ -8963,13 +8963,13 @@
     "ch": 0,
     "base": "#ebd7be",
     "label": "ニットの色",
-    "start": "#444441"
+    "start": "#e8e8e8"
    },
    "string": {
     "ch": 1,
     "base": "#343131",
     "label": "紐の色",
-    "start": "#bf9292"
+    "start": "#4f4f4f"
    }
   },
   "layers": {
