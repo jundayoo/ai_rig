@@ -8962,12 +8962,14 @@
    "knit": {
     "ch": 0,
     "base": "#ebd7be",
-    "label": "ニットの色"
+    "label": "ニットの色",
+    "start": "#444441"
    },
    "string": {
     "ch": 1,
     "base": "#343131",
-    "label": "紐の色"
+    "label": "紐の色",
+    "start": "#bf9292"
    }
   },
   "layers": {

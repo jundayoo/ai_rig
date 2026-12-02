@@ -351,6 +351,8 @@ export class Puppet {
     this._h3dSrc = opts.hand3d || null;
     this._buildLayers(images);
     this._buildRecolor(opts.recolor);
+    // 最初の色(groups.<組>.start。じゅんが選んだ色で始める。base は絵の元の色のまま)
+    if (this.rcProg) for (const [n, G] of Object.entries(this.rig.recolor?.groups || {})) if (G.start) this.setRecolor(n, G.start);
     this._buildStickers(images);
     this._buildKf();
     for (const g of Object.keys(rig.color || {})) this.setColor(g);
