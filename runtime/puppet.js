@@ -1844,7 +1844,7 @@ export class Puppet {
       const FS = (this._frontSt || (this._frontSt = {}))[sd] || (this._frontSt[sd] = { f: 0, u: 0 });
       FS.f = clamp(FS.f + (u > (u >= FS.u ? 0.03 : 0.12) ? 1 : -1) * dt / 0.1, 0, 1); FS.u = u;
       out[P + 'front'] = FS.f > 0 ? (YC.front || 1) - 1 + FS.f : 0; out[P + 'hand'] = 0;
-      const HN = FX.hands || ['cover'], tr = YC.transit ?? FX.transit, T0 = YC.transitAt || FX.transitAt || [0.3, 0.3];          // YC.transitAt = その姿だけの切り替えの所(袖先の絵は、前腕の向きが着いた姿に近づいてから出す)
+      const HN = FX.hands || ['cover'], tr = YC.transit ?? FX.transit, T0 = FX.transitAt || [0.3, 0.3];
       out[P + 'cover'] = u > T0[1] ? 1 + Math.max(0, HN.indexOf(YC.hand || 'cover')) : tr && u > T0[0] ? 1 + Math.max(0, HN.indexOf(tr)) : 0;
     }
     // 腕のばね(rig.json の armSpring): 関節の角度を、目標から少し遅れて・少し行き過ぎて追わせる(手首ほどゆるい)。手で入れた値にはかけない
