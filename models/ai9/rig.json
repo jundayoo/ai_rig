@@ -1579,6 +1579,17 @@
    "role": "body",
    "spring": "knitTog5",
    "_doc": "胸のトグル(F74)。胴(topwear)と同じ役 body = デフォーマ body の子(体の向き・傾き・呼吸について行く)。輪の上の端から下が ばねで小さく揺れる"
+  },
+  "arm_upper_lace-r": {
+   "role": "body",
+   "cell": 8,
+   "arm": {
+    "side": "r",
+    "seg": "sleeve",
+    "rigid": "upper"
+   },
+   "spring": "knitLaceR",
+   "_doc": "腕の編み上げの紐(F74。右は左の紐の左右反転)。上腕の袖(arm_upper-r)と同じ動き(arm.seg sleeve・rigid upper)= 腕に貼りついて動き、結び目から下の房だけ ばね knitLaceR で揺れる"
   }
  },
  "_exprDoc": "表情の時は描いた目・口に入れ替える。描いた目はまばたきしない(眉ごと描いてあるので縮めると眉が消える)",
@@ -2471,6 +2482,18 @@
    "rootY": 744.5,
    "tipY": 818.8,
    "hz": 1.6,
+   "damping": 0.3,
+   "gain": 1.62,
+   "maxPx": 9.0,
+   "exp": 1.3,
+   "idlePx": 0.3
+  },
+  "knitLaceR": {
+   "_doc": "右腕の編み上げの紐の房(F74)。結び目 rootY から房の先 tipY へ、腕の動き(上腕の袖と同じ動き)と体の向きで遅れて揺れる(hz は左と少しずらす = 左右が同じ拍で揺れない)。揺れは強(既定の ×1.8。じゅん 2026-12-03「強にして」)",
+   "rootX": 237.8,
+   "rootY": 744.2,
+   "tipY": 818.5,
+   "hz": 1.5,
    "damping": 0.3,
    "gain": 1.62,
    "maxPx": 9.0,
@@ -9000,8 +9023,9 @@
    "hand_sleeve-l": "layers/recolor/hand_sleeve_l.png",
    "sleeve_clap-l": "layers/recolor/sleeve_clap_l.png",
    "sleeve_clapback-l": "layers/recolor/sleeve_clapback_l.png",
-   "arm_upper_lace-l": "layers/recolor/arm_upper_lace-l.png"
+   "arm_upper_lace-l": "layers/recolor/arm_upper_lace-l.png",
+   "arm_upper_lace-r": "layers/recolor/arm_upper_lace-r.png"
   }
  },
- "_knitPartsDoc": "ニットの小物(F74。tools/kf_knit.py parts が書く): arm_upper_lace-l = 腕の編み上げの紐(上腕の袖と同じ動き + ばね knitLace)・knit_toggle1〜5 = 胸のトグル(役 body = デフォーマ body の子 + ばね knitTog1〜5)。揺れの量は比べ動画で選ぶ(既定 = 中)"
+ "_knitPartsDoc": "ニットの小物(F74。tools/kf_knit.py parts が書く): arm_upper_lace-l / -r = 腕の編み上げの紐(上腕の袖と同じ動き + ばね knitLace / knitLaceR。右は左の反転)・knit_toggle1〜5 = 胸のトグル(役 body = デフォーマ body の子 + ばね knitTog1〜5)。揺れは強(じゅん「強にして」)"
 }
