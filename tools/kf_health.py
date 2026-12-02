@@ -7,7 +7,7 @@
   python3 tools/kf_health.py --models ai4,ai4t            # 体の点検・紐の揺れ・絵の差を見るモデル(省くと models/ の下で body.src.json があるもの)
 
 - この道具自身は標準ライブラリだけで動く。中で、ほかの道具を `uv run ... python tools/kf_xxx.py` で 1 つずつ順に呼ぶ(同時には流さない)
-- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・cubism.json は作り直しても同じ(build で消える設定の点検)・腕の下ろした姿と袖の縁・絵の足りない所の判定の試し・見回り(kf_sweep.py --quick)
+- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・cubism.json は作り直しても同じ(build で消える設定の点検)・腕の下ろした姿と袖の縁・色替えの明るいふち(rig.json に recolor のあるモデル)・首の後ろの肌(胴と首のあるモデル)・絵の足りない所の判定の試し・見回り(kf_sweep.py --quick)
 - 1 つ失敗しても、残りは最後まで流す。各コマンドは 10 分で時間切れ(外れ扱い)
 - 最後に表を出す。外れが 1 個でもあれば終了コード 1。外れた物は、その道具の出力の最後の 15 行を表の後に出す
 - 前の版との絵の差は「知らせ」だけで、合否にしない
@@ -175,6 +175,26 @@ def check_sweep(models):
     return ("OK" if rc == 0 else "外れ"), head60(row) if row else last_line(out)[:60], out, False
 
 
+def check_rim(m):
+    """色を替えた時の明るいふち(kf_knit.py rim): V 字など全身と、首まわり(首の切り抜きの縁)に元の生成りが残っていないか。8 姿 × 4 色(じゅんの色・黒・紺・赤)"""
+    try:
+        q = subprocess.run(py("kf_knit.py", "rim"), cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT, env={**os.environ, "AI_RIG_MODEL": m})
+        rc, out = q.returncode, (q.stdout or "") + (q.stderr or "")
+    except subprocess.TimeoutExpired:
+        return "外れ", "時間切れ", "", True
+    return ("OK" if rc == 0 else "外れ"), head60(bad_rows(out) or last_line(out)), out, False
+
+
+def check_neckback(m):
+    """首の後ろの肌(kf_neckfill.py check): かしげ・体を回した姿で、首の横に胴の絵の肌のくさび(太さ 3px 以上)が出ないか。8 姿"""
+    try:
+        q = subprocess.run(py("kf_neckfill.py", "check"), cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT, env={**os.environ, "AI_RIG_MODEL": m})
+        rc, out = q.returncode, (q.stdout or "") + (q.stderr or "")
+    except subprocess.TimeoutExpired:
+        return "外れ", "時間切れ", "", True
+    return ("OK" if rc == 0 else "外れ"), head60(last_line(out)), out, False
+
+
 def check_pixdiff(rev, model):
     rc, out, to = run(py("kf_pixdiff.py", rev, model))
     if to: return "外れ", "時間切れ", out, True
@@ -208,6 +228,9 @@ def main():
         items.append(("腕の下ろした姿と袖の縁", check_arms))
     if not a.quick:
         for m in models:
+            mj = (ROOT / "models" / m / "model.json").read_text()
+            if '"topwear"' in mj and '"neck"' in mj: items.append((f"首の後ろの肌 {m}", lambda m=m: check_neckback(m)))
+            if '"recolor"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"色替えの明るいふち {m}", lambda m=m: check_rim(m)))
             if '"armFx"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"描く順番 {m}", lambda m=m: check_layers(m))); items.append((f"手のおさまり {m}", lambda m=m: check_handfit(m))); items.append((f"袖先の手 {m}", lambda m=m: check_handcover(m)))
     if not a.quick:
         items.append(("絵の足りない所の判定の試し", check_reveal))

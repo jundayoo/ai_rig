@@ -1,0 +1,318 @@
+{
+ "_doc": "首まわりの明るいふち(じゅん「首の後ろ空いてる」)。tools/kf_knit.py rim(neck_rim_px = 首の箱 NECK_BOX の中で、色を替えた画素から 2px 以内に残る元の生成りの明るい画素。all = 全身の rim_px = 点検 8 の V 字など)。姿の並びは poses",
+ "poses": [
+  {},
+  {
+   "angleZ": 1
+  },
+  {
+   "angleZ": -1
+  },
+  {
+   "angleX": 1
+  },
+  {
+   "angleX": -1
+  },
+  {
+   "angleX": 1,
+   "angleZ": 1
+  },
+  {
+   "bodyX": 1
+  },
+  {
+   "bodyX": -1
+  }
+ ],
+ "before_71e70da": {
+  "#444441": {
+   "neck_per_pose": [
+    14,
+    11,
+    12,
+    14,
+    6,
+    8,
+    12,
+    11
+   ],
+   "neck_sum": 88,
+   "neck_max": 14,
+   "all_max": 16
+  },
+  "#222222": {
+   "neck_per_pose": [
+    15,
+    11,
+    13,
+    14,
+    6,
+    8,
+    13,
+    13
+   ],
+   "neck_sum": 93,
+   "neck_max": 15,
+   "all_max": 20
+  },
+  "#1f2a4a": {
+   "neck_per_pose": [
+    15,
+    11,
+    13,
+    13,
+    6,
+    7,
+    11,
+    12
+   ],
+   "neck_sum": 88,
+   "neck_max": 15,
+   "all_max": 20
+  },
+  "#c81e1e": {
+   "neck_per_pose": [
+    2,
+    2,
+    2,
+    1,
+    0,
+    1,
+    1,
+    0
+   ],
+   "neck_sum": 9,
+   "neck_max": 2,
+   "all_max": 14
+  }
+ },
+ "after": {
+  "#444441": {
+   "neck_per_pose": [
+    3,
+    3,
+    3,
+    0,
+    0,
+    0,
+    2,
+    0
+   ],
+   "neck_sum": 11,
+   "neck_max": 3,
+   "all_max": 16
+  },
+  "#222222": {
+   "neck_per_pose": [
+    3,
+    3,
+    3,
+    0,
+    0,
+    0,
+    2,
+    0
+   ],
+   "neck_sum": 11,
+   "neck_max": 3,
+   "all_max": 21
+  },
+  "#1f2a4a": {
+   "neck_per_pose": [
+    3,
+    3,
+    3,
+    0,
+    0,
+    0,
+    2,
+    0
+   ],
+   "neck_sum": 11,
+   "neck_max": 3,
+   "all_max": 21
+  },
+  "#c81e1e": {
+   "neck_per_pose": [
+    3,
+    3,
+    3,
+    0,
+    0,
+    0,
+    2,
+    0
+   ],
+   "neck_sum": 11,
+   "neck_max": 3,
+   "all_max": 15
+  }
+ },
+ "topwear_mask_neckbox": {
+  "_doc": "胴の印の絵(首の箱の中)",
+  "before": {
+   "skin_with_mask_gt_0.1": 161,
+   "cream_with_mask_0.1_to_0.9": 23
+  },
+  "after": {
+   "skin_with_mask_gt_0.1": 59,
+   "cream_with_mask_0.1_to_0.9": 0
+  }
+ },
+ "same_check": {
+  "_doc": "直す前の印と後の印で撮った ai9(8 姿)。色替えなし・元の色 = 差 0 画素。色を替えた時の差は首の箱の中と、その下の肌(y 490〜504。暗く塗られていた肌が肌に戻った所)だけ",
+  "no_recolor_diff": 0,
+  "base_color_diff": 0
+ },
+ "back_layer_peek": {
+  "_doc": "首の輪郭と胴の境目(どちらからも 3px 以内)で、後ろの髪(back hair)を隠すと変わる画素 / 緑の背景のすけ。ai6・ai7 と同じ数 = 元の作りのえりの上の角(4×4px)。すじではない",
+  "ai9": [
+   {
+    "pose": {},
+    "green": 0,
+    "backhair_in_seam": 0
+   },
+   {
+    "pose": {
+     "angleZ": 1
+    },
+    "green": 0,
+    "backhair_in_seam": 13
+   },
+   {
+    "pose": {
+     "angleZ": -1
+    },
+    "green": 0,
+    "backhair_in_seam": 13
+   },
+   {
+    "pose": {
+     "angleX": 1
+    },
+    "green": 0,
+    "backhair_in_seam": 13
+   },
+   {
+    "pose": {
+     "angleX": -1
+    },
+    "green": 0,
+    "backhair_in_seam": 16
+   },
+   {
+    "pose": {
+     "angleX": 1,
+     "angleZ": 1
+    },
+    "green": 0,
+    "backhair_in_seam": 16
+   },
+   {
+    "pose": {
+     "bodyX": 1
+    },
+    "green": 0,
+    "backhair_in_seam": 1
+   },
+   {
+    "pose": {
+     "bodyX": -1
+    },
+    "green": 0,
+    "backhair_in_seam": 1
+   }
+  ],
+  "ai7": [
+   {
+    "pose": {},
+    "green": 0,
+    "backhair_in_seam": 0
+   },
+   {
+    "pose": {
+     "angleZ": 1
+    },
+    "green": 0,
+    "backhair_in_seam": 12
+   },
+   {
+    "pose": {
+     "angleZ": -1
+    },
+    "green": 0,
+    "backhair_in_seam": 13
+   },
+   {
+    "pose": {
+     "angleX": 1
+    },
+    "green": 0,
+    "backhair_in_seam": 12
+   },
+   {
+    "pose": {
+     "angleX": -1
+    },
+    "green": 0,
+    "backhair_in_seam": 16
+   },
+   {
+    "pose": {
+     "angleX": 1,
+     "angleZ": 1
+    },
+    "green": 0,
+    "backhair_in_seam": 15
+   },
+   {
+    "pose": {
+     "bodyX": 1
+    },
+    "green": 0,
+    "backhair_in_seam": 1
+   },
+   {
+    "pose": {
+     "bodyX": -1
+    },
+    "green": 0,
+    "backhair_in_seam": 1
+   }
+  ]
+ },
+ "neck_side_skin_exposed": {
+  "_doc": "首の輪郭のすぐ外 5px(y 395〜440)で、胴の絵に塗ってある肌(首の後ろ)が見えている画素。姿の並びは poses。ai6 は 0(えりの布が首の下まで塗ってある)。ai9・ai7 は首の後ろが肌と輪郭の線で塗ってあり、首が動くと肌のくさびと 2 本目の線が見える(neck_side_sliver_4x_ai9_ai6_ai7.png)。今回は直していない",
+  "ai9": [
+   5,
+   15,
+   36,
+   16,
+   10,
+   5,
+   98,
+   99
+  ],
+  "ai6": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "ai7": [
+   201,
+   141,
+   167,
+   186,
+   183,
+   141,
+   208,
+   203
+  ]
+ }
+}

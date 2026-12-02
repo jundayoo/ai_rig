@@ -45,6 +45,7 @@
     <button id="fullscreen" title="パネルを隠して画面いっぱいに映す(F キーでも。戻る時は F か Esc)">全画面 (F)</button>
   </div>
   <div class="btns" id="costumes"></div>
+  <div class="btns" id="recolor"></div>
   <div class="btns" id="exprs"></div>
   <div class="btns" id="vowels"></div>
   <div class="group" id="tune"></div>
@@ -197,7 +198,7 @@ const exprBtns = exprNames.map((n, i) => {
   return b;
 });
 // 衣装の切り替え(同じキャラの服違いのモデルへ、ページを開き直す)。じゅん「Tシャツに着替えるのはどこ？」(2026-11-21)
-const COSTUMES = [['ai4', 'パーカー'], ['ai4t', 'T シャツ'], ['ai5', 'ウェーブ髪'], ['ai6', '毛先カール'], ['ai7', 'サンタ'], ['ai8', '毛先グラデ']];
+const COSTUMES = [['ai4', 'パーカー'], ['ai4t', 'T シャツ'], ['ai5', 'ウェーブ髪'], ['ai6', '毛先カール'], ['ai7', 'サンタ'], ['ai8', '毛先グラデ'], ['ai9', 'ニット']];
 {
   const cur = q.get('model') || 'ai4', box = document.getElementById('costumes');
   if (!COSTUMES.some(([m]) => m === cur)) box.remove();
@@ -206,6 +207,26 @@ const COSTUMES = [['ai4', 'パーカー'], ['ai4t', 'T シャツ'], ['ai5', 'ウ
     b.textContent = '衣装: ' + label;
     b.classList.toggle('on', m === cur);
     b.onclick = () => { if (m === cur) return; const u = new URL(location.href); u.searchParams.set('model', m); location.href = u; };
+    box.appendChild(b);
+  }
+}
+// 色替えのカラーピッカー(rig.json に recolor があるモデルだけ。ニットの色・紐の色)。既定は元の絵の色 = 1 画素も変わらない。「元の色」で戻す
+{
+  const box = document.getElementById('recolor'), groups = puppet.recolorGroups || [];
+  if (!groups.length) box.remove();
+  for (const g of groups) {
+    const lab = document.createElement('label');
+    lab.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:12px';
+    const inp = document.createElement('input');
+    inp.type = 'color'; inp.value = puppet.getRecolor(g.name); inp.id = 'recolor-' + g.name;
+    inp.oninput = () => puppet.setRecolor(g.name, inp.value);
+    lab.append(g.label, inp);
+    box.appendChild(lab);
+  }
+  if (groups.length) {
+    const b = document.createElement('button');
+    b.textContent = '元の色';
+    b.onclick = () => { for (const g of groups) { puppet.setRecolor(g.name, null); document.getElementById('recolor-' + g.name).value = g.base; } };
     box.appendChild(b);
   }
 }
@@ -223,7 +244,9 @@ const ACTS = puppet.rig.auto.human ? [['yawn', 'あくび'], ['think', '考え�
   ['eyesSide', '目だけ横'], ['eyesUp', '目だけ上'], ['eyesDown', '目だけ下'], ['peek', 'ちらっと見る'], ['turnSide', '横を向く(最大)'], ['turnScan', '横向きで目だけ動かす'], ['sideEye', '流し目'], ['headAway', '首だけ横'], ['lookUp', '見上げる'], ['readDown', '下を見て読む'], ['doubleTake', '二度見'], ['lookAround', '見回す'],
   // 首のかしげを使う顔の動き(F71 の続き)。Shift = 頭を画面の右へ倒す・Cmd = 画面の左へ
   ['tiltSmall', '小さくかしげる'], ['tiltDeep', '深くかしげる'], ['tiltEyes', 'かしげて目だけ動かす'], ['tiltTurn', '横を向いてかしげる'], ['tiltGaze', 'かしげて見つめる'], ['tiltSwap', '左右へ傾け直す']] : [];
+const RUB_POSES = puppet.rig.auto.human?.acts?.rubEye?.poses;          // そのモデルの目をこするのくじ引き。並びがあって、その姿が入っていない「こする X」は出さない(ai9 は rubB を使わない)
 for (const [g, label, pose] of ACTS) {
+  if (g === 'rubEye' && pose && RUB_POSES && !RUB_POSES.includes(pose)) continue;
   const b = document.createElement('button');
   b.textContent = label;
   b.onclick = (e) => puppet.playAct(g, e.shiftKey ? 'l' : e.altKey ? 'both' : e.metaKey ? 'r' : undefined, pose);          // 手の仕草: Shift = 左手・Alt = 両手・Cmd = 右手(何も押さなければくじ引き)

@@ -1,0 +1,13 @@
+Edit the attached image using ONLY your built-in image_gen tool. Output ONE image with a TRANSPARENT background.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+The attached image shows an anime girl rubbing her closed eye with a fist half-hidden in her sleeve (on the LEFT side of the image).
+
+EDIT: Keep ONLY these parts, exactly as drawn (same position, same size, same shapes, same colors, same lines), and make EVERYTHING else fully transparent:
+- the fist with the fingertips peeking out,
+- the ribbed sleeve cuff around the fist,
+- the upper part of the forearm sleeve from the cuff down to about the height of her chin/jawline (include a generous band of the sleeve below the cuff so it can overlap the rest of the arm).
+Remove the face, hair, eyes, body clothes, background and the lower part of the arm completely (transparent). Where hair or the face currently covers the kept parts, there is nothing covering them: draw the kept sleeve/fist complete and clean. Do not move or redraw the kept parts. Same canvas size and framing as the attached image.
+
+No text, no watermark. When finished, print done.

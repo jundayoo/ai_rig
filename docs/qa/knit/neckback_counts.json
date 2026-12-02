@@ -1,0 +1,438 @@
+{
+ "_doc": "首の後ろの肌(じゅん「首の後ろ空いてる / もしかしたらサンタコスもかな?」)。tools/kf_neckfill.py check: 首の輪郭のすぐ外 5px(y 395〜440)に見える胴の絵の肌。wedge = 太さ 3px 以上のかたまり(合否。1 姿 10 まで)・raw = 細い線も入れた全部(知らせ)。姿の並び = poses",
+ "poses": [
+  {},
+  {
+   "angleZ": 1
+  },
+  {
+   "angleZ": -1
+  },
+  {
+   "angleX": 1
+  },
+  {
+   "angleX": -1
+  },
+  {
+   "angleX": 1,
+   "angleZ": 1
+  },
+  {
+   "bodyX": 1
+  },
+  {
+   "bodyX": -1
+  }
+ ],
+ "ai9": {
+  "before_ccdf3ab": {
+   "wedge": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    82,
+    80
+   ],
+   "raw": [
+    5,
+    15,
+    36,
+    16,
+    10,
+    5,
+    98,
+    99
+   ]
+  },
+  "after": {
+   "wedge": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "raw": [
+    5,
+    10,
+    27,
+    16,
+    10,
+    5,
+    6,
+    10
+   ]
+  }
+ },
+ "ai7": {
+  "before_ccdf3ab": {
+   "wedge": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    74,
+    62
+   ],
+   "raw": [
+    8,
+    6,
+    8,
+    10,
+    9,
+    10,
+    100,
+    91
+   ]
+  },
+  "after": {
+   "wedge": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "raw": [
+    8,
+    6,
+    8,
+    10,
+    7,
+    10,
+    7,
+    10
+   ]
+  }
+ },
+ "ai6": {
+  "wedge": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "raw": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "others_wedge_all_0": [
+  "ai4",
+  "ai4t",
+  "ai4t2",
+  "ai4t3",
+  "ai5",
+  "ai8"
+ ],
+ "filled_px": {
+  "ai9": 3124,
+  "ai7": 3123
+ },
+ "render_diff_vs_ccdf3ab": {
+  "ai9": [
+   "ai9 {} None 差 0",
+   "ai9 {} #444441 差 39",
+   "ai9 {'angleZ': 1} None 差 100",
+   "ai9 {'angleZ': 1} #444441 差 126",
+   "ai9 {'angleZ': -1} None 差 103",
+   "ai9 {'angleZ': -1} #444441 差 148",
+   "ai9 {'angleX': 1} None 差 75",
+   "ai9 {'angleX': 1} #444441 差 104",
+   "ai9 {'angleX': -1} None 差 81",
+   "ai9 {'angleX': -1} #444441 差 99",
+   "ai9 {'angleX': 1, 'angleZ': 1} None 差 49",
+   "ai9 {'angleX': 1, 'angleZ': 1} #444441 差 65",
+   "ai9 {'bodyX': 1} None 差 413",
+   "ai9 {'bodyX': 1} #444441 差 471",
+   "ai9 {'bodyX': -1} None 差 387",
+   "ai9 {'bodyX': -1} #444441 差 424"
+  ],
+  "ai7": [
+   "ai7 {} None 差 0",
+   "ai7 {'angleZ': 1} None 差 105",
+   "ai7 {'angleZ': -1} None 差 102",
+   "ai7 {'angleX': 1} None 差 78",
+   "ai7 {'angleX': -1} None 差 87",
+   "ai7 {'angleX': 1, 'angleZ': 1} None 差 52",
+   "ai7 {'bodyX': 1} None 差 410",
+   "ai7 {'bodyX': -1} None 差 391"
+  ]
+ },
+ "rim_after": [
+  {
+   "pose": {},
+   "color": "#444441",
+   "all": 13,
+   "neck": 3
+  },
+  {
+   "pose": {},
+   "color": "#222222",
+   "all": 18,
+   "neck": 3
+  },
+  {
+   "pose": {},
+   "color": "#1f2a4a",
+   "all": 18,
+   "neck": 3
+  },
+  {
+   "pose": {},
+   "color": "#c81e1e",
+   "all": 11,
+   "neck": 3
+  },
+  {
+   "pose": {
+    "angleZ": 1
+   },
+   "color": "#444441",
+   "all": 13,
+   "neck": 3
+  },
+  {
+   "pose": {
+    "angleZ": 1
+   },
+   "color": "#222222",
+   "all": 18,
+   "neck": 3
+  },
+  {
+   "pose": {
+    "angleZ": 1
+   },
+   "color": "#1f2a4a",
+   "all": 18,
+   "neck": 3
+  },
+  {
+   "pose": {
+    "angleZ": 1
+   },
+   "color": "#c81e1e",
+   "all": 11,
+   "neck": 3
+  },
+  {
+   "pose": {
+    "angleZ": -1
+   },
+   "color": "#444441",
+   "all": 13,
+   "neck": 3
+  },
+  {
+   "pose": {
+    "angleZ": -1
+   },
+   "color": "#222222",
+   "all": 18,
+   "neck": 3
+  },
+  {
+   "pose": {
+    "angleZ": -1
+   },
+   "color": "#1f2a4a",
+   "all": 18,
+   "neck": 3
+  },
+  {
+   "pose": {
+    "angleZ": -1
+   },
+   "color": "#c81e1e",
+   "all": 11,
+   "neck": 3
+  },
+  {
+   "pose": {
+    "angleX": 1
+   },
+   "color": "#444441",
+   "all": 15,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": 1
+   },
+   "color": "#222222",
+   "all": 21,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": 1
+   },
+   "color": "#1f2a4a",
+   "all": 21,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": 1
+   },
+   "color": "#c81e1e",
+   "all": 15,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": -1
+   },
+   "color": "#444441",
+   "all": 9,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": -1
+   },
+   "color": "#222222",
+   "all": 16,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": -1
+   },
+   "color": "#1f2a4a",
+   "all": 15,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": -1
+   },
+   "color": "#c81e1e",
+   "all": 7,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": 1,
+    "angleZ": 1
+   },
+   "color": "#444441",
+   "all": 15,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": 1,
+    "angleZ": 1
+   },
+   "color": "#222222",
+   "all": 21,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": 1,
+    "angleZ": 1
+   },
+   "color": "#1f2a4a",
+   "all": 21,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "angleX": 1,
+    "angleZ": 1
+   },
+   "color": "#c81e1e",
+   "all": 15,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "bodyX": 1
+   },
+   "color": "#444441",
+   "all": 11,
+   "neck": 2
+  },
+  {
+   "pose": {
+    "bodyX": 1
+   },
+   "color": "#222222",
+   "all": 18,
+   "neck": 2
+  },
+  {
+   "pose": {
+    "bodyX": 1
+   },
+   "color": "#1f2a4a",
+   "all": 18,
+   "neck": 2
+  },
+  {
+   "pose": {
+    "bodyX": 1
+   },
+   "color": "#c81e1e",
+   "all": 11,
+   "neck": 2
+  },
+  {
+   "pose": {
+    "bodyX": -1
+   },
+   "color": "#444441",
+   "all": 16,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "bodyX": -1
+   },
+   "color": "#222222",
+   "all": 20,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "bodyX": -1
+   },
+   "color": "#1f2a4a",
+   "all": 19,
+   "neck": 0
+  },
+  {
+   "pose": {
+    "bodyX": -1
+   },
+   "color": "#c81e1e",
+   "all": 13,
+   "neck": 0
+  }
+ ]
+}

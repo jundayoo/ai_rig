@@ -226,6 +226,56 @@ void main() {
   gl_FragColor = c;
 }`;
 
+// 色替えの計算(シェーダーの rcTint と同じ式。テストと道具が使う)。色は 0〜1 の [r, g, b]
+export function hexRgb(h) { const s = String(h).replace('#', ''); return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16) / 255); }
+export function rgbHex(c) { return '#' + c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join(''); }
+export function rcLum(c) { return c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114; }
+export function rcTint(col, b, l) { return col.map((v) => v * (l / Math.max(b, 0.001))); }
+// 1 画素の色替え: k = 元の色、mask = [R, G, B](0〜1。B = ニットだけの陰の濃さ ÷ 2。0 = 無し)、groups = [{ col, base } | null, …](ch 0・1)
+// 印が 1 の所 = 選んだ色 × 陰(明るさ ÷ base の明るさ)。印が 1 より小さい所(境目の混ざった画素。F75)= 元の色 + 印 × (選んだ色 − base) × ニットだけの陰
+// (元の色の中のニットの分だけを入れ替える。mix で混ぜると (1 − 印) × 元の色 の中に元のニットの色が残り、色を替えた時に明るい縁になった)
+export function recolorPixel(k, mask, groups) {
+  let o = k.slice();
+  const l = rcLum(k);
+  groups.forEach((g, ch) => {
+    if (!g) return;
+    const m = mask[ch] || 0, b = rcLum(g.base);
+    if (m <= 0) return;
+    const s = ch === 0 && mask[2] > 0 ? mask[2] * 2 : l / Math.max(b, 0.001), t = rcTint(g.col, b, l);
+    const w = m >= 1 ? 1 : m <= 0.85 ? 0 : ((m - 0.85) / 0.15) ** 2 * (3 - 2 * (m - 0.85) / 0.15);      // smoothstep(0.85, 1, m)
+    o = o.map((v, i) => { const x = v + m * (g.col[i] - g.base[i]) * s; return x + (t[i] - x) * w; });
+  });
+  return o.map((v) => Math.min(1, Math.max(0, v)));
+}
+
+// 色替えの層だけを描くシェーダー(rig.json の recolor で色を替えている間だけ使う)。いつものシェーダー FS は 1 文字も変えない
+// (FS に分岐を足すだけで、首を振った姿の縮めた絵の読み方が変わり、色替えの無いモデルの絵が 70 画素ほど 1〜4 だけ変わった = 別のプログラムに分けた)
+const FS_RC = FS.replace('varying vec2 vUV;', `uniform float uUseRc;
+uniform sampler2D uRcTex;
+uniform vec2 uRcOn;
+uniform vec3 uRcCol0;
+uniform vec3 uRcCol1;
+uniform vec2 uRcBase;
+uniform vec3 uRcBK0;
+uniform vec3 uRcBK1;
+varying vec2 vUV;
+// 色替え(rig.json の recolor): 色 = 選んだ色 × 陰の濃さ(画素の明るさ ÷ 元の色の明るさ b)。tools/kf_haircolor.py と同じ考え
+vec3 rcTint(vec3 col, float b, float l) {
+  return col * (l / max(b, 0.001));
+}`).replace('  float a = uAlpha;', `  if (uUseRc > 0.5 && c.a > 0.0) {
+    // 色替え: 印の絵(層と同じ大きさ。R = 1 つ目の組・G = 2 つ目の組)の値で、元の色と替えた色を混ぜる
+    vec4 m = texture2D(uRcTex, vUV, uBias);
+    vec3 k = c.rgb / c.a;
+    float l = dot(k, vec3(0.299, 0.587, 0.114));
+    // 印が 1 の所は 選んだ色 × 陰。境目の混ざった画素(印 < 1)は、元の色のニットの分だけを入れ替える(B = ニットだけの陰 ÷ 2。recolorPixel と同じ式。F75)
+    float s0 = m.b > 0.0 ? m.b * 2.0 : l / max(uRcBase.x, 0.001), s1 = l / max(uRcBase.y, 0.001);
+    // 印 0.85〜1 の間は 2 つの式をなめらかにつなぐ(絵を縮めて読むと、印の値もにじむため)
+    if (uRcOn.x > 0.5 && m.r > 0.0) k = mix(k + m.r * (uRcCol0 - uRcBK0) * s0, rcTint(uRcCol0, uRcBase.x, l), smoothstep(0.85, 1.0, m.r));
+    if (uRcOn.y > 0.5 && m.g > 0.0) k = mix(k + m.g * (uRcCol1 - uRcBK1) * s1, rcTint(uRcCol1, uRcBase.y, l), smoothstep(0.85, 1.0, m.g));
+    c.rgb = clamp(k, 0.0, 1.0) * c.a;
+  }
+  float a = uAlpha;`);
+
 function compile(gl, type, src) {
   const s = gl.createShader(type);
   gl.shaderSource(s, src);
@@ -253,6 +303,16 @@ export async function loadHand3d(base, rig) {
   return { meta, images: Object.fromEntries(names.map((n, i) => [n, imgs[i]])) };
 }
 
+// 色替えの印の絵を読む(rig.json の "recolor": { groups: { <組>: { ch: 0|1, base: "#rrggbb", label } }, layers: { <層>: "<印の絵>" } })。
+// 印の絵は層の絵と同じ大きさで、R = ch 0 の組・G = ch 1 の組の混ぜる割合。無いキャラは null = 今までどおり(描き方は 1 画素も変わらない)。Puppet の opts.recolor に渡す
+export async function loadRecolor(base, rig) {
+  const R = rig.recolor;
+  if (!R || !R.layers) return null;
+  const names = Object.keys(R.layers);
+  const imgs = await Promise.all(names.map((n) => loadImage(base + R.layers[n])));
+  return Object.fromEntries(names.map((n, i) => [n, imgs[i]]));
+}
+
 export async function loadPuppet(canvas, opts = {}) {
   const base = opts.modelBase || 'models/ai/';
   const [model, rig] = await Promise.all([
@@ -266,6 +326,8 @@ export async function loadPuppet(canvas, opts = {}) {
   const images = await Promise.all(model.layers.map((l) => loadImage(base + l.file)));
   const hand3d = await loadHand3d(base, rig);
   if (hand3d) opts = { ...opts, hand3d };
+  const recolor = await loadRecolor(base, rig);
+  if (recolor) opts = { ...opts, recolor };
   return new Puppet(canvas, model, rig, images, opts);
 }
 
@@ -288,6 +350,9 @@ export class Puppet {
     this._initGL();
     this._h3dSrc = opts.hand3d || null;
     this._buildLayers(images);
+    this._buildRecolor(opts.recolor);
+    // 最初の色(groups.<組>.start。じゅんが選んだ色で始める。base は絵の元の色のまま)
+    if (this.rcProg) for (const [n, G] of Object.entries(this.rig.recolor?.groups || {})) if (G.start) this.setRecolor(n, G.start);
     this._buildStickers(images);
     this._buildKf();
     for (const g of Object.keys(rig.color || {})) this.setColor(g);
@@ -731,6 +796,46 @@ export class Puppet {
     for (const n of G.layers || []) if (this.byName[n]) this.byName[n].tone = T;
   }
 
+  // 色替え(rig.json の recolor。例 setRecolor('knit', '#f4c8d0')・setRecolor('string', '#ffffff'))。null か元の色(groups.<組>.base)で元の絵のまま
+  setRecolor(group, hex = null) {
+    const G = this.rig.recolor?.groups?.[group];
+    if (!G) return false;
+    const c = hex ? hexRgb(hex) : null;
+    this.recolor[group] = c && hex.toLowerCase() !== G.base.toLowerCase() ? c : null;
+    return true;
+  }
+  getRecolor(group) { const c = this.recolor?.[group]; return c ? rgbHex(c) : this.rig.recolor?.groups?.[group]?.base ?? null; }
+  get recolorGroups() { return Object.entries(this.rig.recolor?.groups || {}).map(([name, g]) => ({ name, label: g.label || name, base: g.base, ch: g.ch })); }
+
+  // 色替えの印の絵を GPU へ(層と同じ絵の座標で引く。印の絵は不透明 = 濃さの掛け算で値が変わらない)
+  _buildRecolor(imgs) {
+    this.recolor = {};
+    this.rcProg = null;
+    if (!imgs || !this.rig.recolor) return;
+    const gl = this.gl;
+    // 色替え用のプログラム(_initGL を FS_RC で呼んで、できた物を取り出し、いつもの物に戻す)
+    const base = { prog: this.prog, a: this.a, u: this.u };
+    this._initGL(FS_RC);
+    this.rcProg = { prog: this.prog, a: this.a, u: this.u };
+    Object.assign(this, base);
+    for (const [name, img] of Object.entries(imgs)) {
+      const L = this.byName[name];
+      if (!L) continue;
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      if (this.mipBias && typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      L.rcTex = tex;
+    }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  }
+
   // 口パクの母音(a / i / u / e / o)。開き具合は mouthOpen。rig.json に visemes がある時だけ効く
   // 人間らしい通常モードの仕草を 1 回出す(rig.json の auto.human がある時だけ。名前は runtime/human.js の acts.list)
   holdAct(name, side, pose) { if (this._hum) this._hum.hold(name, side, pose); }          // 仕草を releaseAct まで続ける(考える顔 'think'。同じ名前で呼び直しても何もしない・別の名前なら今のを終えてから)
@@ -1058,6 +1163,12 @@ export class Puppet {
     gl.uniform2f(this.u.canvas, VW[2], VW[3]);
     gl.uniform2f(this.u.origin, VW[0], VW[1]);
     gl.uniform1f(this.u.bias, this.mipBias || 0);
+    if (this.rcProg) {
+      const U = this.rcProg.u;
+      gl.useProgram(this.rcProg.prog);
+      gl.uniform2f(U.canvas, VW[2], VW[3]); gl.uniform2f(U.origin, VW[0], VW[1]); gl.uniform1f(U.bias, this.mipBias || 0);
+      gl.useProgram(this.prog);
+    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -1154,11 +1265,11 @@ export class Puppet {
   }
 
   // ---------- 中身 ----------
-  _initGL() {
+  _initGL(fs = FS) {
     const gl = this.gl;
     const p = gl.createProgram();
     gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VS));
-    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, FS));
+    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     this.prog = p;
@@ -1184,6 +1295,8 @@ export class Puppet {
       clipC: gl.getUniformLocation(p, 'uClipC'),
       clipR: gl.getUniformLocation(p, 'uClipR'),
       clipSplit: gl.getUniformLocation(p, 'uClipSplit'),
+      useRc: gl.getUniformLocation(p, 'uUseRc'), rcTex: gl.getUniformLocation(p, 'uRcTex'), rcOn: gl.getUniformLocation(p, 'uRcOn'),
+      rcCol0: gl.getUniformLocation(p, 'uRcCol0'), rcCol1: gl.getUniformLocation(p, 'uRcCol1'), rcBase: gl.getUniformLocation(p, 'uRcBase'), rcBK0: gl.getUniformLocation(p, 'uRcBK0'), rcBK1: gl.getUniformLocation(p, 'uRcBK1'),
       useRamp: gl.getUniformLocation(p, 'uUseRamp'), ramp: gl.getUniformLocation(p, 'uRamp'), rampT: gl.getUniformLocation(p, 'uRampT'),
     };
   }
@@ -2620,9 +2733,9 @@ export class Puppet {
     const gl = this.gl, raw = Puppet.prototype._draw;          // 道具が _draw を差し替えて描いた順番を数える(kf_layers.py)ので、形だけの描きは数に入れない
     gl.enable(gl.STENCIL_TEST); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
     gl.colorMask(false, false, false, false); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-    gl.uniform1f(this.u.maskOnly, 0.5);
+    gl.uniform1f(this.u.maskOnly, 0.5); this._maskOnly = 0.5;
     for (const n of L.cfg.arm.onto) { const T = this.byName[n]; if (T && T.alpha > 0) raw.call(this, T, S, 1); }
-    gl.uniform1f(this.u.maskOnly, 0);
+    gl.uniform1f(this.u.maskOnly, 0); this._maskOnly = 0;
     gl.colorMask(true, true, true, true); gl.stencilFunc(gl.EQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
     this._draw(L, S, alpha);
     gl.disable(gl.STENCIL_TEST);
@@ -2632,7 +2745,38 @@ export class Puppet {
     if (L.hand3d) this._drawHand3d(L, S, alpha); else this._drawGeo(L, S, alpha);
   }
 
+  _rcUniforms() {
+    const on = [0, 0], col = [[1, 1, 1], [1, 1, 1]], base = [1, 1], bk = [[1, 1, 1], [1, 1, 1]];
+    for (const [name, G] of Object.entries(this.rig.recolor.groups || {})) {
+      const c = this.recolor[name], ch = G.ch | 0;
+      if (!c || ch > 1) continue;
+      on[ch] = 1; col[ch] = c; bk[ch] = hexRgb(G.base); base[ch] = rcLum(bk[ch]);
+    }
+    return on[0] || on[1] ? { on, col, base, bk } : null;
+  }
+
   _drawGeo(L, S, alpha = L.alpha) {
+    // 色替え: 印の絵がある層で、組のどれかが元の色から替えてある時だけ、色替えのプログラムで描く(それ以外は今までと同じプログラム・同じ描き方)
+    const RC = L.rcTex && this.rcProg ? this._rcUniforms() : null;
+    if (!RC) return this._drawGeoWith(L, S, alpha);
+    const gl = this.gl, base = { prog: this.prog, a: this.a, u: this.u };
+    Object.assign(this, this.rcProg);
+    gl.useProgram(this.prog);
+    const u = this.u;
+    gl.uniform1f(u.maskOnly, this._maskOnly || 0);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, L.rcTex);
+    gl.uniform1i(u.rcTex, 2);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(u.useRc, 1);
+    gl.uniform2f(u.rcOn, RC.on[0], RC.on[1]);
+    gl.uniform3fv(u.rcCol0, RC.col[0]); gl.uniform3fv(u.rcCol1, RC.col[1]);
+    gl.uniform2f(u.rcBase, RC.base[0], RC.base[1]);
+    gl.uniform3fv(u.rcBK0, RC.bk[0]); gl.uniform3fv(u.rcBK1, RC.bk[1]);
+    try { this._drawGeoWith(L, S, alpha); } finally { Object.assign(this, base); gl.useProgram(this.prog); }
+  }
+
+  _drawGeoWith(L, S, alpha = L.alpha) {
     const gl = this.gl, a = this.a, v = S.v;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, L.tex);

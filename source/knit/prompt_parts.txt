@@ -1,0 +1,9 @@
+Create a SET of 2 images using ONLY your built-in image_gen tool, one image_gen call per image, in this order. Attached: (A) crop_toggle.png = an enlarged crop of the center front of a cream knit cardigan with five brown wooden toggle buttons (horn-shaped) each held by a cream cord loop. (B) crop_lace.png = an enlarged crop of the cardigan's sleeve with a black cord criss-cross lacing and a black bow.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+IMAGE 1: From (A), keep ONLY the five toggle buttons and their cream cord loops (each loop wraps around the top of its toggle), and remove everything else (the knit, the cardigan, the background) so it is fully transparent. Same canvas size, every toggle and loop in EXACTLY the same position, size, angle and shape as in (A). Same anime cel-shaded style, clean edges with a thin dark outline. Transparent background.
+
+IMAGE 2: From (B), keep ONLY the black cord: the criss-cross lacing (X shapes) and the bow, and remove everything else (the knit sleeve, the eyelet holes, the background) so it is fully transparent. Every cord crossing and the bow in EXACTLY the same position, size and shape as in (B). From the bow, two loose black cord ends hang straight down a little (each ending in a small black aglet tip), like in (B). Same anime cel-shaded style, clean edges. Transparent background.
+
+No text, no watermark. When finished, print done.
