@@ -73,9 +73,9 @@ test('境目の混ざった画素(F75): 印 = ニットの割合の時、元の�
   o1.forEach((v, i) => assert.ok(Math.abs(v - col[i]) < 1e-9));
 });
 
-test('ai9 の最初の色はじゅんが選んだ色(ニット #e8e8e8・紐 #4f4f4f。じゅん 2026-12-03「今の色でお願い」)', () => {
+test('ai9 の最初の色はじゅんが選んだ色(ニット #e8e8e8・紐 #e89ab0。じゅん 2026-12-03「今の色でお願い」「紐をピンクにして」)', () => {
   const G = J('models/ai9/rig.json').recolor.groups;
   assert.equal(G.knit.start, '#e8e8e8');
-  assert.equal(G.string.start, '#4f4f4f');
+  assert.equal(G.string.start, '#e89ab0');
   assert.equal(G.knit.base, '#ebd7be', 'base は絵の元の色のまま');
 });
