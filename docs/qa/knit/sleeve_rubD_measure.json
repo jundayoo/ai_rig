@@ -1,0 +1,139 @@
+{
+ "_doc": "こする D(手が目に着いた時)の袖先の絵 hand_sleeve と、まわりのふだんの前腕の袖の差。color_dE = Lab の色の差・L = 明るさ 0〜100・texture = 明るさの細かい凹凸(ぼかしとの差の平均)・width_paw_across_arm = 袖先の絵の、前腕と直角の向きの幅・width_arm = つなぎ目の近くの前腕の袖の幅・axis_deg = 袖先の絵の長い向きと前腕の向きの角度・seam_L = つなぎ目の両側の明るさの差・dark_edge = つなぎ目の袖先側の暗い線の割合",
+ "r": {
+  "ai6": {
+   "paw_px": 10435,
+   "cuff_px": 4433,
+   "color_dE": 12.8,
+   "L_paw": 22.5,
+   "L_arm": 26.3,
+   "ab_paw": [
+    3.9,
+    -5.6
+   ],
+   "ab_arm": [
+    -0.6,
+    -12.5
+   ],
+   "texture_paw": 5.95,
+   "texture_arm": 11.95,
+   "width_paw_across_arm": 105.0,
+   "width_arm": 55.8,
+   "axis_deg": 82.2,
+   "seam_L": 1.8,
+   "dark_edge": 0.09
+  },
+  "ai7": {
+   "paw_px": 10435,
+   "cuff_px": 2829,
+   "color_dE": 53.5,
+   "L_paw": 44.1,
+   "L_arm": 57.8,
+   "ab_paw": [
+    66.2,
+    42.4
+   ],
+   "ab_arm": [
+    33.3,
+    18.6
+   ],
+   "texture_paw": 8.63,
+   "texture_arm": 6.93,
+   "width_paw_across_arm": 102.7,
+   "width_arm": 51.1,
+   "axis_deg": 68.1,
+   "seam_L": 7.0,
+   "dark_edge": 0.13
+  },
+  "ai9": {
+   "paw_px": 10435,
+   "cuff_px": 2484,
+   "color_dE": 22.3,
+   "L_paw": 93.3,
+   "L_arm": 84.9,
+   "ab_paw": [
+    -1.3,
+    10.2
+   ],
+   "ab_arm": [
+    3.4,
+    14.7
+   ],
+   "texture_paw": 12.06,
+   "texture_arm": 9.67,
+   "width_paw_across_arm": 102.8,
+   "width_arm": 51.2,
+   "axis_deg": 67.7,
+   "seam_L": 0.7,
+   "dark_edge": 0.0
+  }
+ },
+ "l": {
+  "ai6": {
+   "paw_px": 10397,
+   "cuff_px": 3606,
+   "color_dE": 14.1,
+   "L_paw": 22.5,
+   "L_arm": 27.2,
+   "ab_paw": [
+    3.8,
+    -5.5
+   ],
+   "ab_arm": [
+    -0.4,
+    -11.8
+   ],
+   "texture_paw": 5.96,
+   "texture_arm": 13.3,
+   "width_paw_across_arm": 102.7,
+   "width_arm": 53.0,
+   "axis_deg": 75.5,
+   "seam_L": 1.1,
+   "dark_edge": 0.08
+  },
+  "ai7": {
+   "paw_px": 10397,
+   "cuff_px": 2913,
+   "color_dE": 57.8,
+   "L_paw": 44.2,
+   "L_arm": 59.9,
+   "ab_paw": [
+    66.3,
+    42.5
+   ],
+   "ab_arm": [
+    32.2,
+    18.5
+   ],
+   "texture_paw": 8.62,
+   "texture_arm": 8.18,
+   "width_paw_across_arm": 102.9,
+   "width_arm": 49.9,
+   "axis_deg": 69.0,
+   "seam_L": 1.1,
+   "dark_edge": 0.11
+  },
+  "ai9": {
+   "paw_px": 10397,
+   "cuff_px": 1806,
+   "color_dE": 24.5,
+   "L_paw": 93.3,
+   "L_arm": 84.1,
+   "ab_paw": [
+    -1.3,
+    10.2
+   ],
+   "ab_arm": [
+    3.4,
+    14.4
+   ],
+   "texture_paw": 11.93,
+   "texture_arm": 10.15,
+   "width_paw_across_arm": 102.8,
+   "width_arm": 49.7,
+   "axis_deg": 68.5,
+   "seam_L": 3.0,
+   "dark_edge": 0.04
+  }
+ }
+}
