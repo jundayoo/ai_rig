@@ -185,8 +185,11 @@ PARTS = {
     "lace": ("gen_lace.png", "crop_lace.png", (680, 255, 987, 715), "up-l", "dark"),
 }
 K4 = 4        # 小物の層の絵の倍率(キャンバスの 4 倍。サンタの帽子・鈴と同じ)
-TOGGLE_SPRING = {"hz": 2.2, "damping": 0.3, "gain": 0.7, "maxPx": 2.5, "exp": 1.0, "idlePx": 0}
-LACE_SPRING = {"hz": 1.6, "damping": 0.3, "gain": 0.9, "maxPx": 5, "exp": 1.3, "idlePx": 0.3}
+# 揺れは強(中の ×1.8。じゅん 2026-12-03「強にして」)
+TOGGLE_SPRING = {"hz": 2.2, "damping": 0.3, "gain": 1.26, "maxPx": 4.5, "exp": 1.0, "idlePx": 0}
+LACES = ["arm_upper_lace-l", "arm_upper_lace-r"]
+LACE_SPRING = {"hz": 1.6, "damping": 0.3, "gain": 1.62, "maxPx": 9.0, "exp": 1.3, "idlePx": 0.3}
+STRONG_DOC = "。揺れは強(既定の ×1.8。じゅん 2026-12-03「強にして」)"
 
 
 def part_map(name):
@@ -216,7 +219,7 @@ def parts():
     mj = json.loads(open(f"{DST}/model.json").read())
     rig = json.loads(open(f"{DST}/rig.json").read())
     names = [l["name"] for l in mj["layers"]]
-    mj["layers"] = [l for l in mj["layers"] if not (l["name"].startswith("knit_toggle") or l["name"] == "arm_upper_lace-l")]
+    mj["layers"] = [l for l in mj["layers"] if not (l["name"].startswith("knit_toggle") or l["name"] in LACES)]
     out_layers = {}
     def put(lname, g, G2C, keep):
         a = g.copy(); a[..., 3] *= keep
@@ -246,6 +249,17 @@ def parts():
     up = canvas(layers6(), "arm_upper-l", DST)[..., 3] / 255
     clip = cv2.warpAffine(ndi.gaussian_filter(ndi.binary_erosion(up > 0.5, iterations=1).astype(np.float32), 0.8), cv2.invertAffineTransform(np.float32(G2C[:2])), (g.shape[1], g.shape[0]), flags=cv2.INTER_LINEAR)
     put("arm_upper_lace-l", g, G2C, clip)
+    # 右腕の紐(じゅん「紐反転するだけでいけそうじゃない」): 左の紐を左右反転して、右の上腕の袖(arm_upper-r)へ。
+    # 反転の軸は左右の袖の形が重なる所(x → 967 − x)+ ECC の平行移動の直し(1px ほど)。切り抜きは左と同じ(右の袖のアルファを 1px 削ってぼかし 0.8)
+    upr = canvas(layers6(), "arm_upper-r", DST)[..., 3] / 255
+    Fm = np.float32([[-1, 0, 967], [0, 1, 0]]); mir = cv2.warpAffine(up.astype(np.float32), Fm, (W, HX))
+    T = np.eye(2, 3, dtype=np.float32)
+    _, T = cv2.findTransformECC(cv2.GaussianBlur(upr.astype(np.float32), (0, 0), 2), cv2.GaussianBlur(mir, (0, 0), 2), T, cv2.MOTION_TRANSLATION, (3, 300, 1e-7), None, 5)
+    MIR = np.array([[-1, 0, 967 - T[0, 2]], [0, 1, -T[1, 2]], [0, 0, 1]])        # 左のキャンバス → 右のキャンバス
+    G2Cr = MIR @ G2C
+    print("右の紐: 反転 x → %.2f − x・y %+.2f" % (MIR[0, 2], MIR[1, 2]))
+    clipr = cv2.warpAffine(ndi.gaussian_filter(ndi.binary_erosion(upr > 0.5, iterations=1).astype(np.float32), 0.8), cv2.invertAffineTransform(np.float32(G2Cr[:2])), (g.shape[1], g.shape[0]), flags=cv2.INTER_LINEAR)
+    put("arm_upper_lace-r", g, G2Cr, clip * clipr)
     # 並び: トグルは胴の紐(string-l)のすぐ後(胴の上・腕の下)。紐の編み上げは見た目で右の袖の前腕(arm_rim-l)のすぐ後(前腕の袖が肘で上腕に重なる所より上)
     names = [l["name"] for l in mj["layers"]]
     i_t = names.index("string-l") + 1
@@ -253,11 +267,15 @@ def parts():
     names = [l["name"] for l in mj["layers"]]
     i_l = names.index("arm_rim-l") + 1
     mj["layers"][i_l:i_l] = [out_layers["arm_upper_lace-l"][0]]
+    names = [l["name"] for l in mj["layers"]]
+    i_r = names.index("arm_rim-r") + 1                                       # 右の紐は arm_rim-r のすぐ後(左と対称)
+    mj["layers"][i_r:i_r] = [out_layers["arm_upper_lace-r"][0]]
     open(f"{DST}/model.json", "w").write(json.dumps(mj, ensure_ascii=False, indent=1) + "\n")
     # 親子・ばね(rig.json)
-    up = rig["layers"]["arm_upper-l"]
-    rig["layers"]["arm_upper_lace-l"] = {"role": "body", "cell": 8, "arm": dict(up["arm"]), "spring": "knitLace",
-                                        "_doc": "腕の編み上げの紐(F74)。上腕の袖(arm_upper-l)と同じ動き(arm.seg sleeve・rigid upper)= 腕に貼りついて動き、結び目から下の房だけ ばね knitLace で揺れる"}
+    for s, spn in (("l", "knitLace"), ("r", "knitLaceR")):
+        up = rig["layers"][f"arm_upper-{s}"]
+        rig["layers"][f"arm_upper_lace-{s}"] = {"role": "body", "cell": 8, "arm": dict(up["arm"]), "spring": spn,
+                                            "_doc": f"腕の編み上げの紐(F74{'' if s == 'l' else '。右は左の紐の左右反転'})。上腕の袖(arm_upper-{s})と同じ動き(arm.seg sleeve・rigid upper)= 腕に貼りついて動き、結び目から下の房だけ ばね {spn} で揺れる"}
     for k in range(1, 6):
         rig["layers"][f"knit_toggle{k}"] = {"role": "body", "spring": f"knitTog{k}",
                                            "_doc": "胸のトグル(F74)。胴(topwear)と同じ役 body = デフォーマ body の子(体の向き・傾き・呼吸について行く)。輪の上の端から下が ばねで小さく揺れる"}
@@ -266,13 +284,16 @@ def parts():
         ent, o, (X, Y) = out_layers[f"knit_toggle{k}"]
         sp[f"knitTog{k}"] = {"_doc": f"トグル {k}(F74)。輪の上の端 rootY から留め具の下の端 tipY へ、体を振ると小さく遅れて揺れる", "rootX": round(float(np.median(X)), 1),
                              "rootY": round(float(Y.min()), 1), "tipY": round(float(Y.max()), 1), **TOGGLE_SPRING}
-    ent, o, (X, Y) = out_layers["arm_upper_lace-l"]
-    # 結び目 = 紐の絵の下から 3 割の高さの辺り(房はその下)。紐の下の端 = 房の先
-    knot = float(Y.max() - 0.3 * (Y.max() - Y.min()))
-    near = np.abs(Y - knot) < 3
-    sp["knitLace"] = {"_doc": "腕の編み上げの紐の房(F74)。結び目 rootY から房の先 tipY へ、腕の動き(上腕の袖と同じ動き)と体の向きで遅れて揺れる", "rootX": round(float(np.median(X[near])), 1),
-                      "rootY": round(knot, 1), "tipY": round(float(Y.max()), 1), **LACE_SPRING}
-    rig["_knitPartsDoc"] = "ニットの小物(F74。tools/kf_knit.py parts が書く): arm_upper_lace-l = 腕の編み上げの紐(上腕の袖と同じ動き + ばね knitLace)・knit_toggle1〜5 = 胸のトグル(役 body = デフォーマ body の子 + ばね knitTog1〜5)。揺れの量は比べ動画で選ぶ(既定 = 中)"
+        sp[f"knitTog{k}"]["_doc"] += STRONG_DOC
+    for lname, spn, hz, side in (("arm_upper_lace-l", "knitLace", 1.6, ""), ("arm_upper_lace-r", "knitLaceR", 1.5, "右")):
+        ent, o, (X, Y) = out_layers[lname]
+        # 結び目 = 紐の絵の下から 3 割の高さの辺り(房はその下)。紐の下の端 = 房の先
+        knot = float(Y.max() - 0.3 * (Y.max() - Y.min()))
+        near = np.abs(Y - knot) < 3
+        sp[spn] = {"_doc": f"{side}腕の編み上げの紐の房(F74)。結び目 rootY から房の先 tipY へ、腕の動き(上腕の袖と同じ動き)と体の向きで遅れて揺れる"
+                           + ("(hz は左と少しずらす = 左右が同じ拍で揺れない)" if side else "") + STRONG_DOC, "rootX": round(float(np.median(X[near])), 1),
+                   "rootY": round(knot, 1), "tipY": round(float(Y.max()), 1), **LACE_SPRING, "hz": hz}
+    rig["_knitPartsDoc"] = "ニットの小物(F74。tools/kf_knit.py parts が書く): arm_upper_lace-l / -r = 腕の編み上げの紐(上腕の袖と同じ動き + ばね knitLace / knitLaceR。右は左の反転)・knit_toggle1〜5 = 胸のトグル(役 body = デフォーマ body の子 + ばね knitTog1〜5)。揺れは強(じゅん「強にして」)"
     open(f"{DST}/rig.json", "w").write(json.dumps(rig, ensure_ascii=False, indent=1) + "\n")
 
 
@@ -388,9 +409,11 @@ def mask():
         print(f"{name:22s} ニット {int((cut(kf) > 0.5).sum()):7d}")
     print("境目で割合を解いた画素", unmixed)
     # 紐の編み上げの層: 絵の全部が紐(G)
-    L = L9["arm_upper_lace-l"]; im = np.asarray(Image.open(f"{DST}/{L['file']}").convert("RGBA"), np.float32)
-    write("arm_upper_lace-l", np.zeros(im.shape[:2]), np.ones(im.shape[:2]), L, im.shape[:2])
-    str_px = im[..., :3][im[..., 3] > 200]
+    str_px = []
+    for ln in LACES:
+        L = L9[ln]; im = np.asarray(Image.open(f"{DST}/{L['file']}").convert("RGBA"), np.float32)
+        write(ln, np.zeros(im.shape[:2]), np.ones(im.shape[:2]), L, im.shape[:2])
+        if ln == "arm_upper_lace-l": str_px = im[..., :3][im[..., 3] > 200]          # 元の色は左の紐で測る(右は同じ絵の反転)
     hexc = lambda c: "#" + "".join(f"{int(round(v)):02x}" for v in c)
     sb = np.median(str_px, axis=0)
     rig = json.loads(open(f"{DST}/rig.json").read())
@@ -412,7 +435,6 @@ COLORS = [("#f4c8d0", "#ffffff"), ("#1f2a4a", "#7a4a26"), ("#222222", "#c81e1e")
 
 
 TOGGLES = [f"knit_toggle{k}" for k in range(1, 6)]
-LACE = "arm_upper_lace-l"
 ARMPOSES = [{f"arm{s}_shoulder": sh, f"arm{s}_elbow": el} for s in ("L", "R") for sh in (0, 45, 90, 150) for el in (0, 60, 120)]
 
 
@@ -423,7 +445,7 @@ def check():
     3 はみ出し: 17 姿で、ai9 の全身の影絵が ai6 からはみ出さないか(ai9 だけの画素)
     4 色替え: 既定(色を選ばない・元の色を選ぶ)は替えない絵と 1 画素も違わない / 色を替えると服と紐が変わる / インナー・トグル・肌・髪・顔は変わらない
     5 紐: string-r / string-l の層が隠れている
-    6 小物のずれ: 腕の編み上げの紐 = 上腕の袖(arm_upper-l)と同じ所の点の動きの差(17 姿 + 腕の 24 姿 + 手を振る・あくびの動きの中)。トグル = 胴(topwear)と同じ所の点の差(17 姿)
+    6 小物のずれ: 腕の編み上げの紐(左右)= 同じ側の上腕の袖(arm_upper-l / -r)と同じ所の点の動きの差(17 姿 + 腕の 24 姿 + 手を振る・あくびの動きの中)。トグル = 胴(topwear)と同じ所の点の差(17 姿)
     7 小物のはみ出し: 下ろした姿(と 17 姿)で、紐が袖の外へ・トグルが胴の外へ出る画素
     8 色を替えた時の明るい縁(F75): 暗い色に替えた時、ニットと黒いインナー・肌の境目に元の生成りが残った画素(rim_px)"""
     import asyncio
@@ -444,7 +466,7 @@ def check():
         ys, xs = np.nonzero(im > 200); sx, sy = L["w"] / im.shape[1], L["h"] / im.shape[0]
         idx = np.linspace(0, len(ys) - 1, n).astype(int)
         return [[L["x"] + xs[i] * sx, L["y"] + ys[i] * sy] for i in idx]
-    lace_pts = grid(LACE, 8)
+    lace_pts = {ln: grid(ln, 8) for ln in LACES}
     tog_pts = {t: grid(t, 3) for t in TOGGLES}
     async def run(model):
         os.environ["AI_RIG_MODEL"] = model
@@ -458,7 +480,7 @@ def check():
             if model == "ai9":
                 base = rc(None, None)
                 out["def"] = await shot(pg, k, None, None, base)
-                out["clothrgba"] = await shot(pg, k, cloth_layers(layers6()) + [LACE], None, base)
+                out["clothrgba"] = await shot(pg, k, cloth_layers(layers6()) + LACES, None, base)
                 out["clothshot"] = out["clothrgba"][..., 3] > 0
                 out["keepshot"] = (await shot(pg, k, TOGGLES, None, base))[..., 3] > 0
                 out["same"] = await shot(pg, k, None, None, "const G=p.rig.recolor.groups;p.setRecolor('knit',G.knit.base);p.setRecolor('string',G.string.base);")
@@ -470,9 +492,10 @@ def check():
                 # 6 小物のずれ(止めた姿)
                 d_lace, d_tog = [], []
                 for P in POSES + ARMPOSES:
-                    a = await pg.points(k, [[LACE, x, y] for x, y in lace_pts], P)
-                    b = await pg.points(k, [["arm_upper-l", x, y] for x, y in lace_pts], P)
-                    d_lace.append((P, max(float(np.hypot(p[0] - q[0], p[1] - q[1])) for p, q in zip(a, b))))
+                    for ln in LACES:
+                        a = await pg.points(k, [[ln, x, y] for x, y in lace_pts[ln]], P)
+                        b = await pg.points(k, [["arm_upper-" + ln[-1], x, y] for x, y in lace_pts[ln]], P)
+                        d_lace.append(({**P, "紐": ln[-1]}, max(float(np.hypot(p[0] - q[0], p[1] - q[1])) for p, q in zip(a, b))))
                 for P in POSES:
                     w = 0
                     for t, pts in tog_pts.items():
@@ -484,20 +507,26 @@ def check():
                 # 動きの中(手を振る・あくび 左手・あくび 右手): 1/30 秒ずつ進めて、今の値で紐と上腕の袖の点を比べる(揺れの分は入れない)
                 mv = []
                 for label, start in (("手を振る", "p.gesture('wave')"), ("あくび 左手", "p.playAct('yawn','l')"), ("あくび 右手", "p.playAct('yawn','r')"), ("拍手", "p.gesture('clap')")):
+                  for ln in LACES:
+                    sd = ln[-1]; S_ = sd.upper()
                     await pg.pose(k, {})
-                    js = (f"(()=>{{const p=window.__kfq[{json.dumps(k)}];p.auto=true;{start};let w=0,arm=0;const P={json.dumps(lace_pts)};"
-                          "for(let i=0;i<150;i++){p.update(1/30);const V=p.values;arm=Math.max(arm,Math.abs(V.armL_shoulder||0),Math.abs(V.armL_elbow||0));"
-                          f"for(const [x,y] of P){{const a=p.pointAt({json.dumps(LACE)},x,y),b=p.pointAt('arm_upper-l',x,y);w=Math.max(w,Math.hypot(a[0]-b[0],a[1]-b[1]))}}}}p.auto=false;return [w,arm]}})()")
-                    mv.append((label, *(await pg.ev(js))))
+                    js = (f"(()=>{{const p=window.__kfq[{json.dumps(k)}];p.auto=true;{start};let w=0,arm=0;const P={json.dumps(lace_pts[ln])};"
+                          f"for(let i=0;i<150;i++){{p.update(1/30);const V=p.values;arm=Math.max(arm,Math.abs(V.arm{S_}_shoulder||0),Math.abs(V.arm{S_}_elbow||0));"
+                          f"for(const [x,y] of P){{const a=p.pointAt({json.dumps(ln)},x,y),b=p.pointAt('arm_upper-{sd}',x,y);w=Math.max(w,Math.hypot(a[0]-b[0],a[1]-b[1]))}}}}p.auto=false;return [w,arm]}})()")
+                    mv.append((f"{label} {'左' if sd == 'l' else '右'}の紐", *(await pg.ev(js))))
                 out["mv"] = mv
                 # 7 小物のはみ出し
                 ex = []
                 for P in POSES:
-                    lm = (await shot(pg, k, [LACE], P))[..., 3] > 127
-                    am = ndi.binary_dilation((await shot(pg, k, ["arm_upper-l", "arm_fore-l", "arm_elbowcap-l", "arm_elbowsoft-l"], P))[..., 3] > 127, iterations=2)
+                    lx = 0
+                    for ln in LACES:
+                        sd = ln[-1]
+                        lm = (await shot(pg, k, [ln], P))[..., 3] > 127
+                        am = ndi.binary_dilation((await shot(pg, k, [f"arm_upper-{sd}", f"arm_fore-{sd}", f"arm_elbowcap-{sd}", f"arm_elbowsoft-{sd}"], P))[..., 3] > 127, iterations=2)
+                        lx = max(lx, int((lm & ~am).sum()))
                     tm = (await shot(pg, k, TOGGLES, P))[..., 3] > 127
                     bm = ndi.binary_dilation((await shot(pg, k, ["topwear"], P))[..., 3] > 127, iterations=2)
-                    ex.append((P, int((lm & ~am).sum()), int((tm & ~bm).sum())))
+                    ex.append((P, lx, int((tm & ~bm).sum())))
                 out["ex"] = ex
         return out
     o9 = asyncio.run(run("ai9")); o6 = asyncio.run(run("ai6"))
@@ -527,7 +556,7 @@ def check():
     tw = canvas(m9, "topwear", DST)
     inner = (classify(tw, inner_blob=True) < 0.01) & (tw[..., 3] > 127) & ~is_skin(tw[..., :3])
     keep = o9["keepshot"] | inner | is_skin(dfl[..., :3])
-    lace_m = canvas(m9, LACE, DST)[..., 3] > 127
+    lace_m = (canvas(m9, LACES[0], DST)[..., 3] > 127) | (canvas(m9, LACES[1], DST)[..., 3] > 127)
     vis_keep = ndi.binary_erosion(keep, iterations=2) & (dfl[..., 3] > 250) & ~ndi.binary_dilation(lace_m, iterations=2)
     outside = ~ndi.binary_dilation(o9["clothshot"], iterations=2) & (dfl[..., 3] > 0)          # 服と紐の層が描かれる所の外(髪・顔・手・首)
     print(f"4 色替え: 既定 と 元の色を選んだ時 の差 {n_same} 画素(合格 0)")
@@ -546,9 +575,9 @@ def check():
     print(f"5 紐の層 string-r / string-l の見える: {o9['hidden']}(合格 両方 False){'' if ok else ' ← 外れ'}")
     # 6 小物のずれ
     wl = max(o9["d_lace"], key=lambda t: t[1]); wt = max(o9["d_tog"], key=lambda t: t[1]); wm = max(o9["mv"], key=lambda t: t[1])
-    ok = wl[1] <= 0.5 and wt[1] <= 0.5 and wm[1] <= 0.5 and all(m[2] > 20 for m in o9["mv"][1:2]); bad += not ok
-    print(f"6 小物のずれ: 紐 − 上腕の袖 {len(o9['d_lace'])} 姿で最大 {wl[1]:.2f}px({json.dumps(wl[0])})・トグル − 胴 {len(o9['d_tog'])} 姿で最大 {wt[1]:.2f}px・"
-          f"動きの中 {'・'.join(f'{m[0]} {m[1]:.2f}px(左腕の角度 最大 {m[2]:.0f}°)' for m in o9['mv'])}(合格 0.5px まで){'' if ok else ' ← 外れ'}")
+    ok = wl[1] <= 0.5 and wt[1] <= 0.5 and wm[1] <= 0.5 and all(m[2] > 20 for m in o9["mv"] if m[0].startswith("あくび 左手 左") or m[0].startswith("あくび 右手 右")); bad += not ok
+    print(f"6 小物のずれ: 紐 − 上腕の袖(左右){len(o9['d_lace'])} 通りで最大 {wl[1]:.2f}px({json.dumps(wl[0])})・トグル − 胴 {len(o9['d_tog'])} 姿で最大 {wt[1]:.2f}px・"
+          f"動きの中 {'・'.join(f'{m[0]} {m[1]:.2f}px(その側の腕の角度 最大 {m[2]:.0f}°)' for m in o9['mv'])}(合格 0.5px まで){'' if ok else ' ← 外れ'}")
     # 7 小物のはみ出し
     el = max(o9["ex"], key=lambda t: t[1]); et = max(o9["ex"], key=lambda t: t[2])
     ok = el[1] <= 30 and et[2] <= 10; bad += not ok
@@ -607,7 +636,7 @@ def rim(rev=None, out_json=None):
     import asyncio
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import kf_cdp
-    names = cloth_layers(layers6()) + [LACE]
+    names = cloth_layers(layers6()) + LACES
     async def go():
         rows = []
         async with kf_cdp.Page() as pg:

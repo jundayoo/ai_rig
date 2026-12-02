@@ -198,6 +198,16 @@
    "opacity": 1.0
   },
   {
+   "name": "arm_upper_lace-r",
+   "file": "layers/arm_upper_lace-r.png",
+   "x": 205,
+   "y": 568,
+   "w": 93,
+   "h": 254,
+   "visible": true,
+   "opacity": 1.0
+  },
+  {
    "name": "arm_fore-l",
    "file": "layers/arm_fore_l.png",
    "x": 644,
