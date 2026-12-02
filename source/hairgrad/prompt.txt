@@ -1,0 +1,12 @@
+Create a SET of 4 images using ONLY your built-in image_gen tool, one image_gen call per image, in this order. Attached: ai6_front.png = an anime girl with long light-blonde hair, a braid and a black/cyan ribbon, black hoodie.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+For EVERY image: edit the attached image. Only change the HAIR COLOR PATTERN by adding brown streaks (hair "mesh" highlights, a warm chocolate / caramel brown, clearly visible against the blonde). KEEP EXACTLY: same canvas size (square), same pose, same face, same eyes, same hair SHAPE and outline, same braid, same ribbon, same hoodie, same position and size of everything, same anime cel-shading style. Background plain white. No text, no watermark.
+
+IMAGE 1: a few thin brown streaks spread through the bangs and the long side locks (classic "mesh").
+IMAGE 2: inner color: the underside / inner layer of the long hair is brown, the outer top layer stays blonde; bangs stay blonde.
+IMAGE 3: face-framing: the two long front side locks next to the face are brown from top to tips; the rest stays blonde.
+IMAGE 4: tips: the hair ends gradually turn brown (gradient from blonde to brown over the lower third of the long hair); bangs stay blonde.
+
+When finished, print done.
