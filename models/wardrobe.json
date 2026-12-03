@@ -1,0 +1,25 @@
+{
+ "_doc": "髪型と服を別々に選ぶ(台帳 F75。runtime/wardrobe.js・index.html)。models = 今あるモデルの服と髪の組。clothes / hair = ボタンの名前と、組み合わせる時に使うモデル(clothes.model = 服のモデル C、hair.model = 髪を持って来るモデル H)。選んだ組がそのまま今あるモデルなら、そのモデルを開く(?hair を付けない = 今までと 1 画素も同じ)。無い組だけ index.html?model=<C>&hair=<H> で開く。hairLayers = 髪の側の層(絵・描く順・設定を H から持って来る)。顔の絵 face も髪の側(ほくろ F69 は毛先カールの系統の顔)",
+ "hairLayers": ["back hair", "hair top", "front hair", "front long-l", "front long-r", "braid", "ribbon", "face"],
+ "clothes": {
+  "hoodie": {"label": "パーカー", "model": "ai6"},
+  "tee": {"label": "T シャツ", "model": "ai4t"},
+  "santa": {"label": "サンタ", "model": "ai7"},
+  "knit": {"label": "ニット", "model": "ai9"}
+ },
+ "hair": {
+  "straight": {"label": "ストレート", "model": "ai4"},
+  "wave": {"label": "ウェーブ", "model": "ai5"},
+  "curl": {"label": "毛先カール", "model": "ai6"},
+  "grad": {"label": "毛先グラデ", "model": "ai8"}
+ },
+ "models": {
+  "ai4": ["hoodie", "straight"],
+  "ai4t": ["tee", "straight"],
+  "ai5": ["hoodie", "wave"],
+  "ai6": ["hoodie", "curl"],
+  "ai7": ["santa", "curl"],
+  "ai8": ["hoodie", "grad"],
+  "ai9": ["knit", "curl"]
+ }
+}

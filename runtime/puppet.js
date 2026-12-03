@@ -9,6 +9,8 @@ import { frameMix, frameQuad, fillQuad, shapeName } from './hand3d.js';
 import { Human } from './human.js';
 import { lin3, kfTable, kfEval, buildTree, syncTree, treePoint, warpAt, breathForm } from './deformers.js';
 import { ROPE_DEFAULTS, makeRope, resetRope, stepRope, ropeDepth } from './rope.js';
+import { mixHair } from './wardrobe.js';
+export { mixHair };
 
 const EYE_MAX = 1.5;
 export const PARAMS = {
@@ -313,9 +315,28 @@ export async function loadRecolor(base, rig) {
   return Object.fromEntries(names.map((n, i) => [n, imgs[i]]));
 }
 
+// 髪を別のモデルから持って来る(F75。runtime/wardrobe.js)。hairBase = 髪のモデルのフォルダ("models/ai5/")。C = 服のモデル(読んだ後の model・rig)。
+// 髪の層の絵は C のフォルダから見た "../<髪のモデル>/layers/…" で読む。返す物は mixHair と同じ { model, rig, cut }
+export async function loadHair(base, hairBase, model, rig, get = (u) => fetch(u).then((r) => r.json())) {
+  const [hm, hr, wd] = await Promise.all([get(hairBase + 'model.json'), get(hairBase + 'rig.json'), get(base + '../wardrobe.json')]);
+  if (typeof hr.cubism === 'string') hr.cubism = await get(hairBase + hr.cubism);
+  return mixHair({ model, rig }, { model: hm, rig: hr }, wd.hairLayers, '../' + hairBase.split('/').filter(Boolean).pop() + '/');
+}
+
+// 持って来た髪の層の絵を、服のモデルの印の絵で削る(rig.json の hairSwap.cut。サンタ帽の下の後ろ髪)。絵の代わりにキャンバスを返す
+export function cutLayer(img, L, mask, cut) {
+  const cv = document.createElement('canvas');
+  cv.width = img.width; cv.height = img.height;
+  const g = cv.getContext('2d'), sx = img.width / L.w, sy = img.height / L.h;
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = 'destination-out';
+  g.drawImage(mask, (cut.x - L.x) * sx, (cut.y - L.y) * sy, mask.width * sx, mask.height * sy);
+  return cv;
+}
+
 export async function loadPuppet(canvas, opts = {}) {
   const base = opts.modelBase || 'models/ai/';
-  const [model, rig] = await Promise.all([
+  let [model, rig] = await Promise.all([
     fetch(base + 'model.json').then((r) => r.json()),
     fetch(base + 'rig.json').then((r) => r.json()),
   ]);
@@ -323,7 +344,11 @@ export async function loadPuppet(canvas, opts = {}) {
   if (typeof rig.cubism === 'string') rig.cubism = await fetch(base + rig.cubism).then((r) => r.json());
   // 体のデフォーマ(rig.json の "bodyWarp": "body.json"。道具 tools/kf_body.py が書く)
   if (typeof rig.bodyWarp === 'string') rig.bodyWarp = await fetch(base + rig.bodyWarp).then((r) => r.json());
+  // 髪を別のモデルから(opts.hairBase。無い時・自分と同じ時は今までどおり)
+  let cut = null;
+  if (opts.hairBase && opts.hairBase !== base) ({ model, rig, cut } = await loadHair(base, opts.hairBase, model, rig));
   const images = await Promise.all(model.layers.map((l) => loadImage(base + l.file)));
+  if (cut) { const i = model.layers.findIndex((l) => l.name === cut.layer); images[i] = cutLayer(images[i], model.layers[i], await loadImage(base + cut.mask), cut); }
   const hand3d = await loadHand3d(base, rig);
   if (hand3d) opts = { ...opts, hand3d };
   const recolor = await loadRecolor(base, rig);

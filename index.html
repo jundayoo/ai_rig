@@ -21,6 +21,7 @@
   input[type=range] { width: 100%; }
   .group { margin: 10px 0; padding-top: 8px; border-top: 1px solid #0001; }
   .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  #costumes { flex-direction: column; }
   button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid #0002; background: #fff; cursor: pointer; }
   button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
   .swatch { width: 26px; height: 22px; padding: 0; }
@@ -76,12 +77,17 @@ const setBg = (c) => { document.body.style.background = c; };
 if (!transparent) setBg(bgParam ? (BGS[bgParam] || bgParam) : BGS.gray);
 
 const canvas = document.getElementById('c');
-const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + (q.get('model') || 'ai4') + '/' });
+// 髪型と服を別々に(F75。models/wardrobe.json・runtime/wardrobe.js)。?hair=<髪のモデル> = 髪だけそのモデルから。無い時・自分と同じ髪の時は今までどおり
+const WARD = await fetch('models/wardrobe.json').then((r) => r.json()).catch(() => null);
+const curModel = q.get('model') || 'ai4';
+const hairOf = (m) => WARD && WARD.models[m] ? WARD.models[m][1] : null;
+const hairModel = q.get('hair') && q.get('hair') !== curModel && !(hairOf(q.get('hair')) && hairOf(q.get('hair')) === hairOf(curModel)) ? q.get('hair') : null;
+const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + curModel + '/', hairBase: hairModel ? 'models/' + hairModel + '/' : null });
 // 人間らしい通常モード(F57。rig.json の auto.human)。今はキャラの設定に入っている。?human=1 は入っていないキャラでも入れて見る・?human=0 は切って見る
 if (q.get('human') === '1') { puppet.rig.auto.human = { ...(puppet.rig.auto.human || {}), on: true }; puppet._hum = null; }
 if (q.get('human') === '0') { delete puppet.rig.auto.human; puppet._hum = null; }      // ?human=0 = 前の動き(ゆらゆら)で見る
 puppet.auto = q.get('auto') !== '0';
-if (!bare) mountPhysicsPanel(puppet, document.getElementById('physics'), q.get('model') || 'ai4');
+if (!bare) mountPhysicsPanel(puppet, document.getElementById('physics'), hairModel ? '' : curModel);      // 髪を持って来た組では保存しない(髪のばねが服のモデルの rig.json に入るので)
 
 // ?set=angleX:0.8,mouthOpen:0 は最初から手動で固定(物理も最初からその値で進む)
 if (q.get('set')) for (const kv of q.get('set').split(',')) {
@@ -197,17 +203,32 @@ const exprBtns = exprNames.map((n, i) => {
   exprBox.appendChild(b);
   return b;
 });
-// 衣装の切り替え(同じキャラの服違いのモデルへ、ページを開き直す)。じゅん「Tシャツに着替えるのはどこ？」(2026-11-21)
-const COSTUMES = [['ai4', 'パーカー'], ['ai4t', 'T シャツ'], ['ai5', 'ウェーブ髪'], ['ai6', '毛先カール'], ['ai7', 'サンタ'], ['ai8', '毛先グラデ'], ['ai9', 'ニット']];
+// 服と髪の切り替え(ページを開き直す)。じゅん「Tシャツに着替えるのはどこ？」(2026-11-21)→「なんでもいいが髪の毛と服をわけてくれ」(2026-12-03・F75)
+// 選んだ組が今あるモデルならそのモデル(?hair なし)、無い組は 服のモデル + ?hair=髪のモデル(models/wardrobe.json)
 {
-  const cur = q.get('model') || 'ai4', box = document.getElementById('costumes');
-  if (!COSTUMES.some(([m]) => m === cur)) box.remove();
-  else for (const [m, label] of COSTUMES) {
-    const b = document.createElement('button');
-    b.textContent = '衣装: ' + label;
-    b.classList.toggle('on', m === cur);
-    b.onclick = () => { if (m === cur) return; const u = new URL(location.href); u.searchParams.set('model', m); location.href = u; };
-    box.appendChild(b);
+  const box = document.getElementById('costumes');
+  const own = WARD && WARD.models[curModel];
+  if (!own) box.remove();
+  else {
+    const now = [own[0], hairModel ? hairOf(hairModel) : own[1]];
+    const go = (c, h) => {
+      const u = new URL(location.href), hit = Object.entries(WARD.models).find(([, p]) => p[0] === c && p[1] === h);
+      u.searchParams.set('model', hit ? hit[0] : WARD.clothes[c].model);
+      if (hit) u.searchParams.delete('hair'); else u.searchParams.set('hair', WARD.hair[h].model);
+      if (u.href !== location.href) location.href = u;
+    };
+    for (const [kind, list, at] of [['服', WARD.clothes, 0], ['髪', WARD.hair, 1]]) {
+      const row = document.createElement('div');
+      row.className = 'btns'; row.id = at ? 'hairs' : 'clothes';
+      for (const [k, v] of Object.entries(list)) {
+        const b = document.createElement('button');
+        b.textContent = kind + ': ' + v.label; b.dataset.k = k;
+        b.classList.toggle('on', k === now[at]);
+        b.onclick = () => (at ? go(now[0], k) : go(k, now[1]));
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    }
   }
 }
 // 色替えのカラーピッカー(rig.json に recolor があるモデルだけ。ニットの色・紐の色)。既定は元の絵の色 = 1 画素も変わらない。「元の色」で戻す
