@@ -2475,7 +2475,8 @@
    ],
    "fix": "runtime/wardrobe.js(mixHair)・puppet.js(loadPuppet の hairBase・loadHair・cutLayer)・models/wardrobe.json(服 4 × 髪 4 の表)・index.html(服と髪の 2 列のボタン。無い組は ?model=<服>&hair=<髪>)・ai7 の rig.json hairSwap(リボンを持って来ない・帽子の下の後ろ髪を削る印 layers/hair_cut.png = kf_santa.py hairmask)・kf_cdp.py(AI_RIG_HAIR・puppet の model / hair)。崩れは直していない: T シャツ + ウェーブ / カール / グラデの首元(ストレートの束に隠れていた服の縁のギザギザと赤茶の点々 59〜80px)・サンタ + ストレートの帽子の右の垂れの下の抜け(正面 322px・首 右 650px)・サンタ + ウェーブ(121px)。引き継ぎ docs/handover/2026-12-03_hairsplit.md",
    "note": "",
-   "status": ""
+   "status": "",
+   "jun_ok": "ええやん(服 4 × 髪 4 の組み合わせの絵と 8793 を見て。2026-12-03)"
   }
  ],
  "_bulkDoc": "jun_ok_bulk = じゅんが、確認待ちの一覧を見て、まとめて言った OK(1 つずつ見ての合格 jun_ok とは分けて書く。まとめての OK を、後から「個別に合格した」と読み替えない)",
