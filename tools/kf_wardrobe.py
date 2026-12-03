@@ -1,15 +1,15 @@
 """髪型と服を別々に選ぶ(台帳 F75。runtime/wardrobe.js・models/wardrobe.json)の点検。
 
   R tools/kf_wardrobe.py same                  # 今あるモデルを「服のモデル + 別のモデルの髪」で作り直して、元のモデルと画素が同じか(9 姿)
-  R tools/kf_wardrobe.py combos                # 全部の組(服 4 × 髪 4 のうち、今あるモデルに無い 9 組)の、組み合わせの中身(層・描く順・設定)と、すき間・はみ出しの px
-  R tools/kf_wardrobe.py shots --out <場所>     # 服 4 × 髪 4 の一覧の絵(姿ごとに 1 枚)と、首まわりの 4 倍(緑の地)
+  R tools/kf_wardrobe.py combos                # 全部の組(服 4 × 髪 5 のうち、今あるモデルに無い 12 組)の、組み合わせの中身(層・描く順・設定)と、すき間・はみ出しの px
+  R tools/kf_wardrobe.py shots --out <場所>     # 服 4 × 髪 5 の一覧の絵(姿ごとに 1 枚)と、首まわりの 4 倍(緑の地)
   R tools/kf_wardrobe.py check                 # same + combos(健診 kf_health.py が呼ぶ)
   R tools/kf_wardrobe.py selftest              # runtime/wardrobe.js をわざと壊して(4 通り)、check が外れを出すか
 
 R = uv run -q --with websockets --with pillow --with numpy python(kf_cdp と同じ Chrome・サーバーを使う)
 
 same の組: 髪だけ違う 2 つのモデル(服の絵と設定が同じ)の片方の服に、もう片方の髪を付ける = もう片方そのもの、になるはず。
-  ai8 + ai6 の髪 = ai6・ai6 + ai8 の髪 = ai8・ai5 + ai4 の髪 = ai4・ai4 + ai5 の髪 = ai5・ai9 + ai6 の髪 = ai9・ai7 + ai6 の髪 = ai7(サンタの鈴はリボンを持って来ない・帽子の下を削る)
+  ai8 + ai6 の髪 = ai6・ai6 + ai8 の髪 = ai8・ai5 + ai4 の髪 = ai4・ai4 + ai5 の髪 = ai5・ai9 + ai6 の髪 = ai9・ai7 + ai6 の髪 = ai7・ai10 + ai5 の髪 = ai5・ai5 + ai10 の髪 = ai10(サンタの鈴はリボンを持って来ない・帽子の下を削る)
   外れ = 1 姿でも、不透明度をかけた色で 4 階調より大きい差の画素がある(帽子の下を削る絵はキャンバスで作るので、ほぼ透明な所の色の丸めが違う)
 combos の中身の点検(ブラウザの組み合わせの結果を、この道具が models/ のファイルから別に組んだ答えと比べる):
   髪の層 = 髪のモデルの髪の層(服の drop を除く)・髪でない層 = 服のモデルの層を同じ順・後ろ髪は服(topwear)より先に描く・髪の層の並びは髪のモデルと同じ・
@@ -31,7 +31,7 @@ W = json.loads((ROOT / "models/wardrobe.json").read_text())
 HAIR = W["hairLayers"]
 POSES = [("正面", {}), ("首 右", {"angleX": 1}), ("首 左", {"angleX": -1}), ("首 上", {"angleY": 1}), ("首 下", {"angleY": -1}),
          ("かしげ", {"angleZ": 1}), ("体 右", {"bodyX": 1}), ("体 左", {"bodyX": -1}), ("首と体 右", {"angleX": 1, "bodyX": 1})]
-SAME = [("ai8", "ai6", "ai6"), ("ai6", "ai8", "ai8"), ("ai5", "ai4", "ai4"), ("ai4", "ai5", "ai5"), ("ai9", "ai6", "ai9"), ("ai7", "ai6", "ai7")]
+SAME = [("ai8", "ai6", "ai6"), ("ai6", "ai8", "ai8"), ("ai5", "ai4", "ai4"), ("ai4", "ai5", "ai5"), ("ai9", "ai6", "ai9"), ("ai7", "ai6", "ai7"), ("ai10", "ai5", "ai5"), ("ai5", "ai10", "ai10")]
 TOL = 4          # same: 階調(GPU の丸めで、まれに 1 画素が 3 階調ずれる)
 LIMIT = 150      # combos: すき間・はみ出しの px(1 姿。今は最大 72 = T シャツの体の格子に付いた後ろ髪)
 CUTMAX = 20      # combos: 帽子の下を削る所(印の不透明 > 0.5)に残る後ろ髪の px(正面)
@@ -196,7 +196,7 @@ async def one_combo(pg, log, c, h, C, H):
 
 
 async def all_shots(out):
-    """一覧の絵: 服 4 × 髪 4(今あるモデルの組はそのモデル)の、姿ごとの 1 枚と、首まわりの 4 倍"""
+    """一覧の絵: 服 4 × 髪 5(今あるモデルの組はそのモデル)の、姿ごとの 1 枚と、首まわりの 4 倍"""
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
     have = {tuple(v): k for k, v in W["models"].items()}
     cl, hl = list(W["clothes"]), list(W["hair"])

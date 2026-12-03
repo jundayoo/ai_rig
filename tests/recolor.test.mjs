@@ -23,8 +23,8 @@ test('ai9 の印の絵: 宣言した層が全部あり、印の絵は層の絵�
   }
 });
 
-test('色替えの無いモデル(ai4〜ai8)は recolor を持たない', () => {
-  for (const m of ['ai4', 'ai4t', 'ai5', 'ai6', 'ai7', 'ai8']) assert.equal(J(`models/${m}/rig.json`).recolor, undefined, m);
+test('色替えの無いモデル(ai4〜ai8・ai10)は recolor を持たない', () => {
+  for (const m of ['ai4', 'ai4t', 'ai5', 'ai6', 'ai7', 'ai8', 'ai10']) assert.equal(J(`models/${m}/rig.json`).recolor, undefined, m);
 });
 
 test('既定(色を選ばない)・印が 0 の所は、色が変わらない', () => {

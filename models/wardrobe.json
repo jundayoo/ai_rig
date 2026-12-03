@@ -11,7 +11,8 @@
   "straight": {"label": "ストレート", "model": "ai4"},
   "wave": {"label": "ウェーブ", "model": "ai5"},
   "curl": {"label": "毛先カール", "model": "ai6"},
-  "grad": {"label": "毛先グラデ", "model": "ai8"}
+  "grad": {"label": "毛先グラデ", "model": "ai8"},
+  "wavegrad": {"label": "ウェーブ + グラデ", "model": "ai10"}
  },
  "models": {
   "ai4": ["hoodie", "straight"],
@@ -20,6 +21,7 @@
   "ai6": ["hoodie", "curl"],
   "ai7": ["santa", "curl"],
   "ai8": ["hoodie", "grad"],
-  "ai9": ["knit", "curl"]
+  "ai9": ["knit", "curl"],
+  "ai10": ["hoodie", "wavegrad"]
  }
 }

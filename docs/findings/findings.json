@@ -2484,12 +2484,33 @@
    "area": "髪: ウェーブ髪に毛先のグラデ(新しい髪型)",
    "jun": "カールのグラデつくって(選択肢で「ウェーブ髪 + グラデ」を選んだ。2026-12-03)",
    "pose": "",
-   "cause": "",
-   "cause_measured": "",
+   "cause": "新しい髪型の頼み(崩れではない)。ウェーブ(ai5)には毛先の色替えが無かった。ai5 でも高さ 431 より下の髪は back hair・front long-l・front long-r の 3 層だけで、どれも絵の下の端より下まで届く(ai6 と同じ)ので、ai8 と同じ高さ・同じ色で替えれば同じ乗り方になる",
+   "cause_measured": "金髪の平均の明るさ ai5 と ai6 の差 1.5 以内(高さ 330〜960 の 5 段)。層の下の端: ai5 979/1039/983・ai6 1015/949/920。前髪 431・三つ編み 282 まで",
    "rule": "",
-   "check": "",
-   "evidence": [],
-   "fix": "",
+   "check": "python3 tools/kf_haircolor.py compare <ai8 の正面> <ai10 の正面> <ai6 の正面> <ai5 の正面>(高さごとの髪の色の差 12 まで。今 6.8)・kf_wardrobe.py check(same に ai10+ai5=ai5・ai5+ai10=ai10)・kf_health.py 外れ 0・kf_pixdiff.py main ai4〜ai9 違う姿 0",
+   "evidence": [
+    {
+     "file": "docs/qa/wavegrad/combos_front.png",
+     "what": "服 4 × 髪 5 の正面(右の列がウェーブ + グラデ)"
+    },
+    {
+     "file": "docs/qa/wavegrad/ai8_vs_ai10_front.png",
+     "what": "ai8 と ai10 の正面"
+    },
+    {
+     "file": "docs/qa/wavegrad/ai8_vs_ai10_tips_x2.png",
+     "what": "毛先の 2 倍(左 ai8・右 ai10)"
+    },
+    {
+     "file": "docs/qa/wavegrad/ai8_vs_ai10_poses.png",
+     "what": "首振り・体の向き 8 姿と揺れの途中 6 コマ(上 ai8・下 ai10)"
+    },
+    {
+     "file": "docs/qa/wavegrad/ai8_vs_ai10_motion.mp4",
+     "what": "ai8 と ai10 の動き 6 秒"
+    }
+   ],
+   "fix": "ai10 = ai5 の写しに、髪の 3 層(back hair・front long-l/r)の毛先だけ ai8 と同じ茶色のグラデを焼いた(tools/kf_haircolor.py の CFGS[wave]。数字は ai8 の CFG のまま、ai8 は 1 バイトも変わらない)。前髪・頭頂・三つ編み・リボンは金のまま。models/wardrobe.json の髪に「ウェーブ + グラデ」(ai10)・モデルの組に ai10 = パーカー × それ",
    "note": "",
    "status": ""
   }

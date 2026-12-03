@@ -3,6 +3,8 @@
 
   python3 tools/kf_haircolor.py apply   # 元のモデル(src)の髪の層を読んで、色替えした層を dst に書く
   python3 tools/kf_haircolor.py check   # 生成の見本と、色替え後の正面の色を高さごとに並べる(要: numpy・pillow)
+  python3 tools/kf_haircolor.py apply wave                       # ウェーブ + グラデ(F76): ai5 の髪の層から ai10 の層を書く
+  python3 tools/kf_haircolor.py compare <ai8 の正面> <ai10 の正面> <ai6 の正面> <ai5 の正面>   # ai8 と ai10 の髪の色を高さごとに比べる(差の最大 12 まで)
 
 色の決め方: 画素の明るさ ÷ 元の金髪の基準の明るさ = 陰の濃さ。茶色の基準 × 陰の濃さ で茶色にする(陰・線・照りは残る)。
 高さ(絵の全体の座標。休みの姿)で y0 → y1 の間を smoothstep で混ぜる(赤・緑・青ごとに区間を変える)。層の絵に焼くので、髪が揺れても毛先について行く。
@@ -21,6 +23,10 @@ CFG = {
     "blonde": [248, 204, 160],            # 元の金髪の平均(案 D と同じ所)
     "brown": [137, 69, 43],               # 案 D の毛先の平均
 }
+# ウェーブ + グラデ(ai10、F76)。ai8 と同じ色の乗り方にするため、色と高さは CFG のまま。
+# ai5 でも高さ 431 より下の髪は全部この 3 層(前髪は 431・三つ編みは 282 まで)で、どの層も絵の下の端(960)より下まで届く(ai6 と同じ)。
+# ai5 の金髪の平均は ai6 と明るさの差 1.5 以内(高さ 330〜960 の 5 段)なので、金髪の基準も同じ
+CFGS = {"ai8": CFG, "wave": {**CFG, "src": "ai5", "dst": "ai10"}}
 
 
 def lum(c):
@@ -87,10 +93,44 @@ def check(front_path, cfg=CFG):
     return worst
 
 
+def hairmask(front_src, cfg):
+    """元のモデル(色替え前)の正面で、色替えする層が見えている金髪の所"""
+    o = np.asarray(Image.open(front_src).convert("RGB")).astype(float)
+    model = json.load(open(ROOT / "models" / cfg["src"] / "model.json"))
+    A = np.zeros((960, 960))
+    for l in model["layers"]:
+        if l["name"] in cfg["layers"]:
+            al = np.asarray(Image.open(ROOT / "models" / cfg["src"] / l["file"]))[..., 3]
+            y1, x1 = min(960, l["y"] + al.shape[0]), min(960, l["x"] + al.shape[1])
+            A[l["y"]:y1, l["x"]:x1] = np.maximum(A[l["y"]:y1, l["x"]:x1], al[:y1 - l["y"], :x1 - l["x"]])
+    return (A > 200) & (o[..., 0] > 200) & (o[..., 2] < 190) & (o[..., 0] - o[..., 2] > 40)
+
+
+def compare(f8, f10, f6, f5):
+    """ai8(毛先グラデ)と ai10(ウェーブ + グラデ)の正面の髪の色を、高さごとに並べる。髪の所は色替え前の正面(ai6・ai5)で決める"""
+    a = np.asarray(Image.open(f8).convert("RGB")).astype(float)
+    b = np.asarray(Image.open(f10).convert("RGB")).astype(float)
+    ma, mb = hairmask(f6, CFGS["ai8"]), hairmask(f5, CFGS["wave"])
+    worst = 0
+    print("高さ  ai8(毛先グラデ)     ai10(ウェーブ+グラデ)  差")
+    for y in range(300, 960, 30):
+        m1, m2 = ma[y:y + 30], mb[y:y + 30]
+        if m1.sum() < 50 or m2.sum() < 50:
+            continue
+        aa, bb = a[y:y + 30][m1].mean(0), b[y:y + 30][m2].mean(0)
+        e = float(np.abs(aa - bb).max())
+        worst = max(worst, e)
+        print(f"{y:4d}  {aa.round().astype(int)}  {bb.round().astype(int)}  {e:5.1f}")
+    print(f"差の最大 {worst:.1f}(基準 12 まで)")
+    return worst
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "apply":
-        apply()
+        apply(CFGS[sys.argv[2]] if len(sys.argv) > 2 else CFG)
+    elif cmd == "compare":
+        sys.exit(0 if compare(*sys.argv[2:6]) <= 12 else 1)
     elif cmd == "check":
         sys.exit(0 if check(sys.argv[2]) <= 25 else 1)
     else:
