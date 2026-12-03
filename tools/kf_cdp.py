@@ -18,11 +18,17 @@ import kf_model
 ROOT = Path(__file__).resolve().parents[1]
 PORT = int(os.environ.get("AI_RIG_CDP_PORT", "9477"))  # 別の Chrome(画面に出さない物など)で流す時は口を替える
 MODEL = kf_model.URL
+HAIR = os.environ.get("AI_RIG_HAIR") or None  # 髪だけ別のモデルから(F75。runtime/wardrobe.js。作業ツリーの今のファイルの時だけ)
 
 
 def git_show(rev, path):
     r = subprocess.run(["git", "-C", str(ROOT), "show", f"{rev}:{path}"], capture_output=True)
     return r.stdout.decode() if r.returncode == 0 else None
+
+
+def read_src(f):
+    """パペットの .js を読む所(道具の試しで、わざと壊した版に差し替えられるように 1 か所にした。kf_wardrobe.py selftest)"""
+    return (ROOT / f).read_text()
 
 
 def module_js(read):
@@ -74,19 +80,28 @@ class Page:
                     raise RuntimeError(json.dumps(r["result"]["exceptionDetails"], ensure_ascii=False)[:2000])
                 return r["result"]["result"].get("value")
 
-    async def puppet(self, key, rev=None, seed=7, cubism=True):
-        """画面に出さないパペットを作って window.__kfq[key] に置く。rev を渡すとその版の puppet.js / rig.json / model.json で作る"""
+    async def puppet(self, key, rev=None, seed=7, cubism=True, model=None, hair=None):
+        """画面に出さないパペットを作って window.__kfq[key] に置く。rev を渡すとその版の puppet.js / rig.json / model.json で作る。
+        model / hair = キャラと、髪を持って来るモデル(省くと AI_RIG_MODEL / AI_RIG_HAIR。hair は作業ツリーの今のファイルの時だけ)"""
+        MB = f"models/{model}/" if model else MODEL
+        HR = hair if hair is not None else HAIR
         make = ("window.__kfq=window.__kfq||{};const old=window.__kfq[__KFQ_KEY__];if(old){try{old.gl.getExtension('WEBGL_lose_context').loseContext()}catch(e){}}"
                 "const cv=document.createElement('canvas');cv.width=cv.height=960;")
         if rev is None:
             # 作業ツリーの今のファイル。cubism.json は rig.json に書いていなくても読む(作りかけを、見えている画面に出さずに試すため)
-            js = ("(async()=>{" + make + module_js(lambda f: (ROOT / f).read_text()) + f"const B={json.dumps(MODEL)};"
-                  "const j=(f)=>fetch(B+f,{cache:'no-store'}).then(r=>r.json());const [model,rig]=await Promise.all([j('model.json'),j('rig.json')]);"
+            js = ("(async()=>{" + make + module_js(lambda f: read_src(f)) + f"const B={json.dumps(MB)};"
+                  "const j=(f)=>fetch(B+f,{cache:'no-store'}).then(r=>r.json());let [model,rig]=await Promise.all([j('model.json'),j('rig.json')]);"
                   f"if({json.dumps(bool(cubism))}){{rig.cubism=await j(typeof rig.cubism==='string'?rig.cubism:'cubism.json')}}else delete rig.cubism;"
                   "if(typeof rig.bodyWarp==='string')rig.bodyWarp=await j(rig.bodyWarp);"
-                  "const imgs=await Promise.all(model.layers.map(l=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(l.file));im.src=B+l.file+'?v='+Date.now()})));"
-                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MODEL)},rig):null,recolor:m.loadRecolor?await m.loadRecolor({json.dumps(MODEL)},RC(rig,(f)=>f+'?v='+Date.now())):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
+                  f"const HB={json.dumps(f'models/{HR}/' if HR else None)};let CUT=null;"
+                  "if(HB&&HB!==B){const X=await m.loadHair(B,HB,model,rig,(u)=>fetch(u,{cache:'no-store'}).then(r=>r.json()));model=X.model;rig=X.rig;CUT=X.cut;}"
+                  "const LI=(u)=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error(u));im.src=u+'?v='+Date.now()});"
+                  "const imgs=await Promise.all(model.layers.map(l=>LI(B+l.file)));"
+                  "if(CUT){const i=model.layers.findIndex(l=>l.name===CUT.layer);imgs[i]=m.cutLayer(imgs[i],model.layers[i],await LI(B+CUT.mask),CUT);}"
+                  f"const p=new m.Puppet(cv,model,rig,imgs,{{seed:{seed},hand3d:m.loadHand3d?await m.loadHand3d({json.dumps(MB)},rig):null,recolor:m.loadRecolor?await m.loadRecolor({json.dumps(MB)},RC(rig,(f)=>f+'?v='+Date.now())):null}});p.auto=false;window.__kfq[__KFQ_KEY__]=p;return p.layers.length}})()")
         else:
+            if HR or model:
+                raise SystemExit("髪を別のモデルから(AI_RIG_HAIR・hair)・model の指定は、作業ツリーの今のファイルの時だけ(rev を渡さない)")
             rig, model = json.loads(git_show(rev, MODEL + "rig.json")), json.loads(git_show(rev, MODEL + "model.json"))
             if isinstance(rig.get("cubism"), str):
                 rig["cubism"] = json.loads(git_show(rev, MODEL + rig["cubism"]))

@@ -2447,12 +2447,33 @@
    "area": "衣装の切り替え。髪型と服が 1 つのモデルに込みで、別々に選べない",
    "jun": "なんでもいいが髪の毛と服をわけてくれ(配信の着替えの頼みが届かなかった後。選択肢で「髪型と服を別々に選ぶ」を選んだ。2026-12-03) → 服と髪の毛は別々で設定できるようにしてくれ(同じ頼みの念押し。2026-12-03)",
    "pose": "",
-   "cause": "",
-   "cause_measured": "",
-   "rule": "",
-   "check": "",
-   "evidence": [],
-   "fix": "",
+   "cause": "モデル 1 つに髪と服が込み(ai4〜ai9 は髪違い・服違いを丸ごと写したフォルダ)。画面の「衣装」1 列は別のモデルを開き直すだけで、髪と服を別々に選ぶ作りが無かった",
+   "cause_measured": "全モデルが同じ ai-st960-expr.psd から出ていて、cubism.json の deformers と body.json(ai4t 以外)・首の絵は全部同じ。違いは層の絵(前髪 3 組 30e3a7 / 5e51ac / 3e7cb7・後ろ髪 4 枚・顔は ほくろ F69 の 25px だけ)と、rig.json の 層・役 backHair / frontLong・ばね longL / longR / braid / sideL / sideR / tailL / tailR・fluff・rope・color.hair、cubism.json の parts の付け先だけ",
+   "rule": "髪型と服は実行時に組み合わせる(runtime/wardrobe.js)。服のモデルを丸ごと読み、髪の側(models/wardrobe.json の hairLayers の絵・描く順・層の設定・役・使うばね・fluff・rope・color.hair・cubism の parts。顔の絵も髪の側)だけを髪のモデルから。道具が書く cubism.json・body.json は組み合わせ用に作らない・直さない。服が髪を受け付けない所は服の rig.json の hairSwap(drop・cut)に書く。今あるモデルの組はそのモデルを開く(?hair なし = 今までと同じ)",
+   "check": "tools/kf_wardrobe.py check(健診の「髪と服の組み合わせ」): same = 今あるモデルを組み合わせで作り直して画素差 4 階調以下(ai8+ai6=ai6・ai6+ai8=ai8・ai5+ai4=ai4・ai4+ai5=ai5・ai9+ai6=ai9・ai7+ai6=ai7。9 姿)、combos = 9 組の中身がファイルから組んだ答えと同じ・すき間 / はみ出し 150px 以下・帽子の下の後ろ髪 20px 以下。selftest = wardrobe.js を 4 通りに壊して全部外れ(見逃し 0)。tests/wardrobe.test.mjs",
+   "evidence": [
+    {
+     "file": "docs/qa/hairsplit/combos_front.png",
+     "what": "服 4(行: パーカー / T シャツ / サンタ / ニット)× 髪 4(列: ストレート / ウェーブ / 毛先カール / 毛先グラデ)の正面"
+    },
+    {
+     "file": "docs/qa/hairsplit/combos_turn_body.png",
+     "what": "同じ一覧の 首 右 + 体 右"
+    },
+    {
+     "file": "docs/qa/hairsplit/neck_front_x4.png",
+     "what": "首まわりの 4 倍(緑の地)の一覧・正面"
+    },
+    {
+     "file": "docs/qa/hairsplit/tee_wave_neckline_x8.png",
+     "what": "崩れ: T シャツの左の首元 8 倍(左 = ai4t、右 = T シャツ + ウェーブ。ストレートの束に隠れていた縁の段と赤茶の点々)"
+    },
+    {
+     "file": "docs/qa/hairsplit/santa_straight_hat_x4.png",
+     "what": "崩れ: サンタ帽の右の垂れの下 4 倍(ai7 とサンタ + ストレートを 正面 / 首 左 / かしげ で交互に。三つ編みが埋めていた所の抜け)"
+    }
+   ],
+   "fix": "runtime/wardrobe.js(mixHair)・puppet.js(loadPuppet の hairBase・loadHair・cutLayer)・models/wardrobe.json(服 4 × 髪 4 の表)・index.html(服と髪の 2 列のボタン。無い組は ?model=<服>&hair=<髪>)・ai7 の rig.json hairSwap(リボンを持って来ない・帽子の下の後ろ髪を削る印 layers/hair_cut.png = kf_santa.py hairmask)・kf_cdp.py(AI_RIG_HAIR・puppet の model / hair)。崩れは直していない: T シャツ + ウェーブ / カール / グラデの首元(ストレートの束に隠れていた服の縁のギザギザと赤茶の点々 59〜80px)・サンタ + ストレートの帽子の右の垂れの下の抜け(正面 322px・首 右 650px)・サンタ + ウェーブ(121px)。引き継ぎ docs/handover/2026-12-03_hairsplit.md",
    "note": "",
    "status": ""
   }

@@ -7,7 +7,7 @@
   python3 tools/kf_health.py --models ai4,ai4t            # 体の点検・紐の揺れ・絵の差を見るモデル(省くと models/ の下で body.src.json があるもの)
 
 - この道具自身は標準ライブラリだけで動く。中で、ほかの道具を `uv run ... python tools/kf_xxx.py` で 1 つずつ順に呼ぶ(同時には流さない)
-- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・cubism.json は作り直しても同じ(build で消える設定の点検)・腕の下ろした姿と袖の縁・色替えの明るいふち(rig.json に recolor のあるモデル)・首の後ろの肌(胴と首のあるモデル)・絵の足りない所の判定の試し・見回り(kf_sweep.py --quick)
+- 流す物: 構文(runtime の .js を全部 node --check)・テスト(node --test)・golden・体の点検と紐の揺れ(モデルごと)・親子の木・cubism.json は作り直しても同じ(build で消える設定の点検)・腕の下ろした姿と袖の縁・色替えの明るいふち(rig.json に recolor のあるモデル)・首の後ろの肌(胴と首のあるモデル)・髪と服の組み合わせ(kf_wardrobe.py check)・絵の足りない所の判定の試し・見回り(kf_sweep.py --quick)
 - 1 つ失敗しても、残りは最後まで流す。各コマンドは 10 分で時間切れ(外れ扱い)
 - 最後に表を出す。外れが 1 個でもあれば終了コード 1。外れた物は、その道具の出力の最後の 15 行を表の後に出す
 - 前の版との絵の差は「知らせ」だけで、合否にしない
@@ -201,6 +201,13 @@ def check_pixdiff(rev, model):
     return ("知らせ" if rc == 0 else "外れ"), last_line(out), out, False
 
 
+def check_wardrobe():
+    """髪型と服の組み合わせ(kf_wardrobe.py check。F75): 今あるモデルを組み合わせで作り直して画素が同じか・全部の組の中身とすき間・はみ出し・帽子の下"""
+    rc, out, to = run(py("kf_wardrobe.py", "check"))
+    if to: return "外れ", "時間切れ", out, True
+    return ("OK" if rc == 0 else "外れ"), head60(bad_rows(out) or last_line(out)), out, False
+
+
 def main():
     ap = argparse.ArgumentParser(description="commit 前の点検を全部流して表にする")
     ap.add_argument("--quick", action="store_true", help="構文・テスト・親子の木だけ")
@@ -235,6 +242,7 @@ def main():
     if not a.quick:
         items.append(("絵の足りない所の判定の試し", check_reveal))
         items.append(("見回り(quick)", lambda: check_sweep(models)))
+        if (ROOT / "models/wardrobe.json").exists(): items.append(("髪と服の組み合わせ", check_wardrobe))
         if a.before:
             for m in models:
                 items.append((f"絵の差 {a.before} {m}", lambda m=m: check_pixdiff(a.before, m)))

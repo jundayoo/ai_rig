@@ -6,6 +6,7 @@
 使い方(作業ツリーで):
   uv run -q --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_santa.py hat     # 帽子 santa_hat・ぽんぽん santa_pom の絵
   … tools/kf_santa.py trim    # 帽子に隠れる頭のてっぺんの後ろ髪を消す
+  … tools/kf_santa.py hairmask  # ほかの髪型をサンタ服に付ける時の、後ろ髪を削る印 layers/hair_cut.png(F75)
   … tools/kf_santa.py dress   # 服の層(胴・袖・縁取り・袖口・袖先の手・拍手の袖)の絵と topwear の箱
   … tools/kf_santa.py bell    # リボンの代わりの金の鈴 santa_bell(gen_bell.png から。model.json の ribbon の層を置き換える)
   … --with websockets tools/kf_santa.py check   # 数字の点検(要: Chrome とサーバー。kf_cdp と同じ)
@@ -96,9 +97,8 @@ def hat():
     to_canvas(pomA, "santa_pom")
 
 
-def trim():
-    """帽子に隠れる頭のてっぺんの後ろ髪を消す(ai6 の後ろ髪の絵から。帽子の縁の下の端から 14px より上・帽子の先より左)。
-    後ろ髪は頭の奥の面について動くので、首を振ると帽子の外へ頭の輪郭が出る(F72 の点検 4)。帽子が髪を押さえている所を消すだけで、見えている髪は変えない"""
+def hat_cut():
+    """帽子に隠れる所の消す割合(キャンバスの 0,0 から 960 × 1100。0〜1)。帽子の縁の下の端から 14px より上・帽子の先より左"""
     m7 = json.loads(open(f"{DST}/model.json").read()); L7 = {l["name"]: l for l in m7["layers"]}
     hl = L7["santa_hat"]; H = np.zeros((1100, 960), np.float32)
     im = np.asarray(Image.open(f"{DST}/{hl['file']}").convert("RGBA"), np.float32)[..., 3] / 255
@@ -107,7 +107,26 @@ def trim():
     yb = np.where(hm.any(0), hm.shape[0] - 1 - np.argmax(hm[::-1], 0), -1)
     YY, XX = np.mgrid[0:H.shape[0], 0:960]
     cut = hm & (YY < yb[None, :] - 14) & (XX < 640)
-    cut = ndi.gaussian_filter(cut.astype(np.float32), 1.5) * cut
+    return ndi.gaussian_filter(cut.astype(np.float32), 1.5) * cut
+
+
+def hairmask():
+    """ほかの髪型をサンタ服に合わせる時(F75。runtime/wardrobe.js の hairSwap.cut)の、後ろ髪を削る印の絵 layers/hair_cut.png(不透明度 = 消す割合)。
+    trim と同じ消し方を、絵ではなく印として書く。置き場所 x, y は rig.json の hairSwap.cut に書く"""
+    c = hat_cut()
+    ys, xs = np.nonzero(c > 0)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    a = np.uint8(np.clip(c[y0:y1, x0:x1] * 255, 0, 255).round())
+    o = np.zeros(a.shape + (4,), np.uint8); o[..., :3] = 255; o[..., 3] = a
+    Image.fromarray(o, "RGBA").save(f"{DST}/layers/hair_cut.png")
+    print("hair_cut.png", "x", int(x0), "y", int(y0), "w", int(x1 - x0), "h", int(y1 - y0))
+
+
+def trim():
+    """帽子に隠れる頭のてっぺんの後ろ髪を消す(ai6 の後ろ髪の絵から。帽子の縁の下の端から 14px より上・帽子の先より左)。
+    後ろ髪は頭の奥の面について動くので、首を振ると帽子の外へ頭の輪郭が出る(F72 の点検 4)。帽子が髪を押さえている所を消すだけで、見えている髪は変えない"""
+    m7 = json.loads(open(f"{DST}/model.json").read()); L7 = {l["name"]: l for l in m7["layers"]}
+    cut = hat_cut()
     for name in ("back hair",):
         L = L7[name]
         src = np.asarray(Image.open(f"{SRC}/{L['file']}").convert("RGBA"), np.float32)
@@ -457,8 +476,8 @@ def check():
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["hat", "dress", "trim", "bell", "check"]); a = ap.parse_args()
-    sys.exit({"hat": hat, "dress": dress, "trim": trim, "bell": bell, "check": check}[a.cmd]() or 0)
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["hat", "dress", "trim", "hairmask", "bell", "check"]); a = ap.parse_args()
+    sys.exit({"hat": hat, "dress": dress, "trim": trim, "hairmask": hairmask, "bell": bell, "check": check}[a.cmd]() or 0)
 
 
 if __name__ == "__main__":

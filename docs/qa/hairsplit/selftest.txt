@@ -1,0 +1,113 @@
+
+===== わざと壊す: デフォーマの子を持って来ない
+今あるモデルを作り直す(9 姿。外れ = 4 階調より大きい差の画素がある)
+| 服のモデル | 髪のモデル | 答え | 差の最大(階調) | 差のある画素(最大の姿) | 判定 |
+|---|---|---|---|---|---|
+| ai8 | ai6 | ai6 | 0 | 0 | OK |
+| ai6 | ai8 | ai8 | 0 | 0 | OK |
+| ai5 | ai4 | ai4 | 0 | 0 | OK |
+| ai4 | ai5 | ai5 | 255 | 137190 | ← 外れ |
+| ai9 | ai6 | ai9 | 0 | 0 | OK |
+| ai7 | ai6 | ai7 | 1 | 0 | OK |
+
+組み合わせ(9 組・9 姿。外れ = 中身の点検の外れ・すき間かはみ出しが 1 姿で 150 px より多い・帽子の下を削る所に後ろ髪が 20 px より多い)
+| 服 | 髪 | C + H | 中身の点検 | すき間 px | はみ出し px | 帽子の下の後ろ髪 px | 髪が新しく見える px(知らせ) | 服が新しく見える px(知らせ) | 判定 |
+|---|---|---|---|---|---|---|---|---|---|
+| T シャツ | ウェーブ | ai4t + ai5 | front long-l のデフォーマの子が髪のモデルと違う; front long-r のデフォーマの子が髪のモデルと違う; braid のデフォーマの子が髪のモデルと違う; ribbon のデフォーマの子が髪のモデルと違う | 597(首 下) | 2782(首 上) | — | 40956(首と体 右) | 3397(首 下) | ← 外れ |
+| T シャツ | 毛先カール | ai4t + ai6 | front long-l のデフォーマの子が髪のモデルと違う; front long-r のデフォーマの子が髪のモデルと違う; braid のデフォーマの子が髪のモデルと違う; ribbon のデフォーマの子が髪のモデルと違う | 1090(首 下) | 3111(首 上) | — | 37712(首と体 右) | 2423(首 下) | ← 外れ |
+| T シャツ | 毛先グラデ | ai4t + ai8 | front long-l のデフォーマの子が髪のモデルと違う; front long-r のデフォーマの子が髪のモデルと違う; braid のデフォーマの子が髪のモデルと違う; ribbon のデフォーマの子が髪のモデルと違う | 1090(首 下) | 3111(首 上) | — | 37733(首と体 右) | 2423(首 下) | ← 外れ |
+| サンタ | ストレート | ai7 + ai4 | OK | 0(正面) | 0(正面) | 0 | 2071(首と体 右) | 40831(首 右) | OK |
+| サンタ | ウェーブ | ai7 + ai5 | OK | 1(首 右) | 0(正面) | 0 | 322(かしげ) | 15510(体 左) | OK |
+| サンタ | 毛先グラデ | ai7 + ai8 | OK | 10(首 右) | 0(正面) | 0 | 1223(体 右) | 454(首 上) | OK |
+| ニット | ストレート | ai9 + ai4 | OK | 0(正面) | 0(正面) | — | 228(首 下) | 41403(首 右) | OK |
+| ニット | ウェーブ | ai9 + ai5 | OK | 0(正面) | 0(正面) | — | 401(首 上) | 15652(体 左) | OK |
+| ニット | 毛先グラデ | ai9 + ai8 | OK | 0(正面) | 0(正面) | — | 361(首 上) | 5(首 右) | OK |
+
+髪と服の組み合わせ: 外れ 4 個
+
+===== わざと壊す: 後ろ髪を服の後に描く
+今あるモデルを作り直す(9 姿。外れ = 4 階調より大きい差の画素がある)
+| 服のモデル | 髪のモデル | 答え | 差の最大(階調) | 差のある画素(最大の姿) | 判定 |
+|---|---|---|---|---|---|
+| ai8 | ai6 | ai6 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai6 | ai8 | ai8 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai5 | ai4 | ai4 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai4 | ai5 | ai5 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai9 | ai6 | ai9 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai7 | ai6 | ai7 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+
+組み合わせ(9 組・9 姿。外れ = 中身の点検の外れ・すき間かはみ出しが 1 姿で 150 px より多い・帽子の下を削る所に後ろ髪が 20 px より多い)
+| 服 | 髪 | C + H | 中身の点検 | すき間 px | はみ出し px | 帽子の下の後ろ髪 px | 髪が新しく見える px(知らせ) | 服が新しく見える px(知らせ) | 判定 |
+|---|---|---|---|---|---|---|---|---|---|
+| T シャツ | ウェーブ | ai4t + ai5 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| T シャツ | 毛先カール | ai4t + ai6 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| T シャツ | 毛先グラデ | ai4t + ai8 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| サンタ | ストレート | ai7 + ai4 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| サンタ | ウェーブ | ai7 + ai5 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| サンタ | 毛先グラデ | ai7 + ai8 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| ニット | ストレート | ai9 + ai4 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| ニット | ウェーブ | ai9 + ai5 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| ニット | 毛先グラデ | ai9 + ai8 | ← 外れ(落ちた: no close frame received or sent) |||||||
+
+髪と服の組み合わせ: 外れ 15 個
+
+===== わざと壊す: 帽子の下を削らない
+今あるモデルを作り直す(9 姿。外れ = 4 階調より大きい差の画素がある)
+| 服のモデル | 髪のモデル | 答え | 差の最大(階調) | 差のある画素(最大の姿) | 判定 |
+|---|---|---|---|---|---|
+| ai8 | ai6 | ai6 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai6 | ai8 | ai8 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai5 | ai4 | ai4 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai4 | ai5 | ai5 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai9 | ai6 | ai9 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai7 | ai6 | ai7 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+
+組み合わせ(9 組・9 姿。外れ = 中身の点検の外れ・すき間かはみ出しが 1 姿で 150 px より多い・帽子の下を削る所に後ろ髪が 20 px より多い)
+| 服 | 髪 | C + H | 中身の点検 | すき間 px | はみ出し px | 帽子の下の後ろ髪 px | 髪が新しく見える px(知らせ) | 服が新しく見える px(知らせ) | 判定 |
+|---|---|---|---|---|---|---|---|---|---|
+| T シャツ | ウェーブ | ai4t + ai5 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| T シャツ | 毛先カール | ai4t + ai6 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| T シャツ | 毛先グラデ | ai4t + ai8 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| サンタ | ストレート | ai7 + ai4 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| サンタ | ウェーブ | ai7 + ai5 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| サンタ | 毛先グラデ | ai7 + ai8 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| ニット | ストレート | ai9 + ai4 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| ニット | ウェーブ | ai9 + ai5 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| ニット | 毛先グラデ | ai9 + ai8 | ← 外れ(落ちた: no close frame received or sent) |||||||
+
+髪と服の組み合わせ: 外れ 15 個
+
+===== わざと壊す: 髪のばねを持って来ない
+今あるモデルを作り直す(9 姿。外れ = 4 階調より大きい差の画素がある)
+| 服のモデル | 髪のモデル | 答え | 差の最大(階調) | 差のある画素(最大の姿) | 判定 |
+|---|---|---|---|---|---|
+| ai8 | ai6 | ai6 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai6 | ai8 | ai8 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai5 | ai4 | ai4 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai4 | ai5 | ai5 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai9 | ai6 | ai9 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+| ai7 | ai6 | ai7 | — | — | ← 外れ(落ちた: no close frame received or sent) |
+
+組み合わせ(9 組・9 姿。外れ = 中身の点検の外れ・すき間かはみ出しが 1 姿で 150 px より多い・帽子の下を削る所に後ろ髪が 20 px より多い)
+| 服 | 髪 | C + H | 中身の点検 | すき間 px | はみ出し px | 帽子の下の後ろ髪 px | 髪が新しく見える px(知らせ) | 服が新しく見える px(知らせ) | 判定 |
+|---|---|---|---|---|---|---|---|---|---|
+| T シャツ | ウェーブ | ai4t + ai5 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| T シャツ | 毛先カール | ai4t + ai6 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| T シャツ | 毛先グラデ | ai4t + ai8 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| サンタ | ストレート | ai7 + ai4 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| サンタ | ウェーブ | ai7 + ai5 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| サンタ | 毛先グラデ | ai7 + ai8 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| ニット | ストレート | ai9 + ai4 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| ニット | ウェーブ | ai9 + ai5 | ← 外れ(落ちた: no close frame received or sent) |||||||
+| ニット | 毛先グラデ | ai9 + ai8 | ← 外れ(落ちた: no close frame received or sent) |||||||
+
+髪と服の組み合わせ: 外れ 15 個
+
+| 壊し方 | 外れの数 | 判定 |
+|---|---|---|
+| デフォーマの子を持って来ない | 4 | OK(外れが出た) |
+| 後ろ髪を服の後に描く | 15 | OK(外れが出た) |
+| 帽子の下を削らない | 15 | OK(外れが出た) |
+| 髪のばねを持って来ない | 15 | OK(外れが出た) |
+
+点検の試し: 壊し方 4 通り・見逃し 0

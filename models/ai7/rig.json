@@ -1,6 +1,11 @@
 {
  "_doc": "あい(腰から上・960x960)。パーツは See-through 960 → fix_bottom → to_anime25 → make_expr の ai-st960-expr.psd を tools/export_model.py で書き出した物。座標は ai3 の設定を 960 に直した(x/1.367, (y+56)/1.367)。首振りは小さい視差のまま(2026-11-20 じゅん: 大きく振る擬似 3D は不採用で戻した。その版は 08dbe91)",
  "cubism": "cubism.json",
+ "hairSwap": {
+  "_doc": "ほかの髪型をこの服に付ける時(F75。runtime/wardrobe.js)。drop = 髪のモデルから持って来ない層(リボンの所には帽子の鈴 santa_bell がある)。cut = 持って来た後ろ髪を、帽子に隠れる所だけ削る印の絵(tools/kf_santa.py hairmask が書く。消し方は trim と同じ。x, y = 印を置くキャンバスの位置)",
+  "drop": ["ribbon"],
+  "cut": {"layer": "back hair", "mask": "layers/hair_cut.png", "x": 317, "y": 3}
+ },
  "bodyWarp": "body.json",
  "deformers": {
   "_doc": "体まわりのデフォーマの親子(頭まわりは cubism.json の deformers。実行時に 1 本の木になる。決まりは runtime/deformers.js の先頭 = 公式の「親子関係の組み合わせ」どおり)。parent = 親、params = キーを決める 2 つのパラメータ。make / from の意味は runtime/puppet.js の _bodyDeformer。_parents { 子: 親 } = 頭まわりの木の根(頭の回転 headRoll・首 neck)を、ここの木につなぐ。roles / layers の deformer = そのアートメッシュの親、glue = 頭について行く割合(head)が 1 より小さい所をつなぐ、体の側の親(グルー)。今の木: 体の傾き bodySway → 呼吸 breath → { 首振りにつられる分 bodyFollow → 体の左右・前後 body → 服・紐 / かしげ headTilt → 頭の回転 headRoll → 頭 head → 顔・目・口・髪 / 首のかしげ neckTilt(半分)→ 首 neck }。_plus { デフォーマ: 足すキーのワープ } = 1 つのデフォーマに、別のパラメータのキーを足す(順にかける親子ではない): 首 neck は、首振りのキー(angleX・angleY。cubism.json)に、体の左右・前後のキー neckLean(首の付け根の配り方。range = [あごの下の高さ, 付け根の高さ]。形は体の格子 body から作る)を足す。体の左右・前後 body は「首の軸のまわりに体の表面が回る」形(首のまわりで奥行きが急に変わる)なので、頭はその子にしない(体を回しても頭は動かない)。体の傾き bodySway の下の頭(回転の子)は、公式どおり「移動と回転だけ」(じゅんが 3 案の動画から「B 公式どおり」を選んだ。2026-11-22。前は頭も点ごとに横へずらしていて、顔が斜めにゆがんだ。体ごと回す案 C は、絵の下の端が持ち上がって絵の無い所が見える)。木は tools/kf_tool.py tree で出る",
