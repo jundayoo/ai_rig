@@ -1,0 +1,10 @@
+Create a SET of 2 images using ONLY your built-in image_gen tool, one image_gen call per image, in this order.
+Attached: (A) crop_strings.png = a close-up of a fleece shark hoodie with two white cords and two white fluffy pompoms. (B) crop_fin.png = a close-up of a soft gray-blue fleece shark dorsal fin sticking up behind the shoulder of the hoodie, partly covered by blonde hair on the left.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use gpt-image-2 or any API model.
+
+IMAGE 1: Edit image (A). Keep ONLY the two creamy-white fleece drawstring cords (from where they come out of the eyelets down to the pompoms) and the two white fluffy pompoms at their ends, at exactly the same position, size, shape and color as in (A). Remove everything else (the hoodie, the teeth, the belly panel, the skin): fully TRANSPARENT background. The cords are complete and unbroken from top to bottom.
+
+IMAGE 2: Edit image (B). Keep ONLY the gray-blue fleece shark dorsal fin, same position, size, shape, color, fleece texture and outline as in (B). Complete the part of the fin hidden by the hair on the left so the whole fin is visible, and extend the fin's base a little further DOWN and to the left (as if it continued down behind the hoodie shoulder), so there is fabric below the visible edge. Remove the hair and everything else: fully TRANSPARENT background.
+
+Same anime cel-shading style. No text, no watermark. When finished, print done.

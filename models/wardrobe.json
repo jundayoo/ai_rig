@@ -5,7 +5,8 @@
   "hoodie": {"label": "パーカー", "model": "ai6"},
   "tee": {"label": "T シャツ", "model": "ai4t"},
   "santa": {"label": "サンタ", "model": "ai7"},
-  "knit": {"label": "ニット", "model": "ai9"}
+  "knit": {"label": "ニット", "model": "ai9"},
+  "shark": {"label": "サメ", "model": "ai11"}
  },
  "hair": {
   "straight": {"label": "ストレート", "model": "ai4"},
@@ -20,6 +21,7 @@
   "ai6": ["hoodie", "curl"],
   "ai7": ["santa", "curl"],
   "ai8": ["hoodie", "grad"],
-  "ai9": ["knit", "curl"]
+  "ai9": ["knit", "curl"],
+  "ai11": ["shark", "curl"]
  }
 }

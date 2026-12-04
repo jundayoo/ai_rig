@@ -195,6 +195,21 @@ def check_neckback(m):
     return ("OK" if rc == 0 else "外れ"), head60(last_line(out)), out, False
 
 
+NECKHOLE_KNOWN = {"ai4t": "T シャツは えりの後ろの布が無い(ふだんは後ろ髪が見える)。2026-12-04 の測りを入れた時から"}
+
+
+def check_neckhole(m):
+    """首まわりの透けた穴(kf_neckhole.py check。F77。じゅん「首の後ろいつも穴が空いてるから気をつけてね」): 後ろ髪を隠して 15 姿で撮り、えりと首の間に背景が透ける画素。
+    前から分かっている物(NECKHOLE_KNOWN)は 知らせ"""
+    try:
+        q = subprocess.run(py("kf_neckhole.py", "check"), cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT, env={**os.environ, "AI_RIG_MODEL": m})
+        rc, out = q.returncode, (q.stdout or "") + (q.stderr or "")
+    except subprocess.TimeoutExpired:
+        return "外れ", "時間切れ", "", True
+    if rc != 0 and m in NECKHOLE_KNOWN: return "知らせ", head60(NECKHOLE_KNOWN[m]), out, False
+    return ("OK" if rc == 0 else "外れ"), head60(last_line(out)), out, False
+
+
 def check_pixdiff(rev, model):
     rc, out, to = run(py("kf_pixdiff.py", rev, model))
     if to: return "外れ", "時間切れ", out, True
@@ -236,7 +251,7 @@ def main():
     if not a.quick:
         for m in models:
             mj = (ROOT / "models" / m / "model.json").read_text()
-            if '"topwear"' in mj and '"neck"' in mj: items.append((f"首の後ろの肌 {m}", lambda m=m: check_neckback(m)))
+            if '"topwear"' in mj and '"neck"' in mj: items.append((f"首の後ろの肌 {m}", lambda m=m: check_neckback(m))); items.append((f"首まわりの穴 {m}", lambda m=m: check_neckhole(m)))
             if '"recolor"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"色替えの明るいふち {m}", lambda m=m: check_rim(m)))
             if '"armFx"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"描く順番 {m}", lambda m=m: check_layers(m))); items.append((f"手のおさまり {m}", lambda m=m: check_handfit(m))); items.append((f"袖先の手 {m}", lambda m=m: check_handcover(m)))
     if not a.quick:
