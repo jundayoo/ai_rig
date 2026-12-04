@@ -93,6 +93,14 @@ def dress():
         valid = ndi.binary_erosion(is_cloth(Sx), iterations=4) & (vis > 0.5) & (lum(Sx) > 70)       # 生成の輪郭の線(暗い縁)は引き伸ばさない
         valid &= ~((Sx[..., 0] - Sx[..., 2] > 12) & (lum(Sx) < 190))          # 白い袖口の下の陰(暗いベージュ)も使わない。ai6 の袖口は生成より長く、陰が引き伸ばされて 2 段目の灰色の袖口に見えた
         out = L.copy(); out[..., :3] = fill_nearest(Sx[..., :3], valid)
+        # 白い袖口の下(ai6 の袖口は生成より長い)は、生成の袖口のいちばん下の陰を引き伸ばすと薄いベージュの帯になった → 白い袖口の色(生成の袖口の明るい所の中央値)にそろえる
+        cream_px = is_cloth(Sx) & (Sx[..., 0] - Sx[..., 2] > 12) & (lum(Sx) > 225)
+        if part == "fo" and not name.startswith(("arm_elbow",)) and cream_px.sum() > 200:
+            cuffish = (out[..., 0] - out[..., 2] > 12) & (L[..., 3] > 0) & (np.arange(HX)[:, None] > 1050)     # 袖口のまわりだけ(腹の白い布には触らない)
+            under = cuffish & ~valid
+            under |= cuffish & valid & (lum(out[..., :3]) < 225) & ndi.binary_dilation(under, iterations=4)
+            wt = np.maximum(under, cv2.GaussianBlur(under.astype(np.float32), (0, 0), 1.2) * 1.5).clip(0, 1)[..., None] * cuffish[..., None]   # 境目は 1〜2px でなじませる
+            out[..., :3] = out[..., :3] * (1 - wt) + np.median(Sx[..., :3][cream_px], axis=0) * wt
         save(name, out)
     for s in "rl":
         sleeve_layer(f"arm_upper-{s}", "up", s, up_vis[s])
@@ -137,7 +145,25 @@ def dress():
     if n:                                                # 胸元の大きなかたまりだけ(布の照りの小さな島は肌にしない)
         sz = ndi.sum(skin6, lab, range(1, n + 1)); skin6 = np.isin(lab, 1 + np.where(sz > 500)[0])
     bluish = t6[..., 2] - t6[..., 0] > 15                 # ai6 のフードの裏地(水色)の縁は持って来ない(V の縁に水色の線が出た)
-    keep6 = skin6 | (ndi.binary_dilation(skin6, iterations=3) & (lum(t6[..., :3]) < 120) & ~bluish & ~neck_hidden)
+    keep6 = skin6 | (ndi.binary_dilation(skin6, iterations=3) & ~bluish & ~neck_hidden)
+    # V の内側の縁: 生成の絵の V の輪郭(紺・5〜10px と太く、ai6 の縁とずれている)は使わず、ai6 の細い線の濃さの並びで描き直す。
+    # 二値で ai6 / 生成を切り替えると、線と水色の間の半透明の画素に生成の紺が入って 3〜4px の段々の帯になった(2026-12-04 検収)
+    L6, d6 = lum(t6[..., :3]), ndi.distance_transform_edt(~skin6)
+    dark_gen = (d6 <= 16) & (top_a > 0) & ~keep6 & ~neck_hidden & (lum(rgb) < 128)
+    yy, xx = np.mgrid[:HX, :W]
+    for ex, ey in eyelets():                              # 紐の穴は残す
+        dark_gen &= np.hypot(xx - ex, yy - ey) > 9
+    ok_f = ((top_a > 0) & ~dark_gen & ~keep6 & (d6 > 2)).astype(np.float32)     # 近い布の色をぼかして平均(最寄りの画素を写すと縞の段々が出た)
+    num = cv2.GaussianBlur(rgb * ok_f[..., None], (0, 0), 4); den = cv2.GaussianBlur(ok_f, (0, 0), 4)[..., None]
+    fill = np.where(den > 0.05, num / np.maximum(den, 1e-6), fill_nearest(rgb, ok_f > 0))
+    rgb = np.where(dark_gen[..., None], fill, rgb)
+    band = (d6 > 0) & (d6 <= 4) & bluish & ~neck_hidden & (t6[..., 3] > 0)
+    line_col = np.median(t6[..., :3][(d6 > 0) & (d6 <= 3) & (L6 < 60) & (t6[..., 3] > 0)], axis=0)
+    l_line = float(lum(line_col[None, None])[0, 0])      # 線の色の明るさから水色の明るさまでの間の位置 = 線の濃さの並びをそのまま写す
+    l_cyan = float(np.median(L6[bluish & (d6 > 4) & (d6 <= 8) & (t6[..., 3] > 0)]))
+    tt = np.clip((L6 - l_line) / np.maximum(l_cyan - l_line, 1), 0, 1)[..., None]
+    rgb = np.where(band[..., None], line_col * (1 - tt) + fill * tt, rgb)
+    print("V の縁: 生成の紺の輪郭を布で埋めた %d・ai6 の線の濃さで描いた %d 画素(線の色 %s・水色の明るさ %.0f)" % (dark_gen.sum(), band.sum(), line_col.round(), l_cyan))
     rgb = np.where(keep6[..., None], t6[..., :3], rgb)
     print("胴: 服だけの下ろした姿から %d・服だけの胴から %d・埋めた %d・ai6 の肌のまま %d 画素(首の下 %d は服だけの絵の布)" % (
         (r_ok & (top_a > 0)).sum(), (~r_ok & n_ok & (top_a > 0)).sum(), (~valid & (top_a > 0)).sum(), (keep6 & (top_a > 0)).sum(), (neck_hidden & (top_a > 0)).sum()))
@@ -266,7 +292,8 @@ def check():
     3 はみ出し: 21 姿で、ai11 の全身の影絵(背びれを除く)が ai6 からはみ出さないか(20 画素まで)
     4 背びれ: 胴(topwear)と同じ所の点の動きの差(21 姿で 0.5px まで)= 体について動く・背びれの根元が胴と袖の後ろに入っているか(下ろした姿で見える背びれの下の端が胴か袖に接する)
     5 紐の根元: 紐の上の端の点と、胴の同じ所の点の差(揺れを入れない。21 姿で 0.5px まで)
-    6 ポンポンの揺れ: 体の向きを 0 → 1 に一気に動かした時の紐の先(ポンポン)の遅れの最大(左右とも 8px 以上・3 秒後の残り 1.5px まで)"""
+    6 ポンポンの揺れ: 体の向きを 0 → 1 に一気に動かした時の紐の先(ポンポン)の遅れの最大(左右とも 8px 以上・3 秒後の残り 1.5px まで)
+    7 V の内側の縁: 胸元の肌の縁から外へ 0.5〜4px の濃さの並び(4 倍で撮った胴と首の層。肌からの距離ごとの明るさの中央値)が ai6 と同じか(6 姿で差 25 まで)"""
     import asyncio, kf_cdp
     bad = 0
     m11 = {l["name"]: l for l in json.loads(open(f"{DST}/model.json").read())["layers"]}
@@ -306,6 +333,11 @@ def check():
                     await pg.pose(k, {})
                     o["sway"] = await pg.ev(f"""(()=>{{const p=window.__kfq['{k}'];const o={{strR:[],strL:[]}};for(let i=0;i<240;i++){{p.set('bodyX',i<6?0:1);p.update(1/60);for(const n in o)o[n].push(p.springs[n].out)}}
                         const r={{}};for(const n in o){{const a=o[n];let m=0;for(const v of a)if(Math.abs(v)>Math.abs(m))m=v;r[n]=[m,Math.max(...a.slice(186).map(Math.abs))]}}return r}})()""")
+                o[model, "vedge"] = []
+                for P in VPOSES:
+                    await pg.pose(k, P, pre=only(["topwear", "neck"]))
+                    o[model, "vedge"].append(vedge(np.asarray((await pg.shot_view(k, VBOX, scale=4, bg=(0, 0, 0, 0))).convert("RGBA"), np.float32)))
+                await pg.pose(k, {}, pre=restore)
         return o
     o = asyncio.run(run())
     a9, a6 = o["ai11", "cloth"][..., 3] > 127, o["ai6", "cloth"][..., 3] > 127
@@ -332,7 +364,22 @@ def check():
     print(f"5 紐の根元: 胴との点の差 最大 {max(o['ds']):.2f}px(揺れを入れない。合格 0.5px まで){'' if ok else ' ← 外れ'}")
     sw = o["sway"]; ok = all(abs(v[0]) >= 8 and v[1] <= 1.5 for v in sw.values()); bad += not ok
     print(f"6 ポンポンの揺れ(体の向き 0 → 1 を一気に): " + "・".join(f"{n} 遅れ {v[0]:+.1f}px 3 秒後の残り {v[1]:.1f}px" for n, v in sw.items()) + f"(合格 8px 以上・残り 1.5px まで){'' if ok else ' ← 外れ'}")
+    dv = [max(abs(a - b) for a, b in zip(p11, p6)) for p11, p6 in zip(o["ai11", "vedge"], o["ai6", "vedge"])]
+    i = int(np.argmax(dv)); ok = dv[i] <= 25; bad += not ok
+    print(f"7 V の内側の縁(肌から 0.5〜4px の濃さの並び。{len(VPOSES)} 姿): ai6 との差 最大 {dv[i]:.0f}({json.dumps(VPOSES[i])}: ai11 {[round(v) for v in o['ai11', 'vedge'][i]]} / ai6 {[round(v) for v in o['ai6', 'vedge'][i]]}。合格 25 まで){'' if ok else ' ← 外れ'}")
     return 1 if bad else 0
+
+
+VBOX = (440, 470, 110, 70)                      # 胸元の V(キャンバス)。4 倍で撮る
+VPOSES = [{}, {"bodyX": 1}, {"bodyX": -1}, {"bodyZ": 1}, {"bodyZ": -1}, {"angleZ": 1}]
+def vedge(im, s=4):
+    """V の内側の縁の濃さの並び: 肌(いちばん大きなかたまり)から外へ 0.5px ごと 4px までの、布の画素の明るさの中央値"""
+    a = im[..., 3] > 250; rgb = im[..., :3]; L = lum(rgb)
+    skin = ndi.binary_fill_holes(is_skin(rgb) & a)
+    lab, n = ndi.label(skin); skin = lab == 1 + int(np.argmax(ndi.sum(skin, lab, range(1, n + 1))))
+    d = ndi.distance_transform_edt(~skin) / s
+    cloth = a & ~skin & ~(rgb[..., 0] - rgb[..., 2] > 40)          # 鎖骨の赤い線は数えない
+    return [float(np.median(L[cloth & (d > k - 0.5) & (d <= k)])) for k in np.arange(0.5, 4.01, 0.5)]
 
 
 def main():
