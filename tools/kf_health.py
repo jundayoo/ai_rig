@@ -210,6 +210,17 @@ def check_neckhole(m):
     return ("OK" if rc == 0 else "外れ"), head60(last_line(out)), out, False
 
 
+def check_braid(m):
+    """三つ編みなしの穴(kf_braid.py check。F78。じゅん「三つ編みって外せるの?」「三つ編みとリボンはセットやな」): 三つ編み・リボン・鈴を隠して 12 姿で撮り、
+    三つ編みの下の透けた画素が、目で見て確かめた基準(docs/qa/braid/baseline.json)より 20 を超えて増えないか"""
+    try:
+        q = subprocess.run(py("kf_braid.py", "check"), cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT, env={**os.environ, "AI_RIG_MODEL": m})
+        rc, out = q.returncode, (q.stdout or "") + (q.stderr or "")
+    except subprocess.TimeoutExpired:
+        return "外れ", "時間切れ", "", True
+    return ("OK" if rc == 0 else "外れ"), head60(last_line(out)), out, False
+
+
 def check_pixdiff(rev, model):
     rc, out, to = run(py("kf_pixdiff.py", rev, model))
     if to: return "外れ", "時間切れ", out, True
@@ -252,6 +263,7 @@ def main():
         for m in models:
             mj = (ROOT / "models" / m / "model.json").read_text()
             if '"topwear"' in mj and '"neck"' in mj: items.append((f"首の後ろの肌 {m}", lambda m=m: check_neckback(m))); items.append((f"首まわりの穴 {m}", lambda m=m: check_neckhole(m)))
+            if '"braid"' in mj: items.append((f"三つ編みなしの穴 {m}", lambda m=m: check_braid(m)))
             if '"recolor"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"色替えの明るいふち {m}", lambda m=m: check_rim(m)))
             if '"armFx"' in (ROOT / "models" / m / "rig.json").read_text(): items.append((f"描く順番 {m}", lambda m=m: check_layers(m))); items.append((f"手のおさまり {m}", lambda m=m: check_handfit(m))); items.append((f"袖先の手 {m}", lambda m=m: check_handcover(m)))
     if not a.quick:

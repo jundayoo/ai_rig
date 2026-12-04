@@ -83,6 +83,10 @@ const curModel = q.get('model') || 'ai4';
 const hairOf = (m) => WARD && WARD.models[m] ? WARD.models[m][1] : null;
 const hairModel = q.get('hair') && q.get('hair') !== curModel && !(hairOf(q.get('hair')) && hairOf(q.get('hair')) === hairOf(curModel)) ? q.get('hair') : null;
 const puppet = await loadPuppet(canvas, { seed, modelBase: 'models/' + curModel + '/', hairBase: hairModel ? 'models/' + hairModel + '/' : null });
+// 三つ編みあり・なし(F78。じゅん「三つ編みって外せるの?」「三つ編みとリボンはセットやな」2026-12-04)。?braid=0 = 三つ編みと、その先の飾り(リボン・サンタの鈴)を一緒に消す
+const BRAID_SET = ['braid', 'ribbon', 'santa_bell'];
+const hasBraid = puppet.layers.some((L) => L.name === 'braid');
+if (hasBraid && q.get('braid') === '0') for (const L of puppet.layers) if (BRAID_SET.includes(L.name)) L.meta.visible = false;
 // 人間らしい通常モード(F57。rig.json の auto.human)。今はキャラの設定に入っている。?human=1 は入っていないキャラでも入れて見る・?human=0 は切って見る
 if (q.get('human') === '1') { puppet.rig.auto.human = { ...(puppet.rig.auto.human || {}), on: true }; puppet._hum = null; }
 if (q.get('human') === '0') { delete puppet.rig.auto.human; puppet._hum = null; }      // ?human=0 = 前の動き(ゆらゆら)で見る
@@ -225,6 +229,17 @@ const exprBtns = exprNames.map((n, i) => {
         b.textContent = kind + ': ' + v.label; b.dataset.k = k;
         b.classList.toggle('on', k === now[at]);
         b.onclick = () => (at ? go(now[0], k) : go(k, now[1]));
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    }
+    if (hasBraid) {          // 三つ編みのある髪だけ(F78)
+      const row = document.createElement('div'); row.className = 'btns'; row.id = 'braids';
+      for (const [k, lab] of [['1', 'あり'], ['0', 'なし']]) {
+        const b = document.createElement('button');
+        b.textContent = '三つ編み: ' + lab; b.dataset.k = k;
+        b.classList.toggle('on', (q.get('braid') === '0' ? '0' : '1') === k);
+        b.onclick = () => { const u = new URL(location.href); if (k === '0') u.searchParams.set('braid', '0'); else u.searchParams.delete('braid'); if (u.href !== location.href) location.href = u; };
         row.appendChild(b);
       }
       box.appendChild(row);
