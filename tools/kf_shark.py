@@ -6,6 +6,7 @@ kf_knit.py(ai9)を写して直した物。じゅんの決まり(2026-12-04「服
   source/shark/base_clothes_rest(_gray).png・base_clothes_noarms(_gray).png = 下敷き(ai6 の服の層だけを撮った絵。キャンバスの 80,330 から 800×1200)
   source/shark/shark_jun_pick.png = じゅんの選んだ見本(ai6 の正面 base_front.png を下敷きに生成した物。ほぼ同じ位置)
   source/shark/gen_clothes_rest.png = 服だけの下ろした姿 / gen_clothes_noarms.png = 服だけの腕を抜いた胴(どちらも透過・1024×1536)
+  source/shark/gen_clothes_rest_graycuff_raw.png = 服だけの下ろした姿の袖口を、袖と同じ灰色のフリースに描き替えた生成(F79。不透明の灰色の地。前腕の袖・袖口の層はこの絵から)
   source/shark/gen_strings.png = 紐とポンポンだけ(crop_strings.png = 見本の 410,540〜630,820 を 4 倍)/ gen_fin.png = 背びれだけ(crop_fin.png = 見本の 730,440〜870,580 を 6 倍)
 使い方(作業ツリーで):
   uv run -q --with pillow --with numpy --with scipy --with opencv-python-headless python tools/kf_shark.py dress    # 服の層の絵(胴・袖・縁取り・袖口・袖先の手・拍手の袖)
@@ -50,6 +51,32 @@ def register():
     return comp(MR), comp(MN), R, N
 
 
+def graycuff_rest(R):
+    """袖口を灰色のフリースにした服だけの下ろした姿(F79。じゅん「腕の白いところを無くして」2026-12-04)。
+    source/shark/gen_clothes_rest_graycuff_raw.png = gen_clothes_rest を灰色の地にした絵(gen_clothes_rest_gray.png)を下敷きに、袖口だけ袖と同じフリースに描き替えさせた生成(prompt_graycuff.txt)。
+    地が不透明なので、アルファは元の生成(R)から取り、生成で地の灰色(無彩色)になった所(袖口の外の端が数 px 細くなった所)は抜く。配置は元と同じ(ECC で ずれ 0.1px 未満)"""
+    g = np.asarray(Image.open(f"{S}/gen_clothes_rest_graycuff_raw.png").convert("RGB"), np.float32)
+    bg = np.abs(g - 128).max(-1) < 12
+    return np.dstack([g, R[..., 3] * ~bg])
+
+
+def fill_texture(rgb, valid, step=24, n=40):
+    """valid の外を、近くの valid の布を step px ずらして写して埋める(フリースの毛並みと陰が続く)。最寄りの 1 画素を引き伸ばすと、べた塗りの板に見えた(F79: 袖口を隠す布の下半分)。
+    上 → 下 → 横の順に、まだ埋まっていない所だけ。残りは最寄り"""
+    out, ok = rgb.copy(), valid.copy()
+    for _ in range(n):
+        if ok.all(): break
+        for dy, dx in ((step, 0), (-step, 0), (0, step), (0, -step)):
+            src_ok = np.roll(ok, (dy, dx), (0, 1)); src = np.roll(out, (dy, dx), (0, 1))
+            if dy > 0: src_ok[:dy] = False
+            if dy < 0: src_ok[dy:] = False
+            if dx > 0: src_ok[:, :dx] = False
+            if dx < 0: src_ok[:, dx:] = False
+            put = src_ok & ~ok
+            out[put] = src[put]; ok |= put
+    return np.where(ok[..., None], out, fill_nearest(out, ok))
+
+
 def cloth_layers(LY):
     out = ["topwear"]
     for s in "rl":
@@ -88,23 +115,28 @@ def dress():
     json.dump({"_doc": "服だけの生成(1024×1536)→ キャンバスの合わせ方(2×3)。kf_shark.py dress が書き、check が読む",
                "MR": np.asarray(MR).tolist(), "MN": np.asarray(MN).tolist(), **{f"{p}-{s}": np.asarray(MP[(p, s)]).tolist() for (p, s) in MP}},
               open(f"{S}/fit.json", "w"), ensure_ascii=False)
+    RG = graycuff_rest(R)                                 # 袖の層の色は、袖口を灰色のフリースにした服だけの絵から(F79。腕の形の合わせ MP は R のまま = 同じ配置の絵)
     def sleeve_layer(name, part, s, vis):
-        L = A[name]; Sx = warp(R, MP[(part, s)])
+        L = A[name]; Sx = warp(R if part == "up" else RG, MP[(part, s)])     # 上腕は元の絵のまま(袖口が無い)
         valid = ndi.binary_erosion(is_cloth(Sx), iterations=4) & (vis > 0.5) & (lum(Sx) > 70)       # 生成の輪郭の線(暗い縁)は引き伸ばさない
-        valid &= ~((Sx[..., 0] - Sx[..., 2] > 12) & (lum(Sx) < 190))          # 白い袖口の下の陰(暗いベージュ)も使わない。ai6 の袖口は生成より長く、陰が引き伸ばされて 2 段目の灰色の袖口に見えた
-        out = L.copy(); out[..., :3] = fill_nearest(Sx[..., :3], valid)
-        # 白い袖口の下(ai6 の袖口は生成より長い)は、生成の袖口のいちばん下の陰を引き伸ばすと薄いベージュの帯になった → 白い袖口の色(生成の袖口の明るい所の中央値)にそろえる
-        cream_px = is_cloth(Sx) & (Sx[..., 0] - Sx[..., 2] > 12) & (lum(Sx) > 225)
-        if part == "fo" and not name.startswith(("arm_elbow",)) and cream_px.sum() > 200:
-            cuffish = (out[..., 0] - out[..., 2] > 12) & (L[..., 3] > 0) & (np.arange(HX)[:, None] > 1050)     # 袖口のまわりだけ(腹の白い布には触らない)
-            under = cuffish & ~valid
-            under |= cuffish & valid & (lum(out[..., :3]) < 225) & ndi.binary_dilation(under, iterations=4)
-            wt = np.maximum(under, cv2.GaussianBlur(under.astype(np.float32), (0, 0), 1.2) * 1.5).clip(0, 1)[..., None] * cuffish[..., None]   # 境目は 1〜2px でなじませる
-            out[..., :3] = out[..., :3] * (1 - wt) + np.median(Sx[..., :3][cream_px], axis=0) * wt
+        if part == "up":                                  # 上腕は前のまま(白い袖口の下の陰 = 暗いベージュも使わない)
+            valid &= ~((Sx[..., 0] - Sx[..., 2] > 12) & (lum(Sx) < 190))
+            out = L.copy(); out[..., :3] = fill_nearest(Sx[..., :3], valid); save(name, out); return
+        # 前腕の袖と袖口の層: 生成の袖口の下の端の暗い輪郭(12px)も使わない(写して埋めると、袖口に暗い点線の縞が並んだ)。
+        # ai6 の袖口は生成より長いので、その下は上の袖口の毛並みを写して埋める(最寄りの引き伸ばしは べた塗りの板になった)
+        valid &= np.roll(is_cloth(Sx), -12, axis=0)
+        out = L.copy(); out[..., :3] = fill_texture(Sx[..., :3], valid)
         save(name, out)
+        return out
     for s in "rl":
         sleeve_layer(f"arm_upper-{s}", "up", s, up_vis[s])
-        sleeve_layer(f"arm_fore-{s}", "fo", s, fore_a[s])
+        fo = sleeve_layer(f"arm_fore-{s}", "fo", s, fore_a[s])
+        # 下ろした手の絵の上の端(袖の中に隠れている手首。ai6 の袖口の影の段々が付いた肌色の四角)= 前腕の袖が覆っている所は、その袖の色にする(F79)。
+        # 手を下ろす途中(armR_front が 0〜1 の間)は、手と袖を いつもの場所と手前の場所の 2 回、手前の分を半端な濃さで描くので、
+        # 袖に隠れていた手首が 2 割ほど透けて「半透明の四角い袖口」が重なって見えた。袖と同じ色なら透けても見えない。形(アルファ)はそのまま
+        H = A[f"hand_rest-{s}"].copy(); fa = (fo[..., 3] / 255)[..., None] * (H[..., 3:4] > 0)
+        H[..., :3] = H[..., :3] * (1 - fa) + fo[..., :3] * fa
+        save(f"hand_rest-{s}", H)
         for n in (f"arm_elbowcap-{s}", f"arm_elbowsoft-{s}", f"hand_sleevecuff-{s}", f"hand_wristcuff-{s}", f"arm_rim-{s}", f"arm_rimsoft-{s}"):   # 縁取りも生成の袖の色(比で塗ると袖口の下に灰色の帯が出た)
             sleeve_layer(n, "fo", s, fore_a[s] * (A[n][..., 3] > 127))
     # 縁取り・しわ・袖先の手・拍手の袖: ai6 の黒い布の明るさの比で、フリースのグレーブルーに塗り替える
@@ -293,7 +325,9 @@ def check():
     4 背びれ: 胴(topwear)と同じ所の点の動きの差(21 姿で 0.5px まで)= 体について動く・背びれの根元が胴と袖の後ろに入っているか(下ろした姿で見える背びれの下の端が胴か袖に接する)
     5 紐の根元: 紐の上の端の点と、胴の同じ所の点の差(揺れを入れない。21 姿で 0.5px まで)
     6 ポンポンの揺れ: 体の向きを 0 → 1 に一気に動かした時の紐の先(ポンポン)の遅れの最大(左右とも 8px 以上・3 秒後の残り 1.5px まで)
-    7 V の内側の縁: 胸元の肌の縁から外へ 0.5〜4px の濃さの並び(4 倍で撮った胴と首の層。肌からの距離ごとの明るさの中央値)が ai6 と同じか(6 姿で差 25 まで)"""
+    7 V の内側の縁: 胸元の肌の縁から外へ 0.5〜4px の濃さの並び(4 倍で撮った胴と首の層。肌からの距離ごとの明るさの中央値)が ai6 と同じか(6 姿で差 25 まで)
+    8 白い袖口が無いか(F79): 腕の層(arm_・sleeve_・袖口を隠す布・手首の袖口・袖先の手)だけを撮り、手の絵のまわり 45px の中にある白〜ベージュ(不透明な所の内側だけ。縁の半透明の画素は地の色が混ざるので数えない。明るさ 170 以上・赤み r−b 8 以上)の画素を数える。
+      下ろした姿・あくび・目をこする(rubA・rubB)・手を下ろす途中の 5 姿 × 左右で 30 画素まで(腹の白い布が袖の内側の縁に写った分は、手から離れているので数えない)"""
     import asyncio, kf_cdp
     bad = 0
     m11 = {l["name"]: l for l in json.loads(open(f"{DST}/model.json").read())["layers"]}
@@ -333,6 +367,16 @@ def check():
                     await pg.pose(k, {})
                     o["sway"] = await pg.ev(f"""(()=>{{const p=window.__kfq['{k}'];const o={{strR:[],strL:[]}};for(let i=0;i<240;i++){{p.set('bodyX',i<6?0:1);p.update(1/60);for(const n in o)o[n].push(p.springs[n].out)}}
                         const r={{}};for(const n in o){{const a=o[n];let m=0;for(const v of a)if(Math.abs(v)>Math.abs(m))m=v;r[n]=[m,Math.max(...a.slice(186).map(Math.abs))]}}return r}})()""")
+                if model == "ai11":
+                    arm_l = [n for n in m11 if n.startswith(("arm_", "sleeve_", "hand_sleeve", "hand_wristcuff"))]
+                    hand_l = [n for n in m11 if n.startswith("hand_") and n not in arm_l]
+                    o["cuff"] = []
+                    for nm, P in CUFF_POSES:
+                        PP = {f"arm{S_}_{k_}": v_ for S_ in "RL" for k_, v_ in P.items()}
+                        am, hm = await shot(arm_l, PP), (await shot(hand_l, PP))[..., 3] > 127
+                        near = ndi.binary_dilation(hm, iterations=45) & ndi.binary_erosion(am[..., 3] > 250, iterations=1)
+                        cream = near & (lum(am[..., :3]) >= 170) & (am[..., 0] - am[..., 2] >= 8)
+                        o["cuff"].append((nm, int(cream.sum()), int(near.sum())))
                 o[model, "vedge"] = []
                 for P in VPOSES:
                     await pg.pose(k, P, pre=only(["topwear", "neck"]))
@@ -367,7 +411,17 @@ def check():
     dv = [max(abs(a - b) for a, b in zip(p11, p6)) for p11, p6 in zip(o["ai11", "vedge"], o["ai6", "vedge"])]
     i = int(np.argmax(dv)); ok = dv[i] <= 25; bad += not ok
     print(f"7 V の内側の縁(肌から 0.5〜4px の濃さの並び。{len(VPOSES)} 姿): ai6 との差 最大 {dv[i]:.0f}({json.dumps(VPOSES[i])}: ai11 {[round(v) for v in o['ai11', 'vedge'][i]]} / ai6 {[round(v) for v in o['ai6', 'vedge'][i]]}。合格 25 まで){'' if ok else ' ← 外れ'}")
+    w = max(o["cuff"], key=lambda t: t[1]); ok = w[1] <= 30; bad += not ok
+    print(f"8 白い袖口(腕の層の、手のまわり 45px の白〜ベージュ。{len(o['cuff'])} 姿 × 左右): " + "・".join(f"{n} {c}" for n, c, _ in o["cuff"]) + f"(最大 {w[0]} {w[1]} 画素。合格 30 まで){'' if ok else ' ← 外れ'}")
     return 1 if bad else 0
+
+
+# 点検 8 の姿(左右に同じ値。値は目をこする・あくびの途中を測った物)
+CUFF_POSES = [("下ろした姿", {}),
+              ("あくび", {"shoulder": -40, "elbow": -118, "short": 0.1, "lift": 0.5, "cover": 1, "front": 1}),
+              ("rubA", {"shoulder": -26, "elbow": -150, "wrist": 15, "lift": 0.5, "cover": 4, "front": 2}),
+              ("rubB", {"shoulder": 117, "elbow": 123, "wrist": 18.6, "short": 0.1, "lift": 0.05, "cover": 4, "front": 2}),
+              ("下ろす途中", {"shoulder": -1.3, "elbow": -28, "wrist": -18.5, "short": 0.12, "front": 0.33})]
 
 
 VBOX = (440, 470, 110, 70)                      # 胸元の V(キャンバス)。4 倍で撮る

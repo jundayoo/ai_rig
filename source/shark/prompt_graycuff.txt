@@ -1,0 +1,11 @@
+Edit the attached image using ONLY your built-in image_gen tool. Create ONE image.
+
+HARD RULES (cost): Use ONLY the built-in image_gen tool. Do NOT call any external HTTP API. Do NOT use the OpenAI API key or ~/.openai_key. Do NOT write or run any python/node/curl script. Do NOT use curl. Do NOT use gpt-image-2 or any API model.
+
+Attached: gen_clothes_rest_gray.png = an anime-style garment ONLY (a fluffy gray-blue fleece shark pajama hoodie with the arms hanging down), drawn alone on a flat gray background. NO body, NO head, NO hands.
+
+EDIT (only this): the two sleeve cuffs at the very ends of both sleeves are currently thick creamy-white fluffy fleece. Repaint BOTH cuffs in the SAME gray-blue fleece as the rest of the sleeve: the same gray-blue color, the same soft fluffy sherpa/fleece texture and the same darker gray-blue shading as the sleeve directly above the cuff. Keep a gentle soft fold line where the cuff meets the sleeve, so it still reads as a cuff, but there must be NO white, NO cream, NO beige anywhere on the sleeves or cuffs.
+
+KEEP EXACTLY (pixel-for-pixel as far as possible): the whole image size and framing, the position, size and outline of the garment and of both sleeves and cuffs (the cuffs end exactly where they end now, same width, same shape), the creamy-white belly panel, the creamy-white pocket, the hood with its white shark teeth, the gill stripes, every fold and shadow. Do NOT add a body, skin, hands, hair, strings, pompoms or a fin. Do NOT move or resize anything. Keep the flat gray background (or a transparent background).
+
+When finished, print done.
